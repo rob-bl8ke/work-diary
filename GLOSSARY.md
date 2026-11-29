@@ -26,3 +26,18 @@ The primary service, project, or system a note is associated with. Stored as the
 ## Slug
 
 The stable filename identifier for a note, derived from its creation date, time, and title: `YYYY-MM-DDTHHMM-kebab-title`. Example: `2026-10-02T1430-decided-on-react`. Used as the note's `id` value and as the reference key in cross-linking fields (`source-events`, `related-adrs`, `superseded-by`, `snapshot-of`). Slugs should not be changed after creation — renaming a file breaks all references to it.
+
+---
+
+## Reserved Frontmatter Field Names
+
+The following frontmatter field names are reserved for future team and governance features. Custom fields in user-authored notes should not use these names to avoid semantic collision when team features land. Reservation is documented here; enforcement is a v2 concern.
+
+| Field | Anticipated use |
+|---|---|
+| `author` | Entry author display name — **present in the v1 base schema** (`author: ""`) |
+| `team` | Owning team or group |
+| `visibility` | Access scope (`private` / `shared` / `public`) |
+| `permissions` | Fine-grained access control |
+| `collaborators` | Co-authors or contributors |
+| `schema-version` | Per-file schema version for migration tooling |
