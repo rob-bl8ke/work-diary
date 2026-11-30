@@ -42,13 +42,21 @@ function isoDate(now: Date): string {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
+/** Server-side overrides, not reachable through the HTTP API. */
+export interface CreateOptions {
+  /** Creation time; defaults to the current time. */
+  now?: Date;
+  /** Text the slug is derived from; defaults to the title. */
+  slugTitle?: string;
+}
+
 @Injectable()
 export class EntriesService {
   constructor(private readonly contentRoot: ContentRootService) {}
 
-  async create(dto: CreateEntryDto): Promise<EntryResponseDto> {
-    const now = new Date();
-    const slug = generateSlug(dto.title, now);
+  async create(dto: CreateEntryDto, options: CreateOptions = {}): Promise<EntryResponseDto> {
+    const now = options.now ?? new Date();
+    const slug = generateSlug(options.slugTitle ?? dto.title, now);
     const filePath = this.slugToPath(slug);
 
     await fs.mkdir(path.dirname(filePath), { recursive: true });
