@@ -3,3 +3,7 @@ node_modules
 dist
 .env
 packages/*/dist
+# stray tsc output at package roots
+packages/api/*.js
+packages/api/*.d.ts
+packages/api/*.js.map
