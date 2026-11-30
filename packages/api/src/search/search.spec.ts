@@ -1,0 +1,442 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
+import supertest from 'supertest';
+import Database from 'better-sqlite3';
+import * as os from 'os';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import type { SearchResultDto } from '@work-diary/shared';
+import { AppModule } from '../app.module';
+
+describe('Search index (HTTP)', () => {
+  let contentRoot: string;
+  let running: INestApplication[];
+
+  beforeEach(async () => {
+    contentRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'work-diary-search-'));
+    process.env.WORK_DIARY_ROOT = contentRoot;
+    running = [];
+  });
+
+  afterEach(async () => {
+    await Promise.all(running.map((app) => app.close()));
+    await fs.rm(contentRoot, { recursive: true, force: true });
+    delete process.env.WORK_DIARY_ROOT;
+  });
+
+  async function startApp(): Promise<INestApplication> {
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const app = moduleFixture.createNestApplication();
+    await app.init();
+    running.push(app);
+    return app;
+  }
+
+  /** Writes a file the way an external editor would, relative to the content root. */
+  async function writeVaultFile(relative: string, content: string): Promise<void> {
+    const file = path.join(contentRoot, relative);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content, 'utf-8');
+  }
+
+  function markdown(frontmatter: string[], body = ''): string {
+    return ['---', ...frontmatter, '---', '', body, ''].join('\n');
+  }
+
+  /** Writes an entry dated `date` to its YYYY/MM/ folder. */
+  async function writeEntry(
+    slug: string,
+    date: string,
+    options: { frontmatter?: string[]; body?: string } = {},
+  ): Promise<void> {
+    await writeVaultFile(
+      `${slug.slice(0, 4)}/${slug.slice(5, 7)}/${slug}.md`,
+      markdown(
+        [`id: ${slug}`, `date: '${date}'`, ...(options.frontmatter ?? ['type: event', `title: ${slug}`])],
+        options.body,
+      ),
+    );
+  }
+
+  async function listSlugs(app: INestApplication): Promise<string[]> {
+    const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+    return res.body.map((entry: { slug: string }) => entry.slug);
+  }
+
+  async function search(app: INestApplication, q: string): Promise<SearchResultDto[]> {
+    const res = await supertest(app.getHttpServer()).get('/search').query({ q }).expect(200);
+    return res.body;
+  }
+
+  async function searchSlugs(app: INestApplication, q: string): Promise<string[]> {
+    return (await search(app, q)).map((result) => result.slug);
+  }
+
+  describe('GET /search', () => {
+    it.each([
+      ['title', ['title: Hello there'], ''],
+      ['tags', ['title: Plain', 'tags: [greeting, hello]'], ''],
+      ['service', ['title: Plain', 'service: hello-api'], ''],
+      ['one of several services', ['title: Plain', 'service: [billing, hello-api]'], ''],
+      ['body', ['title: Plain'], 'We said hello to the new team.'],
+    ])('finds a term in the %s', async (_field, frontmatter, body) => {
+      await writeEntry('2025-01-01T0800-match', '2025-01-01T08:00', { frontmatter, body });
+      await writeEntry('2025-01-02T0800-other', '2025-01-02T08:00', { body: 'Nothing relevant.' });
+
+      const app = await startApp();
+
+      expect(await searchSlugs(app, 'hello')).toEqual(['2025-01-01T0800-match']);
+    });
+
+    it('ranks the most relevant entry first, ahead of newer ones', async () => {
+      const filler = 'unrelated words about deployment pipelines and release trains '.repeat(20);
+      await writeEntry('2025-01-01T0800-strong', '2025-01-01T08:00', {
+        body: 'hello hello hello',
+      });
+      await writeEntry('2025-06-01T0800-weak', '2025-06-01T08:00', {
+        body: `${filler} hello ${filler}`,
+      });
+
+      const app = await startApp();
+
+      expect(await searchSlugs(app, 'hello')).toEqual([
+        '2025-01-01T0800-strong',
+        '2025-06-01T0800-weak',
+      ]);
+    });
+
+    it('returns each result with its summary and the matching part of a long body', async () => {
+      const filler = 'unrelated words about deployment pipelines and release trains '.repeat(20);
+      await writeEntry('2025-01-01T0800-long', '2025-01-01T08:00', {
+        frontmatter: ['type: note', 'title: Long note', 'tags: [ops]'],
+        body: `${filler} the outage began after the certificate expired ${filler}`,
+      });
+
+      const app = await startApp();
+      const [result] = await search(app, 'certificate');
+
+      expect(result).toMatchObject({
+        slug: '2025-01-01T0800-long',
+        date: '2025-01-01T08:00',
+        type: 'note',
+        title: 'Long note',
+        tags: ['ops'],
+      });
+      expect(result.snippet).toContain('the certificate expired');
+      expect(result.snippet.length).toBeLessThan(300);
+    });
+
+    it('requires every word of a multi-word query', async () => {
+      await writeEntry('2025-01-01T0800-both', '2025-01-01T08:00', {
+        body: 'retry the consumer with backoff',
+      });
+      await writeEntry('2025-01-02T0800-one', '2025-01-02T08:00', { body: 'retry the build' });
+
+      const app = await startApp();
+
+      expect(await searchSlugs(app, 'retry consumer')).toEqual(['2025-01-01T0800-both']);
+    });
+
+    it('matches the start of a word, so a partly typed term finds it', async () => {
+      await writeEntry('2025-01-01T0800-k', '2025-01-01T08:00', { body: 'Moved to Kubernetes.' });
+
+      const app = await startApp();
+
+      expect(await searchSlugs(app, 'kube')).toEqual(['2025-01-01T0800-k']);
+    });
+
+    it.each([
+      ['hyphenated terms', 'orders-api'],
+      ['an unbalanced quote', '"orders'],
+      ['operator characters', 'orders* (api:'],
+      ['a NUL character', 'orders\u0000'],
+    ])('treats %s as plain text rather than query syntax', async (_case, q) => {
+      await writeEntry('2025-01-01T0800-o', '2025-01-01T08:00', { body: 'Deployed orders-api.' });
+
+      const app = await startApp();
+
+      expect(await searchSlugs(app, q)).toEqual(['2025-01-01T0800-o']);
+    });
+
+    it('does not treat AND, OR or NOT as operators', async () => {
+      await writeEntry('2025-01-01T0800-o', '2025-01-01T08:00', { body: 'Deployed orders.' });
+
+      const app = await startApp();
+
+      expect(await searchSlugs(app, 'orders OR missing')).toEqual([]);
+    });
+
+    it.each(['/search', '/search?q=', '/search?q=%20%20', '/search?q=-%22*', '/search?q=a&q=b'])(
+      'returns no results for %s',
+      async (url) => {
+        await writeEntry('2025-01-01T0800-a', '2025-01-01T08:00', { body: 'a b c' });
+
+        const app = await startApp();
+        const res = await supertest(app.getHttpServer()).get(url).expect(200);
+
+        expect(res.body).toEqual([]);
+      },
+    );
+  });
+
+  /** Nothing serves links over HTTP yet, so these read the table from the database file. */
+  function readLinks(): { artifact_slug: string; event_slug: string }[] {
+    const db = new Database(path.join(contentRoot, '.work-diary', 'index.db'), { readonly: true });
+    try {
+      return db
+        .prepare(
+          'SELECT artifact_slug, event_slug FROM links ORDER BY artifact_slug, event_slug',
+        )
+        .all() as { artifact_slug: string; event_slug: string }[];
+    } finally {
+      db.close();
+    }
+  }
+
+  const link = (artifact_slug: string, event_slug: string) => ({ artifact_slug, event_slug });
+
+  describe('links table', () => {
+    it('is populated from the source-events of every artifact present at startup', async () => {
+      await writeVaultFile('adr.md', markdown(['type: adr', 'source-events: [event-a, event-b]']));
+      await writeVaultFile('plan.md', markdown(['type: plan', 'source-events: [event-a]']));
+      await writeVaultFile('note.md', markdown(['type: note', 'source-events:', '  - event-c']));
+      await writeVaultFile('custom.md', markdown(['type: runbook', 'source-events: [event-d]']));
+      await writeVaultFile('empty.md', markdown(['type: adr', 'source-events: []']));
+
+      await startApp();
+
+      expect(readLinks()).toEqual([
+        link('adr', 'event-a'),
+        link('adr', 'event-b'),
+        link('custom', 'event-d'),
+        link('note', 'event-c'),
+        link('plan', 'event-a'),
+      ]);
+    });
+
+    it('records a repeated slug once', async () => {
+      await writeVaultFile('adr.md', markdown(['type: adr', 'source-events: [event-a, event-a]']));
+
+      await startApp();
+
+      expect(readLinks()).toEqual([link('adr', 'event-a')]);
+    });
+
+    it('takes no links from events or snapshots, which are not live artifacts', async () => {
+      await writeVaultFile('event.md', markdown(['type: event', 'source-events: [event-a]']));
+      await writeVaultFile('snap.md', markdown(['type: snapshot', 'source-events: [event-a]']));
+
+      await startApp();
+
+      expect(readLinks()).toEqual([]);
+    });
+  });
+
+  describe('changes made through the API', () => {
+    async function createAdr(app: INestApplication): Promise<string> {
+      const res = await supertest(app.getHttpServer())
+        .post('/entries')
+        .send({
+          type: 'adr',
+          title: 'Adopt outbox',
+          body: 'Publish reliably.',
+          'source-events': ['event-a'],
+        })
+        .expect(201);
+      return res.body.slug;
+    }
+
+    it('indexes a created entry', async () => {
+      const app = await startApp();
+
+      const slug = await createAdr(app);
+
+      expect(await listSlugs(app)).toContain(slug);
+      expect(await searchSlugs(app, 'reliably')).toEqual([slug]);
+      expect(readLinks()).toContainEqual(link(slug, 'event-a'));
+    });
+
+    it('replaces the indexed content of an updated entry', async () => {
+      const app = await startApp();
+      const slug = await createAdr(app);
+
+      await supertest(app.getHttpServer())
+        .put(`/entries/${slug}`)
+        .send({ frontmatter: { 'source-events': ['event-b'] }, body: 'Deliver eventually.' })
+        .expect(200);
+
+      expect(await searchSlugs(app, 'reliably')).toEqual([]);
+      expect(await searchSlugs(app, 'eventually')).toEqual([slug]);
+      expect((await listSlugs(app)).filter((s) => s === slug)).toHaveLength(1);
+      expect(readLinks().filter((l) => l.artifact_slug === slug)).toEqual([link(slug, 'event-b')]);
+    });
+
+    it('removes a deleted entry from the list, search and links', async () => {
+      const app = await startApp();
+      const slug = await createAdr(app);
+
+      await supertest(app.getHttpServer()).delete(`/entries/${slug}`).expect(204);
+
+      expect(await listSlugs(app)).not.toContain(slug);
+      expect(await searchSlugs(app, 'reliably')).toEqual([]);
+      expect(readLinks().filter((l) => l.artifact_slug === slug)).toEqual([]);
+    });
+  });
+
+  describe('database', () => {
+    it('is created at .work-diary/index.db on first start', async () => {
+      await startApp();
+
+      const stat = await fs.stat(path.join(contentRoot, '.work-diary', 'index.db'));
+      expect(stat.isFile()).toBe(true);
+    });
+  });
+
+  describe('GET /entries', () => {
+    it('returns every entry present at startup, newest date first', async () => {
+      await writeEntry('2025-03-10T0900-middle', '2025-03-10T09:00');
+      await writeEntry('2024-12-31T2359-oldest', '2024-12-31T23:59');
+      await writeEntry('2025-03-10T1700-newest', '2025-03-10T17:00');
+
+      const app = await startApp();
+
+      expect(await listSlugs(app)).toEqual([
+        '2025-03-10T1700-newest',
+        '2025-03-10T0900-middle',
+        '2024-12-31T2359-oldest',
+      ]);
+    });
+
+    it('describes each entry with its frontmatter', async () => {
+      await writeEntry('2025-01-02T0800-adopt-kafka', '2025-01-02T08:00', {
+        frontmatter: [
+          'type: adr',
+          'title: Adopt Kafka',
+          'tags: [architecture, kafka]',
+          'service: [orders-api, platform]',
+          'author: rob',
+        ],
+        body: 'The body stays out of the list.',
+      });
+
+      const app = await startApp();
+      const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+
+      expect(res.body).toEqual([
+        {
+          slug: '2025-01-02T0800-adopt-kafka',
+          date: '2025-01-02T08:00',
+          type: 'adr',
+          title: 'Adopt Kafka',
+          tags: ['architecture', 'kafka'],
+          service: ['orders-api', 'platform'],
+          author: 'rob',
+        },
+      ]);
+    });
+
+    it('indexes markdown anywhere in the vault, skipping dot-directories and node_modules', async () => {
+      await writeEntry('2025-01-02T0800-real', '2025-01-02T08:00');
+      await writeVaultFile('notes/deep/loose.md', 'no frontmatter');
+      await writeVaultFile('.github/hidden.md', 'not an entry');
+      await writeVaultFile('node_modules/pkg/readme.md', 'not an entry');
+      await writeVaultFile('2025/01/image.txt', 'not markdown');
+
+      const app = await startApp();
+
+      expect(await listSlugs(app)).toEqual(['2025-01-02T0800-real', 'loose']);
+    });
+
+    it('falls back to the filename for a file without frontmatter', async () => {
+      await writeVaultFile('2025/06/2025-06-07T0815-bare-file.md', 'Just text.');
+
+      const app = await startApp();
+      const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+
+      expect(res.body).toEqual([
+        {
+          slug: '2025-06-07T0815-bare-file',
+          date: '2025-06-07T08:15',
+          type: '',
+          title: '2025-06-07T0815-bare-file',
+          tags: [],
+          service: '',
+          author: '',
+        },
+      ]);
+    });
+
+    it('orders unquoted YAML dates alongside quoted ones', async () => {
+      await writeVaultFile('a.md', markdown(['date: 2025-05-02']));
+      await writeVaultFile('b.md', markdown(["date: '2025-05-01T10:00'"]));
+      await writeVaultFile('c.md', markdown(['date: 2025-05-03T10:00:00']));
+
+      const app = await startApp();
+      const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+
+      expect(res.body.map((e: { date: string }) => e.date)).toEqual([
+        '2025-05-03T10:00',
+        '2025-05-02T00:00',
+        '2025-05-01T10:00',
+      ]);
+    });
+
+    it('orders hand-written date strings by time, not by how they are punctuated', async () => {
+      await writeVaultFile('a.md', markdown(["date: '2025-05-03 23:00'"]));
+      await writeVaultFile('b.md', markdown(["date: '2025-05-03T09:00:30'"]));
+      await writeVaultFile('c.md', markdown(["date: '2025-05-02'"]));
+      // Not a recognised format, so these have no usable date and sort last.
+      await writeVaultFile('d.md', markdown(['date: May 3, 2020']));
+      await writeVaultFile('e.md', markdown(['date: 3/5/2020']));
+
+      const app = await startApp();
+      const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+
+      expect(res.body.map((e: { date: string }) => e.date)).toEqual([
+        '2025-05-03T23:00',
+        '2025-05-03T09:00',
+        '2025-05-02T00:00',
+        '',
+        '',
+      ]);
+    });
+
+    it('starts up and still indexes a file whose frontmatter cannot be parsed', async () => {
+      await writeVaultFile('broken.md', '---\ntitle: [unclosed\n---\nStill here');
+      await writeEntry('2025-01-02T0800-fine', '2025-01-02T08:00');
+
+      const app = await startApp();
+
+      expect(await listSlugs(app)).toEqual(['2025-01-02T0800-fine', 'broken']);
+    });
+
+    it('never executes JavaScript frontmatter', async () => {
+      const marker = '__workDiaryExecuted';
+      await writeVaultFile('evil.md', `---js\n{ title: (globalThis.${marker} = 'ran') }\n---\nbody`);
+
+      const app = await startApp();
+
+      expect((globalThis as Record<string, unknown>)[marker]).toBeUndefined();
+      expect(await listSlugs(app)).toEqual(['evil']);
+    });
+
+    it('includes the entries seeded on first run', async () => {
+      const app = await startApp();
+
+      expect(await listSlugs(app)).toHaveLength(2);
+    });
+
+    it('drops entries whose files were removed since the previous start', async () => {
+      await writeEntry('2025-01-01T0800-kept', '2025-01-01T08:00');
+      await writeEntry('2025-01-02T0800-removed', '2025-01-02T08:00');
+      await (await startApp()).close();
+      running = [];
+      await fs.rm(path.join(contentRoot, '2025', '01', '2025-01-02T0800-removed.md'));
+
+      const app = await startApp();
+
+      expect(await listSlugs(app)).toEqual(['2025-01-01T0800-kept']);
+    });
+  });
+});

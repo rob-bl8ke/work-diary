@@ -1,22 +1,13 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import * as fs from 'fs/promises';
-import * as path from 'path';
 import { ContentRootService } from '../content-root/content-root.service';
+import { markdownFiles } from '../content-root/markdown-files';
 import { EntriesService } from '../entries/entries.service';
 import { protectGitignore } from './protect-gitignore';
 import { SEED_ADR, SEED_EVENT } from './seed-entries';
 
-/** True if any .md file exists below `dir`, ignoring dot-directories and node_modules. */
 async function containsMarkdown(dir: string): Promise<boolean> {
-  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
-      if (await containsMarkdown(path.join(dir, entry.name))) return true;
-    } else if (entry.name.endsWith('.md')) {
-      return true;
-    }
-  }
-  return false;
+  return !(await markdownFiles(dir).next()).done;
 }
 
 /** First-run setup: seeds an empty content root before the API starts listening. */

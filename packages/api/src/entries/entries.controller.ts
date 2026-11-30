@@ -10,10 +10,19 @@ import {
 } from '@nestjs/common';
 import type { CreateEntryDto, UpdateEntryDto } from '@work-diary/shared';
 import { EntriesService } from './entries.service';
+import { EntryIndexService } from '../search/entry-index.service';
 
 @Controller('entries')
 export class EntriesController {
-  constructor(private readonly entries: EntriesService) {}
+  constructor(
+    private readonly entries: EntriesService,
+    private readonly index: EntryIndexService,
+  ) {}
+
+  @Get()
+  findAll() {
+    return this.index.list();
+  }
 
   @Post()
   create(@Body() dto: CreateEntryDto) {

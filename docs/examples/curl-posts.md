@@ -1,6 +1,6 @@
 # Manual API exercise with cURL — `/entries` endpoints
 
-This walkthrough exercises every endpoint the API currently implements:
+This walkthrough exercises the endpoints that work with a single entry:
 
 | Method | Path | What it does | Success status |
 |---|---|---|---|
@@ -9,7 +9,16 @@ This walkthrough exercises every endpoint the API currently implements:
 | `PUT` | `/entries/:slug` | Updates frontmatter and body | `200` |
 | `DELETE` | `/entries/:slug` | Deletes one entry | `204` |
 
-There is deliberately **no** `GET /entries` list endpoint, and `/entries/ping` does not exist. A `404` from a slug lookup is therefore a useful sign that the API is reachable.
+The API also serves two read-only index endpoints that this walkthrough does not step through:
+
+| Method | Path | What it does | Success status |
+|---|---|---|---|
+| `GET` | `/entries` | Lists every indexed entry, newest first | `200` |
+| `GET` | `/search?q=` | Full-text search, best match first, with a body `snippet` | `200` |
+
+The index is rebuilt when the API starts and follows `POST`, `PUT`, and `DELETE`. Files you edit outside the API are picked up on the next restart.
+
+`/entries/ping` does not exist, so a `404` from that slug lookup is a useful sign that the API is reachable.
 
 These examples assume PowerShell. Keep one terminal open for the whole walkthrough so the variables persist.
 

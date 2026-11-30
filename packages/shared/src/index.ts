@@ -72,9 +72,28 @@ export interface UpdateEntryDto {
   body: string;
 }
 
-/** Returned by GET, POST, PUT */
+/** Returned by GET /entries/:slug, POST, PUT */
 export interface EntryResponseDto {
   slug: string;
   frontmatter: EntryFrontmatter;
   body: string;
+}
+
+/** One item of GET /entries: an entry's indexed frontmatter, without its body. */
+export interface EntrySummaryDto {
+  slug: string;
+  /** Normally YYYY-MM-DDTHH:MM; '' when unknown. */
+  date: string;
+  /** Files written by hand may carry a custom type, or none (''). */
+  type: string;
+  title: string;
+  tags: string[];
+  service: string | string[];
+  author: string;
+}
+
+/** One item of GET /search?q=, best match first. */
+export interface SearchResultDto extends EntrySummaryDto {
+  /** Plain-text excerpt of the body around the match, or its opening if only other fields matched. */
+  snippet: string;
 }

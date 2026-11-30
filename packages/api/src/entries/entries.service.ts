@@ -10,6 +10,7 @@ import type {
   BaseFrontmatter,
 } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
+import { EntryIndexService } from '../search/entry-index.service';
 
 function padded(n: number): string {
   return String(n).padStart(2, '0');
@@ -52,7 +53,10 @@ export interface CreateOptions {
 
 @Injectable()
 export class EntriesService {
-  constructor(private readonly contentRoot: ContentRootService) {}
+  constructor(
+    private readonly contentRoot: ContentRootService,
+    private readonly index: EntryIndexService,
+  ) {}
 
   async create(dto: CreateEntryDto, options: CreateOptions = {}): Promise<EntryResponseDto> {
     const now = options.now ?? new Date();
@@ -85,6 +89,7 @@ export class EntriesService {
     const fileContent = matter.stringify(body, frontmatter);
 
     await fs.writeFile(filePath, fileContent, 'utf-8');
+    this.index.syncFile(filePath);
 
     return { slug, frontmatter, body };
   }
@@ -118,6 +123,7 @@ export class EntriesService {
 
     const fileContent = matter.stringify(dto.body, updatedFrontmatter);
     await fs.writeFile(filePath, fileContent, 'utf-8');
+    this.index.syncFile(filePath);
 
     return { slug, frontmatter: updatedFrontmatter, body: dto.body };
   }
@@ -133,6 +139,7 @@ export class EntriesService {
       }
       throw err;
     }
+    this.index.syncFile(filePath);
   }
 
   private slugToPath(slug: string): string {
