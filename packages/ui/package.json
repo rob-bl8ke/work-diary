@@ -1,0 +1,25 @@
+{
+  "name": "@work-diary/ui",
+  "version": "1.0.0",
+  "description": "Work Diary React UI",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@work-diary/shared": "*",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.14",
+    "@types/react-dom": "^18.2.6",
+    "@vitejs/plugin-react": "^4.0.1",
+    "typescript": "^5.5.0",
+    "vite": "^5.0.0"
+  }
+}

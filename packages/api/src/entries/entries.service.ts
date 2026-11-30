@@ -1,0 +1,136 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import matter from 'gray-matter';
+import type {
+  CreateEntryDto,
+  UpdateEntryDto,
+  EntryResponseDto,
+  EntryFrontmatter,
+  BaseFrontmatter,
+} from '@work-diary/shared';
+import { ContentRootService } from '../content-root/content-root.service';
+
+function padded(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function dateParts(now: Date) {
+  return {
+    year: now.getFullYear(),
+    month: padded(now.getMonth() + 1),
+    day: padded(now.getDate()),
+    hours: padded(now.getHours()),
+    minutes: padded(now.getMinutes()),
+  };
+}
+
+function toSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function generateSlug(title: string, now: Date): string {
+  const { year, month, day, hours, minutes } = dateParts(now);
+  return `${year}-${month}-${day}T${hours}${minutes}-${toSlug(title)}`;
+}
+
+function isoDate(now: Date): string {
+  const { year, month, day, hours, minutes } = dateParts(now);
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+@Injectable()
+export class EntriesService {
+  constructor(private readonly contentRoot: ContentRootService) {}
+
+  async create(dto: CreateEntryDto): Promise<EntryResponseDto> {
+    const now = new Date();
+    const slug = generateSlug(dto.title, now);
+    const filePath = this.slugToPath(slug);
+
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+
+    const base: BaseFrontmatter = {
+      id: slug,
+      date: isoDate(now),
+      type: dto.type,
+      title: dto.title,
+      tags: dto.tags ?? [],
+      service: dto.service ?? '',
+      author: dto.author ?? '',
+    };
+
+    const extra: Record<string, unknown> = {};
+    if (dto.status !== undefined) extra['status'] = dto.status;
+    if (dto['source-events'] !== undefined) extra['source-events'] = dto['source-events'];
+    if (dto['related-adrs'] !== undefined) extra['related-adrs'] = dto['related-adrs'];
+    if (dto['decision-date'] !== undefined) extra['decision-date'] = dto['decision-date'];
+    if (dto['superseded-by'] !== undefined) extra['superseded-by'] = dto['superseded-by'];
+    if (dto['snapshot-of'] !== undefined) extra['snapshot-of'] = dto['snapshot-of'];
+    if (dto['snapshot-date'] !== undefined) extra['snapshot-date'] = dto['snapshot-date'];
+
+    const frontmatter = { ...base, ...extra } as EntryFrontmatter;
+    const body = dto.body ?? '';
+    const fileContent = matter.stringify(body, frontmatter);
+
+    await fs.writeFile(filePath, fileContent, 'utf-8');
+
+    return { slug, frontmatter, body };
+  }
+
+  async findOne(slug: string): Promise<EntryResponseDto> {
+    const filePath = this.slugToPath(slug);
+
+    let raw: string;
+    try {
+      raw = await fs.readFile(filePath, 'utf-8');
+    } catch (err: any) {
+      if (err.code === 'ENOENT') {
+        throw new NotFoundException(`Entry "${slug}" not found`);
+      }
+      throw err;
+    }
+
+    const parsed = matter(raw);
+    const body = parsed.content.trim();
+    return { slug, frontmatter: parsed.data as EntryFrontmatter, body };
+  }
+
+  async update(slug: string, dto: UpdateEntryDto): Promise<EntryResponseDto> {
+    const existing = await this.findOne(slug);
+    const filePath = this.slugToPath(slug);
+
+    const updatedFrontmatter = {
+      ...existing.frontmatter,
+      ...dto.frontmatter,
+    } as EntryFrontmatter;
+
+    const fileContent = matter.stringify(dto.body, updatedFrontmatter);
+    await fs.writeFile(filePath, fileContent, 'utf-8');
+
+    return { slug, frontmatter: updatedFrontmatter, body: dto.body };
+  }
+
+  async remove(slug: string): Promise<void> {
+    const filePath = this.slugToPath(slug);
+
+    try {
+      await fs.unlink(filePath);
+    } catch (err: any) {
+      if (err.code === 'ENOENT') {
+        throw new NotFoundException(`Entry "${slug}" not found`);
+      }
+      throw err;
+    }
+  }
+
+  private slugToPath(slug: string): string {
+    const root = this.contentRoot.getRoot();
+    const year = slug.substring(0, 4);
+    const month = slug.substring(5, 7);
+    return path.join(root, year, month, `${slug}.md`);
+  }
+}

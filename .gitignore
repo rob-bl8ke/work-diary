@@ -1,1 +1,5 @@
 .agents/skills/
+node_modules
+dist
+.env
+packages/*/dist

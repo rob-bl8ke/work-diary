@@ -1,0 +1,15 @@
+{
+  "name": "work-diary",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "start": "concurrently -n api,ui -c cyan,magenta \"npm run start:dev --workspace=packages/api\" \"npm run dev --workspace=packages/ui\"",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=packages/api && npm run build --workspace=packages/ui",
+    "test": "npm run test --workspace=packages/api"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

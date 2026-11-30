@@ -1,0 +1,80 @@
+export type EntryType = 'event' | 'adr' | 'plan' | 'note' | 'snapshot';
+
+export interface BaseFrontmatter {
+  id: string;
+  date: string;
+  type: EntryType;
+  title: string;
+  tags: string[];
+  service: string | string[];
+  author: string;
+}
+
+export interface EventFrontmatter extends BaseFrontmatter {
+  type: 'event';
+}
+
+export interface AdrFrontmatter extends BaseFrontmatter {
+  type: 'adr';
+  status?: string;
+  'decision-date'?: string;
+  'superseded-by'?: string;
+  'source-events'?: string[];
+}
+
+export interface PlanFrontmatter extends BaseFrontmatter {
+  type: 'plan';
+  status?: string;
+  'related-adrs'?: string[];
+  'source-events'?: string[];
+}
+
+export interface NoteFrontmatter extends BaseFrontmatter {
+  type: 'note';
+  status?: string;
+  'source-events'?: string[];
+}
+
+export interface SnapshotFrontmatter extends BaseFrontmatter {
+  type: 'snapshot';
+  'snapshot-of': string;
+  'snapshot-date': string;
+}
+
+export type EntryFrontmatter =
+  | EventFrontmatter
+  | AdrFrontmatter
+  | PlanFrontmatter
+  | NoteFrontmatter
+  | SnapshotFrontmatter;
+
+/** POST /entries request body */
+export interface CreateEntryDto {
+  type: EntryType;
+  title: string;
+  tags?: string[];
+  service?: string | string[];
+  author?: string;
+  body?: string;
+  // Type-specific optional fields
+  status?: string;
+  'decision-date'?: string;
+  'superseded-by'?: string;
+  'source-events'?: string[];
+  'related-adrs'?: string[];
+  'snapshot-of'?: string;
+  'snapshot-date'?: string;
+}
+
+/** PUT /entries/:slug request body */
+export interface UpdateEntryDto {
+  frontmatter: Partial<EntryFrontmatter>;
+  body: string;
+}
+
+/** Returned by GET, POST, PUT */
+export interface EntryResponseDto {
+  slug: string;
+  frontmatter: EntryFrontmatter;
+  body: string;
+}

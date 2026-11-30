@@ -1,0 +1,39 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug API",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--require",
+        "ts-node/register",
+        "--require",
+        "tsconfig-paths/register"
+      ],
+      "args": ["${workspaceFolder}/packages/api/src/main.ts"],
+      "cwd": "${workspaceFolder}/packages/api",
+      "env": {
+        "TS_NODE_PROJECT": "${workspaceFolder}/packages/api/tsconfig.json"
+      },
+      "sourceMaps": true,
+      "outFiles": ["${workspaceFolder}/packages/api/dist/**/*.js"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Debug UI (Vite)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/packages/ui/src"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Work Diary (API + UI)",
+      "configurations": ["Debug API", "Debug UI (Vite)"],
+      "stopAll": true
+    }
+  ]
+}
