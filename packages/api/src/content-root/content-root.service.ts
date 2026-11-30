@@ -8,7 +8,10 @@ export class ContentRootService {
   constructor() {
     const envRoot = process.env.WORK_DIARY_ROOT;
     const cliRoot = this.getCliFlag('--root');
-    this.root = path.resolve(envRoot ?? cliRoot ?? process.cwd());
+    // npm runs workspace scripts from the package folder, so process.cwd() alone would
+    // put the vault in packages/api. INIT_CWD is where npm was started.
+    const launchDir = process.env.INIT_CWD ?? process.cwd();
+    this.root = path.resolve(envRoot ?? cliRoot ?? launchDir);
   }
 
   private getCliFlag(flag: string): string | undefined {
