@@ -1,22 +1,14 @@
-import matter from 'gray-matter';
 import * as path from 'path';
 import type { EntrySummaryDto } from '@work-diary/shared';
+import { parseMarkdown } from '../content-root/frontmatter';
 
 export interface ParsedEntry extends EntrySummaryDto {
   body: string;
   sourceEvents: string[];
 }
 
-function rejectJavaScript(): never {
-  throw new Error('JavaScript frontmatter is not supported');
-}
-
-// gray-matter evals `---js` frontmatter by default, and indexing reads every file in the vault.
-// Passing options also disables its cache, which returns unparsed data after a failed parse.
-const MATTER_OPTIONS = { engines: { javascript: rejectJavaScript } };
-
 const WRITTEN_DATE = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/;
-const SLUG_TIMESTAMP =/^(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})-/;
+const SLUG_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})-/;
 
 function toText(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
@@ -45,7 +37,7 @@ function toDate(value: unknown, slug: string): string {
 
 /** Reads a markdown file into its indexable fields. Throws if the frontmatter cannot be parsed. */
 export function parseEntry(filePath: string, raw: string): ParsedEntry {
-  const { data, content } = matter(raw, MATTER_OPTIONS);
+  const { data, content } = parseMarkdown(raw);
   const slug = path.basename(filePath, '.md');
 
   return {

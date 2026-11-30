@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import matter from 'gray-matter';
 import type {
   CreateEntryDto,
   UpdateEntryDto,
@@ -10,6 +9,7 @@ import type {
   BaseFrontmatter,
 } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
+import { parseMarkdown, stringifyMarkdown } from '../content-root/frontmatter';
 import { EntryIndexService } from '../search/entry-index.service';
 
 function padded(n: number): string {
@@ -86,7 +86,7 @@ export class EntriesService {
 
     const frontmatter = { ...base, ...extra } as EntryFrontmatter;
     const body = dto.body ?? '';
-    const fileContent = matter.stringify(body, frontmatter);
+    const fileContent = stringifyMarkdown(body, frontmatter);
 
     await fs.writeFile(filePath, fileContent, 'utf-8');
     this.index.syncFile(filePath);
@@ -107,7 +107,7 @@ export class EntriesService {
       throw err;
     }
 
-    const parsed = matter(raw);
+    const parsed = parseMarkdown(raw);
     const body = parsed.content.trim();
     return { slug, frontmatter: parsed.data as EntryFrontmatter, body };
   }
@@ -121,7 +121,7 @@ export class EntriesService {
       ...dto.frontmatter,
     } as EntryFrontmatter;
 
-    const fileContent = matter.stringify(dto.body, updatedFrontmatter);
+    const fileContent = stringifyMarkdown(dto.body, updatedFrontmatter);
     await fs.writeFile(filePath, fileContent, 'utf-8');
     this.index.syncFile(filePath);
 
