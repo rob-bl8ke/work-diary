@@ -7,3 +7,4 @@ packages/*/dist
 packages/api/*.js
 packages/api/*.d.ts
 packages/api/*.js.map
+packages/api/*.tsbuildinfo
