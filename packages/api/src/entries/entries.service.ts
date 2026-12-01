@@ -94,20 +94,20 @@ export class EntriesService {
     return { slug, frontmatter, body };
   }
 
-  async findOne(slug: string): Promise<EntryResponseDto> {
-    const filePath = this.slugToPath(slug);
-
-    let raw: string;
+  /** The entry's file exactly as written, whether or not its frontmatter can be parsed. */
+  async readRaw(slug: string): Promise<string> {
     try {
-      raw = await fs.readFile(filePath, 'utf-8');
+      return await fs.readFile(this.slugToPath(slug), 'utf-8');
     } catch (err: any) {
       if (err.code === 'ENOENT') {
         throw new NotFoundException(`Entry "${slug}" not found`);
       }
       throw err;
     }
+  }
 
-    const parsed = parseMarkdown(raw);
+  async findOne(slug: string): Promise<EntryResponseDto> {
+    const parsed = parseMarkdown(await this.readRaw(slug));
     const body = parsed.content.trim();
     return { slug, frontmatter: parsed.data as EntryFrontmatter, body };
   }

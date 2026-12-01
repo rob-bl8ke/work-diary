@@ -97,3 +97,22 @@ export interface SearchResultDto extends EntrySummaryDto {
   /** Plain-text excerpt of the body around the match, or its opening if only other fields matched. */
   snippet: string;
 }
+
+// POST /ai/enhance/:slug streams server-sent events: unnamed ones carrying the reply's text,
+// then one `done` event (data `{}`) or one `error` event.
+
+/** Data of an unnamed event: the next piece of the reply. */
+export interface AiStreamDeltaDto {
+  text: string;
+}
+
+/** Data of an `error` event. The text received before it is incomplete. */
+export interface AiStreamErrorDto {
+  reason: 'timeout' | 'provider_error';
+  message: string;
+}
+
+/** Body of the 503 returned when no AI provider is configured. */
+export interface AiNotConfiguredDto {
+  reason: 'not_configured';
+}
