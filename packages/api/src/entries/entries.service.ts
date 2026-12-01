@@ -43,6 +43,18 @@ function isoDate(now: Date): string {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
+/**
+ * A slug is a filename stem. A separator or a leading dot could name a file outside the
+ * vault, and no filename holds a NUL.
+ */
+function isPlainSlug(slug: string): boolean {
+  return !slug.startsWith('.') && !['/', path.win32.sep, '\0'].some((c) => slug.includes(c));
+}
+
+function entryNotFound(slug: string): NotFoundException {
+  return new NotFoundException(`Entry "${slug}" not found`);
+}
+
 /** Server-side overrides, not reachable through the HTTP API. */
 export interface CreateOptions {
   /** Creation time; defaults to the current time. */
@@ -100,7 +112,7 @@ export class EntriesService {
       return await fs.readFile(this.slugToPath(slug), 'utf-8');
     } catch (err: any) {
       if (err.code === 'ENOENT') {
-        throw new NotFoundException(`Entry "${slug}" not found`);
+        throw entryNotFound(slug);
       }
       throw err;
     }
@@ -135,14 +147,16 @@ export class EntriesService {
       await fs.unlink(filePath);
     } catch (err: any) {
       if (err.code === 'ENOENT') {
-        throw new NotFoundException(`Entry "${slug}" not found`);
+        throw entryNotFound(slug);
       }
       throw err;
     }
     this.index.syncFile(filePath);
   }
 
+  /** Every file access by slug goes through here. A slug that is not plain names no entry. */
   private slugToPath(slug: string): string {
+    if (!isPlainSlug(slug)) throw entryNotFound(slug);
     const root = this.contentRoot.getRoot();
     const year = slug.substring(0, 4);
     const month = slug.substring(5, 7);

@@ -6,7 +6,6 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import * as path from 'path';
 import type { AiNotConfiguredDto } from '@work-diary/shared';
 import { EntriesService } from '../entries/entries.service';
 import { parseEntry } from '../search/parse-entry';
@@ -20,14 +19,6 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 function timeoutMs(): number {
   const configured = Number(process.env.WORK_DIARY_AI_TIMEOUT_MS);
   return configured > 0 ? configured : DEFAULT_TIMEOUT_MS;
-}
-
-/**
- * A slug is a filename stem. A separator or a leading dot could name a file outside the
- * vault, and no filename holds a NUL.
- */
-function isPlainSlug(slug: string): boolean {
-  return !slug.startsWith('.') && !['/', path.win32.sep, '\0'].some((c) => slug.includes(c));
 }
 
 function parseArtifact(slug: string, raw: string) {
@@ -55,7 +46,7 @@ export class AiService {
       const body: AiNotConfiguredDto = { reason: 'not_configured' };
       throw new ServiceUnavailableException(body);
     }
-    const raw = await this.readEntry(slug);
+    const raw = await this.entries.readRaw(slug);
     const { type, sourceEvents } = parseArtifact(slug, raw);
     if (!isEnhanceable(type)) {
       throw new BadRequestException('Only adr, plan and note entries can be enhanced');
@@ -70,17 +61,10 @@ export class AiService {
     );
   }
 
-  private async readEntry(slug: string): Promise<string> {
-    if (!isPlainSlug(slug)) {
-      throw new NotFoundException(`Entry "${slug}" not found`);
-    }
-    return this.entries.readRaw(slug);
-  }
-
   /** A link to a deleted event is no reason to refuse the whole request. */
   private async readSourceEvent(slug: string): Promise<SourceEvent> {
     try {
-      return { slug, text: await this.readEntry(slug) };
+      return { slug, text: await this.entries.readRaw(slug) };
     } catch (err) {
       if (err instanceof NotFoundException) return { slug, text: undefined };
       throw err;

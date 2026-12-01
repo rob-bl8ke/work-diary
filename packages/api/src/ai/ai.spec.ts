@@ -36,6 +36,12 @@ function sseEvents(text: string) {
     });
 }
 
+/**
+ * Used as a path, this names secret.md in the folder above the content root. The year and
+ * month folders come from the slug's own characters, hence the filler at the front.
+ */
+const ESCAPING_SLUG = 'xxxx-xx/../../../../secret';
+
 describe('POST /ai/enhance/:slug', () => {
   let contentRoot: string;
   let app: INestApplication | undefined;
@@ -199,7 +205,7 @@ describe('POST /ai/enhance/:slug', () => {
       process.env.WORK_DIARY_ROOT = path.join(contentRoot, 'vault');
       await fs.writeFile(path.join(contentRoot, 'secret.md'), 'TOP SECRET');
       await startApp(provider);
-      const slug = await createEntry({ type: 'note', 'source-events': ['../../../secret'] });
+      const slug = await createEntry({ type: 'note', 'source-events': [ESCAPING_SLUG] });
 
       const { prompt } = await requestFor(slug, requests);
 
@@ -267,8 +273,7 @@ describe('POST /ai/enhance/:slug', () => {
       await fs.writeFile(path.join(contentRoot, 'secret.md'), '---\ntype: note\n---\nsecret');
       await startApp(provider);
 
-      // Resolves to <root>/.././/../secret.md if used as a path.
-      await enhance('..%2F..%2F..%2Fsecret').expect(404);
+      await enhance(encodeURIComponent(ESCAPING_SLUG)).expect(404);
 
       expect(requests).toEqual([]);
     });
