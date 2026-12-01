@@ -123,6 +123,7 @@ describe('AI providers configured from the environment', () => {
     const env = {
       WORK_DIARY_AI_PROVIDER: 'anthropic',
       WORK_DIARY_ANTHROPIC_API_KEY: 'test-anthropic-key',
+      WORK_DIARY_ANTHROPIC_MODEL: 'chosen-claude-model',
     };
 
     it('streams the reply from the Messages API', async () => {
@@ -136,29 +137,32 @@ describe('AI providers configured from the environment', () => {
       expect(request.url).toMatch(/^\/v1\/messages/);
       expect(request.headers.authorization).toBe('Bearer test-anthropic-key');
       expect(request.body).toMatchObject({
-        model: 'claude-opus-5-5',
+        model: 'chosen-claude-model',
         stream: true,
+        max_tokens: 64_000,
         // Summarized thinking keeps the stream from going silent while the model thinks.
         thinking: { type: 'adaptive', display: 'summarized' },
-        fallbacks: 'default',
       });
-      expect(request.headers['anthropic-beta']).toContain('server-side-fallback-2026-07-01');
+      // The text must only ever go to the chosen model.
+      expect(request.body).not.toHaveProperty('fallbacks');
       expect(request.body.system).toContain('The artifact is a note');
       expect(request.body.messages).toEqual([
         { role: 'user', content: expect.stringContaining('rough words') },
       ]);
     });
 
-    it('uses the configured model, without options that model may reject', async () => {
+    it.each([
+      ['4096', 4_096],
+      ['', 64_000],
+      ['lots', 64_000],
+      ['-5', 64_000],
+      ['10.5', 64_000],
+    ])('takes the output limit "%s" as %i tokens', async (configured, expected) => {
       reply = anthropicReply(['ok']);
 
-      await enhanceNote({ ...env, WORK_DIARY_ANTHROPIC_MODEL: 'claude-haiku-4-5' });
+      await enhanceNote({ ...env, WORK_DIARY_ANTHROPIC_MAX_TOKENS: configured });
 
-      expect(received[0].body.model).toBe('claude-haiku-4-5');
-      expect(received[0].body).not.toHaveProperty('thinking');
-      expect(received[0].body).not.toHaveProperty('fallbacks');
-      // Older models reject a larger output limit than their own.
-      expect(received[0].body.max_tokens).toBe(8_192);
+      expect(received[0].body.max_tokens).toBe(expected);
     });
 
     it("does not send a token meant for other tools alongside the app's key", async () => {
@@ -187,6 +191,7 @@ describe('AI providers configured from the environment', () => {
     const env = {
       WORK_DIARY_AI_PROVIDER: 'openai',
       WORK_DIARY_OPENAI_API_KEY: 'test-openai-key',
+      WORK_DIARY_OPENAI_MODEL: 'chosen-openai-model',
     };
 
     it('streams the reply from the Chat Completions API', async () => {
@@ -200,21 +205,13 @@ describe('AI providers configured from the environment', () => {
       expect(request.url).toBe('/v1/chat/completions');
       expect(request.headers.authorization).toBe('Bearer test-openai-key');
       expect(request.body).toMatchObject({
-        model: 'gpt-4o',
+        model: 'chosen-openai-model',
         stream: true,
         messages: [
           { role: 'system', content: expect.stringContaining('The artifact is a note') },
           { role: 'user', content: expect.stringContaining('rough words') },
         ],
       });
-    });
-
-    it('uses the configured model', async () => {
-      reply = openAiReply(['ok']);
-
-      await enhanceNote({ ...env, WORK_DIARY_OPENAI_MODEL: 'another-model' });
-
-      expect(received[0].body.model).toBe('another-model');
     });
 
     it.each(['length', 'content_filter', null])(
@@ -230,17 +227,24 @@ describe('AI providers configured from the environment', () => {
     );
   });
 
+  const openAiWithoutKey = { WORK_DIARY_AI_PROVIDER: 'openai', WORK_DIARY_OPENAI_MODEL: 'm' };
+
   it.each<[string, Record<string, string>]>([
     ['nothing is set', {}],
     ['only a key is set', { WORK_DIARY_ANTHROPIC_API_KEY: 'key' }],
-    ['the provider has no key', { WORK_DIARY_AI_PROVIDER: 'openai' }],
+    ['the provider has no key', openAiWithoutKey],
+    ['only the other provider has a key', { ...openAiWithoutKey, WORK_DIARY_ANTHROPIC_API_KEY: 'k' }],
     [
-      'only the other provider has a key',
-      { WORK_DIARY_AI_PROVIDER: 'openai', WORK_DIARY_ANTHROPIC_API_KEY: 'key' },
+      'Anthropic has no model',
+      { WORK_DIARY_AI_PROVIDER: 'anthropic', WORK_DIARY_ANTHROPIC_API_KEY: 'key' },
+    ],
+    [
+      'OpenAI has no model',
+      { WORK_DIARY_AI_PROVIDER: 'openai', WORK_DIARY_OPENAI_API_KEY: 'key' },
     ],
     ['the provider is unknown', { WORK_DIARY_AI_PROVIDER: 'mystery' }],
     // The SDKs' own variables are for other tools: the app must be configured explicitly.
-    ['only the SDK key variable is set', { WORK_DIARY_AI_PROVIDER: 'openai', OPENAI_API_KEY: 'k' }],
+    ['only the SDK key variable is set', { ...openAiWithoutKey, OPENAI_API_KEY: 'k' }],
   ])('starts normally but is not configured when %s', async (_case, env) => {
     const res = await enhanceNote(env);
 

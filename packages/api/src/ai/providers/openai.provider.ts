@@ -1,14 +1,12 @@
 import OpenAI from 'openai';
 import type { AiProvider, AiRequest } from '../ai-provider';
 
-const DEFAULT_MODEL = 'gpt-4o';
-
 export class OpenAiProvider implements AiProvider {
   private readonly client: OpenAI;
 
   constructor(
     apiKey: string,
-    private readonly model = DEFAULT_MODEL,
+    private readonly model: string,
   ) {
     // The SDK's own logging is off because it can quote the reply, even at error level.
     this.client = new OpenAI({ apiKey, logLevel: 'off' });

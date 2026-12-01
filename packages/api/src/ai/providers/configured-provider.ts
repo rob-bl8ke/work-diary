@@ -3,14 +3,27 @@ import type { AiProvider } from '../ai-provider';
 import { AnthropicProvider } from './anthropic.provider';
 import { OpenAiProvider } from './openai.provider';
 
+/** An output limit that current models accept. A model with a lower one needs it set. */
+const DEFAULT_MAX_TOKENS = 64_000;
+
+function positiveInteger(value: string | undefined, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 const VENDORS = {
   anthropic: {
-    create: (key: string, model?: string) => new AnthropicProvider(key, model),
+    create: (key: string, model: string, env: NodeJS.ProcessEnv) =>
+      new AnthropicProvider(
+        key,
+        model,
+        positiveInteger(env.WORK_DIARY_ANTHROPIC_MAX_TOKENS, DEFAULT_MAX_TOKENS),
+      ),
     keyVariable: 'WORK_DIARY_ANTHROPIC_API_KEY',
     modelVariable: 'WORK_DIARY_ANTHROPIC_MODEL',
   },
   openai: {
-    create: (key: string, model?: string) => new OpenAiProvider(key, model),
+    create: (key: string, model: string) => new OpenAiProvider(key, model),
     keyVariable: 'WORK_DIARY_OPENAI_API_KEY',
     modelVariable: 'WORK_DIARY_OPENAI_MODEL',
   },
@@ -34,9 +47,11 @@ export function configuredProvider(env: NodeJS.ProcessEnv = process.env): AiProv
   }
   const { create, keyVariable, modelVariable } = VENDORS[name];
   const key = env[keyVariable];
-  if (!key) {
-    logger.warn(`AI is disabled: WORK_DIARY_AI_PROVIDER is ${name} but ${keyVariable} is not set`);
+  const model = env[modelVariable];
+  if (!key || !model) {
+    const missing = key ? modelVariable : keyVariable;
+    logger.warn(`AI is disabled: WORK_DIARY_AI_PROVIDER is ${name} but ${missing} is not set`);
     return null;
   }
-  return create(key, env[modelVariable] || undefined);
+  return create(key, model, env);
 }

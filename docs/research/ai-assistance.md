@@ -102,9 +102,10 @@ Configured via environment variables in `.env` at the content root:
 ```env
 WORK_DIARY_AI_PROVIDER=openai        # or: anthropic
 WORK_DIARY_OPENAI_API_KEY=sk-...
-WORK_DIARY_OPENAI_MODEL=gpt-4o       # optional; default applied if absent
+WORK_DIARY_OPENAI_MODEL=gpt-4o       # required for openai
 WORK_DIARY_ANTHROPIC_API_KEY=sk-ant-...
-WORK_DIARY_ANTHROPIC_MODEL=claude-3-5-sonnet-20241022  # optional
+WORK_DIARY_ANTHROPIC_MODEL=claude-haiku-5-5  # required for anthropic
+WORK_DIARY_ANTHROPIC_MAX_TOKENS=64000        # optional
 ```
 
 The NestJS `AiService` reads these at startup and selects the appropriate provider adapter. Both adapters implement the same interface; swapping providers requires only an env var change.
