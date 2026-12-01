@@ -9,3 +9,6 @@ packages/api/*.js
 packages/api/*.d.ts
 packages/api/*.js.map
 packages/api/*.tsbuildinfo
+_work-diary/
+# work-diary — generated index and local config
+.work-diary/

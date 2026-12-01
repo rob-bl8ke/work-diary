@@ -11,7 +11,8 @@ export class ContentRootService {
     // npm runs workspace scripts from the package folder, so process.cwd() alone would
     // put the vault in packages/api. INIT_CWD is where npm was started.
     const launchDir = process.env.INIT_CWD ?? process.cwd();
-    this.root = path.resolve(envRoot ?? cliRoot ?? launchDir);
+    // A relative root starts there too.
+    this.root = path.resolve(launchDir, envRoot ?? cliRoot ?? '.');
   }
 
   private getCliFlag(flag: string): string | undefined {
