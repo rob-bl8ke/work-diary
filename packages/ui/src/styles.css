@@ -606,6 +606,8 @@ body {
 
 .drawer-item-text {
   min-width: 0;
+  /* A long title or slug wraps instead of widening the drawer past its edge. */
+  overflow-wrap: anywhere;
 }
 
 .drawer-action {
@@ -634,4 +636,11 @@ body {
 
 .link-picker .field {
   width: 100%;
+}
+
+/* The drawer scrolls as a whole; the results scroll on their own so the search box and the
+   Source Events above stay in view however many events match. */
+.link-picker .drawer-list {
+  max-height: 40vh;
+  overflow-y: auto;
 }
