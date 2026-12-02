@@ -34,6 +34,7 @@ const server = setupServer(
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
+  localStorage.clear();
   server.resetHandlers();
   posts = [];
 });
@@ -51,12 +52,12 @@ async function renderAt(path: string) {
 }
 
 const openModal = async () => {
-  await userEvent.keyboard('{Control>}n{/Control}');
+  await userEvent.keyboard('{Alt>}n{/Alt}');
   return screen.findByRole('dialog', { name: 'Quick capture' });
 };
 
 describe('quick capture', () => {
-  it('opens with Ctrl+N from the library', async () => {
+  it('opens with Alt+N from the library', async () => {
     await renderAt('/');
     await screen.findByRole('region', { name: 'Library' });
     expect(await openModal()).toBeInTheDocument();
@@ -130,5 +131,32 @@ describe('quick capture', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(posts).toEqual([]);
+  });
+});
+
+describe('quick capture shortcut setting', () => {
+  it('can be rebound in settings, and the new shortcut takes effect immediately', async () => {
+    await renderAt('/settings');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change shortcut' }));
+    await userEvent.keyboard('{Alt>}j{/Alt}');
+    expect(await screen.findByText('Alt+J')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Alt>}j{/Alt}');
+    expect(await screen.findByRole('dialog', { name: 'Quick capture' })).toBeInTheDocument();
+  });
+
+  it('refuses shortcuts the browser reserves', async () => {
+    await renderAt('/settings');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change shortcut' }));
+    await userEvent.keyboard('{Control>}n{/Control}');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/browser/i);
+    expect(screen.getByText('Alt+N')).toBeInTheDocument();
+  });
+
+  it('resets to the default', async () => {
+    localStorage.setItem('work-diary.shortcut.quick-capture', 'Alt+KeyJ');
+    await renderAt('/settings');
+    await userEvent.click(await screen.findByRole('button', { name: 'Reset to default' }));
+    expect(await screen.findByText('Alt+N')).toBeInTheDocument();
   });
 });

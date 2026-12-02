@@ -8,6 +8,7 @@ import {
 import { parseFilters } from './filters';
 import { Document } from './Document';
 import { Library } from './Library';
+import { Settings } from './Settings';
 import { Shell } from './Shell';
 
 const rootRoute = createRootRoute({
@@ -45,7 +46,13 @@ const documentRoute = createRoute({
   },
 });
 
-const routeTree = rootRoute.addChildren([libraryRoute, documentRoute]);
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: Settings,
+});
+
+const routeTree = rootRoute.addChildren([libraryRoute, documentRoute, settingsRoute]);
 
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({ routeTree, history });

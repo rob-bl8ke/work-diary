@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EntryType } from '@work-diary/shared';
 import { createEntry } from './api';
+import { matchesShortcut, useQuickCaptureShortcut } from './shortcuts';
 
 const TYPES: { value: EntryType; label: string; key: string }[] = [
   { value: 'event', label: 'Event', key: 'e' },
@@ -17,20 +18,21 @@ const splitTags = (raw: string) =>
     .map((t) => t.trim())
     .filter(Boolean);
 
-/** Ctrl+N from anywhere: pick a type, give it a title, land in the editor on the new entry. */
+/** The quick-capture shortcut (Alt+N by default) from anywhere: pick a type, give it a title, land in the editor on the new entry. */
 export function QuickCapture() {
   const [open, setOpen] = useState(false);
+  const shortcut = useQuickCaptureShortcut();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+      if (matchesShortcut(e, shortcut)) {
         e.preventDefault();
         setOpen(true);
       }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [shortcut]);
 
   return open ? <CaptureDialog onClose={() => setOpen(false)} /> : null;
 }

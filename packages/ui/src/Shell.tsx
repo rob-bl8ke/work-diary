@@ -36,6 +36,7 @@ export function Shell({ children, drawer }: ShellProps) {
         <Link to="/" className="shell-brand">
           Work Diary
         </Link>
+        <Link to="/settings">Settings</Link>
       </nav>
       <main className="shell-main">{children}</main>
       {drawer ? (
