@@ -53,7 +53,8 @@ const documentRoute = createRoute({
   validateSearch: parseFilters,
   component: function DocumentZone() {
     const { slug } = documentRoute.useParams();
-    return <Document slug={slug} />;
+    // Keyed so that moving to another entry (say, from the drawer) drops the editing state.
+    return <Document key={slug} slug={slug} />;
   },
 });
 

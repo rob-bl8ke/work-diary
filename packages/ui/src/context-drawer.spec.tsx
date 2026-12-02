@@ -3,10 +3,17 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EntryLinksDto } from '@work-diary/shared';
 import { createAppRouter } from './router';
 import { createAppQueryClient, Providers } from './providers';
+
+// Monaco needs a real browser; a textarea stands in for its value/onChange contract.
+vi.mock('./BodyEditor', () => ({
+  default: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+    <textarea aria-label="Editor" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
 
 const SLUG = '2026-10-03T1100-decided';
 let links: EntryLinksDto;
@@ -18,7 +25,7 @@ const server = setupServer(
     HttpResponse.json({
       slug: params.slug,
       frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
-      body: 'Body',
+      body: `Body of ${params.slug}`,
     }),
   ),
 );
@@ -95,6 +102,21 @@ describe('context drawer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Context' }));
     expect(await drawer()).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Document' })).toBeInTheDocument();
+  });
+
+  it('leaves edit mode when a drawer link opens another entry', async () => {
+    links = {
+      sourceEvents: [{ slug: 'evt-a', found: true, title: 'First event', date: '2026-10-01T09:00' }],
+      referencedIn: [],
+    };
+    await renderAt(`/entries/${SLUG}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue(`Body of ${SLUG}`);
+
+    await userEvent.click(await within(await drawer()).findByRole('link', { name: 'First event' }));
+
+    expect(await screen.findByText('Body of evt-a')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
   });
 
   it('is absent from the library', async () => {
