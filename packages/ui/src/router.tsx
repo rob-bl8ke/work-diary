@@ -1,5 +1,6 @@
 import {
   createRootRoute,
+  Link,
   createRoute,
   createRouter,
   Outlet,
@@ -30,10 +31,15 @@ const libraryRoute = createRoute({
 const documentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/entries/$slug',
+  // Carries the library filters so returning to the library restores the same view.
+  validateSearch: parseFilters,
   component: function DocumentZone() {
     const { slug } = documentRoute.useParams();
     return (
       <section className="zone" aria-label="Document">
+        <Link to="/" search={(filters) => filters} className="zone-back">
+          Library
+        </Link>
         <h1>{slug}</h1>
       </section>
     );

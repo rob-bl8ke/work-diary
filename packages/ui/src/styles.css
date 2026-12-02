@@ -53,6 +53,28 @@ body {
   text-decoration: none;
 }
 
+.shell-nav-toggle {
+  display: none;
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.zone-back {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
 .shell-main {
   overflow-y: auto;
   padding: 40px 48px;
@@ -95,8 +117,18 @@ body {
   .shell-nav {
     display: none;
   }
+  .shell[data-nav='open'] .shell-nav {
+    display: block;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--nav-width);
+    z-index: 1;
+  }
+  .shell-nav-toggle {
+    display: block;
+  }
   .shell-main {
-    padding: 24px 16px;
+    padding: 52px 16px 24px;
   }
 }
 

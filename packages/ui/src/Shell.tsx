@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 interface ShellProps {
   children: ReactNode;
@@ -9,9 +9,29 @@ interface ShellProps {
 
 /** Navigation | main work area | optional context drawer (uix.md §10). */
 export function Shell({ children, drawer }: ShellProps) {
+  // Only matters on narrow screens, where the navigation is an overlay (uix.md §49).
+  const [navOpen, setNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => e.key === 'Escape' && setNavOpen(false);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [navOpen]);
+
   return (
-    <div className="shell" data-drawer={drawer ? 'open' : 'closed'}>
-      <nav className="shell-nav" aria-label="Navigation">
+    <div className="shell" data-drawer={drawer ? 'open' : 'closed'} data-nav={navOpen ? 'open' : 'closed'}>
+      <button
+        type="button"
+        className="shell-nav-toggle"
+        aria-label="Open navigation"
+        aria-expanded={navOpen}
+        aria-controls="shell-nav"
+        onClick={() => setNavOpen((open) => !open)}
+      >
+        ☰
+      </button>
+      <nav id="shell-nav" className="shell-nav" aria-label="Navigation" onClick={() => setNavOpen(false)}>
         <Link to="/" className="shell-brand">
           Work Diary
         </Link>

@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createAppRouter } from './router';
 import { createAppQueryClient, Providers } from './providers';
@@ -80,5 +81,32 @@ describe('application shell', () => {
     const fresh = createAppRouter(createMemoryHistory({ initialEntries: [url] }));
     await fresh.load();
     expect(fresh.state.location.search).toEqual(filters);
+  });
+
+  it('keeps the filters when opening an entry and when returning to the library', async () => {
+    const { router } = await renderAt('/?tags=%5B%22auth%22%5D');
+    await router.navigate({ to: '/entries/$slug', params: { slug: 'a-note' }, search: (s) => s });
+    expect(await screen.findByRole('region', { name: 'Document' })).toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ tags: ['auth'] });
+
+    await userEvent.click(screen.getByRole('link', { name: /library/i }));
+    expect(await screen.findByRole('region', { name: 'Library' })).toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ tags: ['auth'] });
+  });
+
+  it('lets narrow screens open and dismiss the navigation', async () => {
+    await renderAt('/');
+    const toggle = await screen.findByRole('button', { name: 'Open navigation' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    await userEvent.keyboard('{Escape}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('link', { name: 'Work Diary' }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
   });
 });
