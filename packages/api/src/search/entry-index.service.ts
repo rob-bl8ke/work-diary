@@ -35,8 +35,10 @@ const SCHEMA = `
     title   TEXT NOT NULL,
     tags    TEXT NOT NULL, -- JSON array
     service TEXT NOT NULL, -- JSON string or array
-    author  TEXT NOT NULL
+    author  TEXT NOT NULL,
+    snapshot_of TEXT NOT NULL DEFAULT '' -- slug of the artifact a snapshot freezes
   );
+  CREATE INDEX entries_snapshot_of ON entries (snapshot_of);
 
   -- Each row's rowid is the id of its row in entries.
   DROP TABLE IF EXISTS entries_fts;
@@ -71,6 +73,10 @@ const TYPES_WITHOUT_LINKS = new Set(['event', 'snapshot']);
 
 const BODY_COLUMN = 3; // position of body in entries_fts
 const SNIPPET_TOKENS = 24;
+
+export interface ListOptions {
+  includeSnapshots?: boolean;
+}
 
 type SummaryRow = Omit<EntrySummaryDto, 'tags' | 'service'> & { tags: string; service: string };
 
@@ -163,16 +169,32 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  /** All entries, newest first. */
-  list(): EntrySummaryDto[] {
+  /** All entries, newest first. Snapshots are versioning infrastructure, so they are left out unless asked for. */
+  list(options: ListOptions = {}): EntrySummaryDto[] {
     const rows = this.db
-      .prepare(`SELECT ${SUMMARY_COLUMNS} FROM entries ORDER BY date DESC, slug DESC`)
+      .prepare(
+        `SELECT ${SUMMARY_COLUMNS} FROM entries
+         ${options.includeSnapshots ? '' : `WHERE entries.type != 'snapshot'`}
+         ORDER BY date DESC, slug DESC`,
+      )
       .all() as SummaryRow[];
     return rows.map(toSummary);
   }
 
-  /** Entries matching every word of `query`, ranked by BM25. */
-  search(query: string): SearchResultDto[] {
+  /** The snapshots of the artifact with this slug, newest first. */
+  snapshotsOf(slug: string): EntrySummaryDto[] {
+    const rows = this.db
+      .prepare(
+        `SELECT ${SUMMARY_COLUMNS} FROM entries
+         WHERE entries.type = 'snapshot' AND entries.snapshot_of = ?
+         ORDER BY date DESC, slug DESC`,
+      )
+      .all(slug) as SummaryRow[];
+    return rows.map(toSummary);
+  }
+
+  /** Entries matching every word of `query`, ranked by BM25. Snapshots are left out unless asked for. */
+  search(query: string, options: ListOptions = {}): SearchResultDto[] {
     const match = toMatchQuery(query);
     if (match === undefined) return [];
 
@@ -183,6 +205,7 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
          FROM entries_fts
          JOIN entries ON entries.id = entries_fts.rowid
          WHERE entries_fts MATCH ?
+         ${options.includeSnapshots ? '' : `AND entries.type != 'snapshot'`}
          ORDER BY bm25(entries_fts), entries.date DESC`,
       )
       .all(SNIPPET_MATCH_START, SNIPPET_MATCH_END, match) as (SummaryRow & { snippet: string })[];
@@ -247,8 +270,8 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   private insertRows(indexPath: string, entry: ParsedEntry): void {
     const { lastInsertRowid } = this.db
       .prepare(
-        `INSERT INTO entries (path, ${SUMMARY_FIELDS.join(', ')})
-         VALUES (@path, ${SUMMARY_FIELDS.map((field) => `@${field}`).join(', ')})`,
+        `INSERT INTO entries (path, ${SUMMARY_FIELDS.join(', ')}, snapshot_of)
+         VALUES (@path, ${SUMMARY_FIELDS.map((field) => `@${field}`).join(', ')}, @snapshotOf)`,
       )
       .run({
         ...entry,

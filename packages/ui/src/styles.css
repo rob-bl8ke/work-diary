@@ -644,3 +644,13 @@ body {
   max-height: 40vh;
   overflow-y: auto;
 }
+
+.snapshot-form {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+.snapshot-form .field {
+  flex: 1;
+  min-width: 0;
+}

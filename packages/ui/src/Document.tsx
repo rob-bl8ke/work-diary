@@ -8,6 +8,19 @@ import { fetchEntry, saveEntryBody } from './api';
 // Monaco is large: it loads only when someone edits.
 const BodyEditor = lazy(() => import('./BodyEditor'));
 
+const ANNOTATIONS_HEADING = /^## Annotations[ \t]*$/m;
+
+/**
+ * A snapshot's body is frozen above its `## Annotations` heading; only what follows is for
+ * editing. Anything else is edited whole.
+ */
+function splitEditable(type: string, body: string): { frozen: string; editable: string } {
+  const match = type === 'snapshot' ? ANNOTATIONS_HEADING.exec(body) : null;
+  if (!match) return { frozen: '', editable: body };
+  const end = match.index + match[0].length;
+  return { frozen: body.slice(0, end), editable: body.slice(end).replace(/^\r?\n\r?\n?/, '') };
+}
+
 /** The reading zone: no search chrome, only the entry. Editing swaps the rendered body for Monaco in place. */
 export function Document({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
@@ -16,15 +29,18 @@ export function Document({ slug }: { slug: string }) {
   // Quick capture lands here ready to write.
   const startEditing = useLocation({ select: (l) => l.state.edit === true });
   const [draft, setDraft] = useState<string | null>(null);
+  // For a snapshot the editor holds the annotations only; the frozen part is put back on save.
+  const parts = entry.data ? splitEditable(entry.data.frontmatter.type, entry.data.body) : undefined;
   const [started, setStarted] = useState(false);
   useEffect(() => {
     if (startEditing && !started && entry.data) {
       setStarted(true);
-      setDraft(entry.data.body);
+      setDraft(splitEditable(entry.data.frontmatter.type, entry.data.body).editable);
     }
   }, [startEditing, started, entry.data]);
   const save = useMutation({
-    mutationFn: (body: string) => saveEntryBody(slug, body),
+    mutationFn: (text: string) =>
+      saveEntryBody(slug, parts && parts.frozen ? `${parts.frozen}\n\n${text}` : text),
     onSuccess: (saved) => {
       queryClient.setQueryData(['entry', slug], saved);
       void queryClient.invalidateQueries({ queryKey: ['library'] });
@@ -34,7 +50,7 @@ export function Document({ slug }: { slug: string }) {
 
   const editing = draft !== null;
   // Leaving mid-edit (a drawer link, the library, back) would throw the draft away.
-  const unsaved = editing && entry.data !== undefined && draft !== entry.data.body;
+  const unsaved = editing && parts !== undefined && draft !== parts.editable;
   const leaving = useBlocker({
     shouldBlockFn: () => unsaved,
     enableBeforeUnload: () => unsaved,
@@ -56,8 +72,8 @@ export function Document({ slug }: { slug: string }) {
             Context
           </button>
         ) : null}
-        {entry.data && !editing && !confirming ? (
-          <button type="button" onClick={() => setDraft(entry.data.body)}>
+        {parts && !editing && !confirming ? (
+          <button type="button" onClick={() => setDraft(parts.editable)}>
             Edit
           </button>
         ) : null}

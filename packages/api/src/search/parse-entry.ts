@@ -5,6 +5,8 @@ import { parseMarkdown } from '../content-root/frontmatter';
 export interface ParsedEntry extends EntrySummaryDto {
   body: string;
   sourceEvents: string[];
+  /** Slug of the artifact a snapshot freezes; '' otherwise. */
+  snapshotOf: string;
 }
 
 const WRITTEN_DATE = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/;
@@ -50,6 +52,7 @@ export function parseEntry(filePath: string, raw: string): ParsedEntry {
     author: toText(data['author']),
     body: content.trim(),
     sourceEvents: toList(data['source-events']),
+    snapshotOf: toText(data['snapshot-of']),
   };
 }
 

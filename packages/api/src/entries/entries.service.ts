@@ -95,6 +95,14 @@ function itemIs(line: string, value: string): boolean {
   return text === value || text === JSON.stringify(value) || text === `'${value}'`;
 }
 
+const ANNOTATIONS_HEADING = /^## Annotations[ \t]*$/m;
+
+/** The frozen part of a snapshot body: everything above its `## Annotations` heading. */
+function frozenBody(snapshotBody: string): string {
+  const match = ANNOTATIONS_HEADING.exec(snapshotBody);
+  return (match ? snapshotBody.slice(0, match.index) : snapshotBody).trim();
+}
+
 /** Server-side overrides, not reachable through the HTTP API. */
 export interface CreateOptions {
   /** Creation time; defaults to the current time. */
@@ -144,6 +152,76 @@ export class EntriesService {
     this.index.syncFile(filePath);
 
     return { slug, frontmatter, body };
+  }
+
+  /**
+   * Freezes the artifact as it is now into a `type: snapshot` entry of its own: the live
+   * frontmatter and body, verbatim, followed by an empty `## Annotations` section.
+   */
+  async createSnapshot(slug: string, title: unknown, now: Date = new Date()): Promise<EntryResponseDto> {
+    if (typeof title !== 'string' || title.trim() === '') {
+      throw new BadRequestException('A snapshot title is required');
+    }
+    const live = await this.findOne(slug);
+    const liveType = live.frontmatter.type;
+    if (liveType === 'event' || liveType === 'snapshot') {
+      throw new BadRequestException(`A ${liveType} cannot be snapshotted`);
+    }
+
+    const base = generateSlug(title.trim(), now);
+    const body = `${live.body}
+
+## Annotations
+`;
+    await fs.mkdir(path.dirname(this.slugToPath(base)), { recursive: true });
+
+    // Same title in the same minute (e.g. two quick restores) must not overwrite the first:
+    // 'wx' fails rather than replaces, so concurrent saves cannot clobber each other either.
+    for (let n = 1; ; n++) {
+      const snapshotSlug = n === 1 ? base : `${base}-${n}`;
+      const frontmatter = {
+        ...live.frontmatter,
+        id: snapshotSlug,
+        date: isoDate(now),
+        type: 'snapshot',
+        title: title.trim(),
+        'snapshot-of': slug,
+        'snapshot-date': isoDate(now).slice(0, 10),
+      } as EntryFrontmatter;
+      const filePath = this.slugToPath(snapshotSlug);
+      try {
+        await fs.writeFile(filePath, stringifyMarkdown(body, frontmatter), { encoding: 'utf-8', flag: 'wx' });
+      } catch (err: any) {
+        if (err.code === 'EEXIST') continue;
+        throw err;
+      }
+      this.index.syncFile(filePath);
+      return { slug: snapshotSlug, frontmatter, body: body.trim() };
+    }
+  }
+
+  /**
+   * Puts a snapshot's frozen content back into its live artifact. The live artifact is
+   * snapshotted first ("Pre-restore backup"), so nothing is lost; there is no way to skip that.
+   */
+  async restoreSnapshot(snapshotSlug: string, now: Date = new Date()): Promise<EntryResponseDto> {
+    const snapshot = await this.findOne(snapshotSlug);
+    const fm = snapshot.frontmatter;
+    if (fm.type !== 'snapshot') throw new BadRequestException(`"${snapshotSlug}" is not a snapshot`);
+    const liveSlug = fm['snapshot-of'];
+    if (typeof liveSlug !== 'string' || liveSlug === '') {
+      throw new BadRequestException(`Snapshot "${snapshotSlug}" does not say what it is of`);
+    }
+    // Throws 404 before anything is written when the artifact is gone.
+    await this.findOne(liveSlug);
+
+    const stamp = isoDate(now).replace('T', ' ');
+    await this.createSnapshot(liveSlug, `Pre-restore backup ${stamp}`, now);
+
+    return this.update(liveSlug, {
+      frontmatter: { tags: fm.tags, service: fm.service } as Partial<EntryFrontmatter>,
+      body: frozenBody(snapshot.body),
+    });
   }
 
   /** The entry's file exactly as written, whether or not its frontmatter can be parsed. */

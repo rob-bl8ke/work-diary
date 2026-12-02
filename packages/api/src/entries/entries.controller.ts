@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import type { CreateEntryDto, UpdateEntryDto } from '@work-diary/shared';
 import { EntriesService } from './entries.service';
@@ -21,8 +22,9 @@ export class EntriesController {
   ) {}
 
   @Get()
-  findAll() {
-    return this.index.list();
+  findAll(@Query('include') include: unknown) {
+    // Snapshots are hidden unless asked for, e.g. by the library's `type = snapshot` filter.
+    return this.index.list({ includeSnapshots: include === 'snapshots' });
   }
 
   @Post()
@@ -33,6 +35,25 @@ export class EntriesController {
   @Get(':slug')
   findOne(@Param('slug') slug: string) {
     return this.entries.findOne(slug);
+  }
+
+  /** Freezes the artifact into a titled snapshot. */
+  @Post(':slug/snapshots')
+  createSnapshot(@Param('slug') slug: string, @Body() dto: { title?: unknown }) {
+    return this.entries.createSnapshot(slug, dto?.title);
+  }
+
+  /** The artifact's snapshots, newest first. */
+  @Get(':slug/snapshots')
+  async snapshots(@Param('slug') slug: string) {
+    await this.entries.findOne(slug);
+    return this.index.snapshotsOf(slug);
+  }
+
+  /** Restores the snapshot's frozen content into its artifact, after backing the artifact up. */
+  @Post(':slug/restore')
+  restore(@Param('slug') slug: string) {
+    return this.entries.restoreSnapshot(slug);
   }
 
   /** Source events cited by the entry, and artifacts that cite it. */

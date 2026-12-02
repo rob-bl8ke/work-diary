@@ -6,8 +6,8 @@ export class SearchController {
   constructor(private readonly index: EntryIndexService) {}
 
   @Get()
-  search(@Query('q') q: unknown) {
+  search(@Query('q') q: unknown, @Query('include') include: unknown) {
     // A repeated ?q= arrives as an array.
-    return typeof q === 'string' ? this.index.search(q) : [];
+    return typeof q === 'string' ? this.index.search(q, { includeSnapshots: include === 'snapshots' }) : [];
   }
 }

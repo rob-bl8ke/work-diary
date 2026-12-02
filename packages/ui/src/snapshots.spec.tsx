@@ -1,0 +1,190 @@
+import { render, screen, within } from '@testing-library/react';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EntrySummaryDto } from '@work-diary/shared';
+import { createAppRouter } from './router';
+import { createAppQueryClient, Providers } from './providers';
+
+vi.mock('./BodyEditor', () => ({
+  default: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+    <textarea aria-label="Editor" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
+
+const ADR = '2026-10-03T1100-decided';
+const SNAP = '2026-11-01T0900-baseline';
+const summary = (slug: string, title: string, type: string, date: string): EntrySummaryDto => ({
+  slug, title, type, date, tags: [], service: '', author: '',
+});
+const snapFm = () => ({
+  id: SNAP, date: '2026-11-01T09:00', type: 'snapshot', title: 'Baseline',
+  'snapshot-of': ADR, 'snapshot-date': '2026-11-01', tags: [], service: '', author: '',
+});
+
+let snapshots: EntrySummaryDto[];
+let created: { slug: string; title: unknown }[];
+let restored: string[];
+let puts: { slug: string; body: string }[];
+let libraryRequests: string[];
+
+const server = setupServer(
+  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [] })),
+  http.get('*/entries/:slug/snapshots', () => HttpResponse.json(snapshots)),
+  http.post('*/entries/:slug/snapshots', async ({ params, request }) => {
+    const { title } = (await request.json()) as { title: unknown };
+    created.push({ slug: params.slug as string, title });
+    snapshots = [summary('new-snap', title as string, 'snapshot', '2026-12-02T10:00'), ...snapshots];
+    return HttpResponse.json({ slug: 'new-snap' }, { status: 201 });
+  }),
+  http.post('*/entries/:slug/restore', ({ params }) => {
+    restored.push(params.slug as string);
+    return HttpResponse.json({ slug: ADR }, { status: 201 });
+  }),
+  http.put('*/entries/:slug', async ({ params, request }) => {
+    const { body } = (await request.json()) as { body: string };
+    puts.push({ slug: params.slug as string, body });
+    return HttpResponse.json({ slug: params.slug, frontmatter: snapFm(), body });
+  }),
+  http.get('*/entries/:slug', ({ params }) =>
+    params.slug === SNAP
+      ? HttpResponse.json({ slug: SNAP, frontmatter: snapFm(), body: 'Frozen text\n\n## Annotations\n\nold note' })
+      : HttpResponse.json({
+          slug: params.slug,
+          frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
+          body: 'Live body',
+        }),
+  ),
+  http.get('*/entries', ({ request }) => {
+    libraryRequests.push(new URL(request.url).search);
+    return HttpResponse.json([]);
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeEach(() => {
+  snapshots = [
+    summary('snap-new', 'Newer', 'snapshot', '2026-11-05T09:00'),
+    summary('snap-old', 'Older', 'snapshot', '2026-10-05T09:00'),
+  ];
+  created = [];
+  restored = [];
+  puts = [];
+  libraryRequests = [];
+});
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+
+async function renderAt(path: string) {
+  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+  render(
+    <Providers queryClient={createAppQueryClient()}>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+  await router.load();
+  return router;
+}
+const drawer = async () => within(await screen.findByRole('complementary', { name: 'Context drawer' }));
+
+describe('version history', () => {
+  it('lists the snapshots of the artifact in the order given, with dates, each linking to its snapshot', async () => {
+    await renderAt(`/entries/${ADR}`);
+    const panel = await drawer();
+    expect(await panel.findByRole('heading', { name: 'Version history' })).toBeInTheDocument();
+    const links = await panel.findAllByRole('link', { name: /Older|Newer/ });
+    expect(links.map((l) => l.textContent)).toEqual(['Newer', 'Older']);
+    expect(links[0]).toHaveAttribute('href', '/entries/snap-new');
+    expect(panel.getByText('2026-10-05')).toBeInTheDocument();
+  });
+
+  it('says so when there are no snapshots', async () => {
+    snapshots = [];
+    await renderAt(`/entries/${ADR}`);
+    expect(await (await drawer()).findByText('No snapshots yet.')).toBeInTheDocument();
+  });
+});
+
+describe('saving a snapshot', () => {
+  it('prompts for a title inline, saves, and shows the new snapshot in the history', async () => {
+    await renderAt(`/entries/${ADR}`);
+    const panel = await drawer();
+    await userEvent.click(await panel.findByRole('button', { name: 'Save snapshot' }));
+    await userEvent.type(panel.getByRole('textbox', { name: 'Snapshot title' }), 'Pre-launch');
+    await userEvent.click(panel.getByRole('button', { name: 'Save' }));
+
+    expect(await panel.findByRole('link', { name: 'Pre-launch' })).toBeInTheDocument();
+    expect(created).toEqual([{ slug: ADR, title: 'Pre-launch' }]);
+    expect(panel.queryByRole('textbox', { name: 'Snapshot title' })).not.toBeInTheDocument();
+  });
+
+  it('will not save without a title, and cancel closes the prompt', async () => {
+    await renderAt(`/entries/${ADR}`);
+    const panel = await drawer();
+    await userEvent.click(await panel.findByRole('button', { name: 'Save snapshot' }));
+    expect(panel.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.click(panel.getByRole('button', { name: 'Cancel' }));
+    expect(panel.queryByRole('textbox', { name: 'Snapshot title' })).not.toBeInTheDocument();
+    expect(created).toEqual([]);
+  });
+
+  it('is not offered on events', async () => {
+    server.use(
+      http.get('*/entries/:slug', ({ params }) =>
+        HttpResponse.json({
+          slug: params.slug,
+          frontmatter: { id: 'e', date: '2026-10-03T11:00', type: 'event', title: 'E', tags: [], service: '', author: '' },
+          body: 'x',
+        }),
+      ),
+    );
+    await renderAt('/entries/evt');
+    await drawer();
+    await screen.findByText('Not referenced by any artifact.');
+    expect(screen.queryByRole('button', { name: 'Save snapshot' })).not.toBeInTheDocument();
+  });
+});
+
+describe('viewing a snapshot', () => {
+  it('restores it and opens the live artifact for editing', async () => {
+    const router = await renderAt(`/entries/${SNAP}`);
+    const panel = await drawer();
+    expect(panel.queryByRole('button', { name: 'Save snapshot' })).not.toBeInTheDocument();
+    expect(await panel.findByRole('link', { name: ADR })).toHaveAttribute('href', `/entries/${ADR}`);
+
+    await userEvent.click(panel.getByRole('button', { name: 'Restore this version' }));
+    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('Live body');
+    expect(restored).toEqual([SNAP]);
+    expect(router.state.location.pathname).toBe(`/entries/${ADR}`);
+  });
+
+  it('only lets the Annotations section be edited', async () => {
+    await renderAt(`/entries/${SNAP}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const editor = await screen.findByRole('textbox', { name: 'Editor' });
+    expect(editor).toHaveValue('old note');
+    await userEvent.type(editor, '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() =>
+      expect(puts).toEqual([{ slug: SNAP, body: 'Frozen text\n\n## Annotations\n\nold note!' }]),
+    );
+  });
+});
+
+describe('library', () => {
+  it('leaves snapshots out by default, yet always offers the snapshot chip', async () => {
+    await renderAt('/');
+    await screen.findByText('No entries yet.');
+    expect(libraryRequests.at(-1)).toBe('');
+    await userEvent.click(screen.getByRole('button', { name: /Filters/ }));
+    expect(screen.getByRole('button', { name: 'snapshot', pressed: false })).toBeInTheDocument();
+  });
+
+  it('includes snapshots, with the chip pressed, when filtered by type snapshot', async () => {
+    await renderAt('/?type=snapshot');
+    await vi.waitFor(() => expect(libraryRequests.at(-1)).toBe('?include=snapshots'));
+    expect(await screen.findByRole('button', { name: 'snapshot', pressed: true })).toBeInTheDocument();
+  });
+});

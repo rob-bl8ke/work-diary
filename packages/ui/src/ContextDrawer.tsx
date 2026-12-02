@@ -1,7 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { addSourceEvent, fetchEntry, fetchEntryLinks, fetchLibrary, removeSourceEvent } from './api';
+import {
+  addSourceEvent,
+  createSnapshot,
+  fetchEntry,
+  fetchEntryLinks,
+  fetchLibrary,
+  fetchSnapshots,
+  removeSourceEvent,
+  restoreSnapshot,
+} from './api';
 
 /** Pause after the last keystroke before the picker searches. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -22,7 +31,9 @@ export function ContextDrawer({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
   // Shares the document's own query, so it costs no extra request. Events are immutable, so they can't be linked.
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
-  const linkable = entry.data !== undefined && entry.data.frontmatter.type !== 'event';
+  const type = entry.data?.frontmatter.type;
+  const linkable = entry.data !== undefined && type !== 'event';
+  const snapshotOf = entry.data?.frontmatter.type === 'snapshot' ? entry.data.frontmatter['snapshot-of'] : undefined;
   const unlink = useMutation({
     mutationFn: (eventSlug: string) => removeSourceEvent(slug, eventSlug),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['entry-links'] }),
@@ -37,6 +48,8 @@ export function ContextDrawer({ slug }: { slug: string }) {
           ×
         </button>
       </div>
+      {entry.data && type !== 'event' && type !== 'snapshot' ? <VersionHistory slug={slug} /> : null}
+      {snapshotOf !== undefined ? <SnapshotActions slug={slug} source={snapshotOf} /> : null}
       {links.isPending ? <p>Loading…</p> : null}
       {links.isError ? <p role="alert">Could not load links.</p> : null}
       {links.data ? (
@@ -104,6 +117,99 @@ export function ContextDrawer({ slug }: { slug: string }) {
         </>
       ) : null}
     </>
+  );
+}
+
+/** Snapshots of the open artifact, and the inline prompt that takes a new one. */
+function VersionHistory({ slug }: { slug: string }) {
+  const queryClient = useQueryClient();
+  const [title, setTitle] = useState<string | null>(null);
+  const snapshots = useQuery({ queryKey: ['snapshots', slug], queryFn: () => fetchSnapshots(slug) });
+  const save = useMutation({
+    mutationFn: (name: string) => createSnapshot(slug, name),
+    onSuccess: () => {
+      setTitle(null);
+      void queryClient.invalidateQueries({ queryKey: ['snapshots', slug] });
+      void queryClient.invalidateQueries({ queryKey: ['library'] });
+    },
+  });
+  const trimmed = (title ?? '').trim();
+
+  return (
+    <section aria-labelledby="drawer-version-history">
+      <h3 id="drawer-version-history">Version history</h3>
+      {title === null ? (
+        <button type="button" className="drawer-action" onClick={() => setTitle('')}>
+          Save snapshot
+        </button>
+      ) : (
+        <form
+          className="snapshot-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (trimmed !== '') save.mutate(trimmed);
+          }}
+        >
+          <input
+            type="text"
+            className="field"
+            aria-label="Snapshot title"
+            placeholder="Name this version…"
+            autoFocus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <button type="submit" className="drawer-action" disabled={trimmed === '' || save.isPending}>
+            Save
+          </button>
+          <button type="button" className="drawer-action" disabled={save.isPending} onClick={() => setTitle(null)}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {save.isError ? <p role="alert">Could not save the snapshot.</p> : null}
+      {snapshots.isError ? <p role="alert">Could not load version history.</p> : null}
+      {snapshots.data?.length === 0 ? <p className="drawer-empty">No snapshots yet.</p> : null}
+      <ul className="drawer-list">
+        {snapshots.data?.map((snapshot) => (
+          <li key={snapshot.slug} className="drawer-item">
+            <div className="drawer-item-text">
+              <Link to="/entries/$slug" params={{ slug: snapshot.slug }}>
+                {snapshot.title}
+              </Link>
+              <span className="drawer-date">{snapshot.date.slice(0, 10)}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Shown while a snapshot is open: where it came from, and putting it back. */
+function SnapshotActions({ slug, source }: { slug: string; source: string }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const restore = useMutation({
+    mutationFn: () => restoreSnapshot(slug),
+    onSuccess: async (restored) => {
+      await queryClient.invalidateQueries();
+      void navigate({ to: '/entries/$slug', params: { slug: restored.slug }, state: { edit: true } });
+    },
+  });
+
+  return (
+    <section aria-labelledby="drawer-snapshot">
+      <h3 id="drawer-snapshot">Snapshot</h3>
+      <p>
+        Of <Link to="/entries/$slug" params={{ slug: source }}>{source}</Link>
+      </p>
+      <button type="button" className="drawer-action" disabled={restore.isPending} onClick={() => restore.mutate()}>
+        Restore this version
+      </button>
+      <p className="drawer-empty">The current version is saved first as a "Pre-restore backup".</p>
+      {restore.isError ? <p role="alert">Could not restore this version.</p> : null}
+    </section>
   );
 }
 

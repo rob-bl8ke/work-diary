@@ -54,9 +54,11 @@ export function Library({ filters, onFiltersChange }: LibraryProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
+  // Snapshots are versioning infrastructure: they only load when asked for by type.
+  const includeSnapshots = filters.type?.includes('snapshot') ?? false;
   const { data, isPending, isError } = useQuery({
-    queryKey: ['library', query ?? ''],
-    queryFn: () => fetchLibrary(query),
+    queryKey: ['library', query ?? '', includeSnapshots],
+    queryFn: () => fetchLibrary(query, includeSnapshots),
     placeholderData: (previous) => ((query ?? '') === typed.current ? previous : undefined),
   });
 
@@ -123,6 +125,8 @@ interface FilterPanelProps {
 
 function FilterPanel({ id, items, filters, onChange }: FilterPanelProps) {
   const options = facetOptions(items, filters);
+  // Snapshots are not loaded until chosen, so no entry could offer the chip.
+  if (!options.type.includes('snapshot')) options.type = [...options.type, 'snapshot'].sort();
   const now = new Date();
   const setDates = (from: string | undefined, to: string | undefined) =>
     onChange(({ from: _f, to: _t, ...rest }) => ({
