@@ -574,3 +574,25 @@ body {
 .drawer-missing {
   font-style: italic;
 }
+
+.document-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+}
+
+.document-confirm p {
+  margin: 0 auto 0 0;
+}
+
+.document-confirm button {
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 4px 12px;
+  font: inherit;
+  cursor: pointer;
+}

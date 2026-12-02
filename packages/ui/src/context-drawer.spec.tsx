@@ -104,19 +104,49 @@ describe('context drawer', () => {
     expect(screen.getByRole('region', { name: 'Document' })).toBeInTheDocument();
   });
 
-  it('leaves edit mode when a drawer link opens another entry', async () => {
-    links = {
-      sourceEvents: [{ slug: 'evt-a', found: true, title: 'First event', date: '2026-10-01T09:00' }],
-      referencedIn: [],
-    };
-    await renderAt(`/entries/${SLUG}`);
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue(`Body of ${SLUG}`);
+  describe('following a drawer link while editing', () => {
+    async function startEditing() {
+      links = {
+        sourceEvents: [{ slug: 'evt-a', found: true, title: 'First event', date: '2026-10-01T09:00' }],
+        referencedIn: [],
+      };
+      await renderAt(`/entries/${SLUG}`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+      const editor = await screen.findByRole('textbox', { name: 'Editor' });
+      expect(editor).toHaveValue(`Body of ${SLUG}`);
+      return editor;
+    }
+    const followLink = async () =>
+      userEvent.click(await within(await drawer()).findByRole('link', { name: 'First event' }));
 
-    await userEvent.click(await within(await drawer()).findByRole('link', { name: 'First event' }));
+    it('leaves edit mode without asking when nothing was changed', async () => {
+      await startEditing();
+      await followLink();
+      expect(await screen.findByText('Body of evt-a')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
+    });
 
-    expect(await screen.findByText('Body of evt-a')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
+    it('asks before discarding unsaved changes, and keeps editing on request', async () => {
+      const editor = await startEditing();
+      await userEvent.type(editor, '!!');
+      await followLink();
+
+      expect(await screen.findByText('Discard your unsaved changes?')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+      expect(screen.queryByText('Discard your unsaved changes?')).not.toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Editor' })).toHaveValue(`Body of ${SLUG}!!`);
+    });
+
+    it('opens the other entry, in reading mode, once the discard is confirmed', async () => {
+      const editor = await startEditing();
+      await userEvent.type(editor, '!!');
+      await followLink();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      expect(await screen.findByText('Body of evt-a')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Discard your unsaved changes?')).not.toBeInTheDocument();
+    });
   });
 
   it('is absent from the library', async () => {

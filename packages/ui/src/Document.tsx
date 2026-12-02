@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation } from '@tanstack/react-router';
+import { Link, useBlocker, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import { useDrawer } from './ContextDrawer';
@@ -33,6 +33,14 @@ export function Document({ slug }: { slug: string }) {
   });
 
   const editing = draft !== null;
+  // Leaving mid-edit (a drawer link, the library, back) would throw the draft away.
+  const unsaved = editing && entry.data !== undefined && draft !== entry.data.body;
+  const leaving = useBlocker({
+    shouldBlockFn: () => unsaved,
+    enableBeforeUnload: () => unsaved,
+    disabled: !unsaved,
+    withResolver: true,
+  });
 
   return (
     <section className="zone document" aria-label="Document">
@@ -61,6 +69,17 @@ export function Document({ slug }: { slug: string }) {
           </>
         ) : null}
       </div>
+      {leaving.status === 'blocked' ? (
+        <div className="document-confirm" role="alert">
+          <p>Discard your unsaved changes?</p>
+          <button type="button" onClick={leaving.proceed}>
+            Discard
+          </button>
+          <button type="button" onClick={leaving.reset}>
+            Keep editing
+          </button>
+        </div>
+      ) : null}
       {entry.isPending ? <p>Loading…</p> : null}
       {entry.isError ? <p role="alert">Could not load this entry.</p> : null}
       {save.isError ? <p role="alert">Could not save your changes.</p> : null}
