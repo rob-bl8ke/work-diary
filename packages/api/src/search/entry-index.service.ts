@@ -190,19 +190,25 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   /**
-   * Both directions of the `source-events` links of the entry with this slug. A cited slug
-   * with no file is reported as not found rather than dropped.
+   * Both directions of the `source-events` links of the entry with this slug, or undefined
+   * if there is no such entry. A cited slug with no file is reported as not found rather
+   * than dropped; a cited slug that is not an event is left out.
    */
-  links(slug: string): EntryLinksDto {
+  links(slug: string): EntryLinksDto | undefined {
+    if (!this.db.prepare('SELECT 1 FROM entries WHERE slug = ? LIMIT 1').get(slug)) return undefined;
     const cited = this.db
       .prepare('SELECT event_slug FROM links WHERE artifact_slug = ? ORDER BY rowid')
       .all(slug) as { event_slug: string }[];
     const findEvent = this.db.prepare(
-      'SELECT slug, title, date FROM entries WHERE slug = ? ORDER BY path LIMIT 1',
+      'SELECT slug, title, date, type FROM entries WHERE slug = ? ORDER BY path LIMIT 1',
     );
-    const sourceEvents = cited.map(({ event_slug }): SourceEventDto => {
-      const event = findEvent.get(event_slug) as Pick<EntrySummaryDto, 'slug' | 'title' | 'date'> | undefined;
-      return event ? { found: true, ...event } : { found: false, slug: event_slug };
+    const sourceEvents = cited.flatMap(({ event_slug }): SourceEventDto[] => {
+      const event = findEvent.get(event_slug) as
+        | (Pick<EntrySummaryDto, 'slug' | 'title' | 'date'> & { type: string })
+        | undefined;
+      if (!event) return [{ found: false, slug: event_slug }];
+      if (event.type !== 'event') return [];
+      return [{ found: true, slug: event.slug, title: event.title, date: event.date }];
     });
 
     const referencedIn = (

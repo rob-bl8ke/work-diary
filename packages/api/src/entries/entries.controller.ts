@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   Post,
   Put,
@@ -37,7 +38,9 @@ export class EntriesController {
   /** Source events cited by the entry, and artifacts that cite it. */
   @Get(':slug/links')
   links(@Param('slug') slug: string) {
-    return this.index.links(slug);
+    const links = this.index.links(slug);
+    if (!links) throw new NotFoundException(`No entry with slug ${slug}`);
+    return links;
   }
 
   @Put(':slug')

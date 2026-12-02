@@ -84,6 +84,21 @@ describe('Entry links (HTTP)', () => {
     expect(sourceEvents).toEqual([]);
   });
 
+  it('leaves out cited slugs that are not events', async () => {
+    await writeEntry(EVENT_A, ['type: event', 'title: First event']);
+    await writeEntry(NOTE, ['type: note', 'title: A note']);
+    await writeEntry(ADR, ['type: adr', 'title: Decided', `source-events: [${NOTE}, ${EVENT_A}]`]);
+    await startApp();
+
+    const { sourceEvents } = await linksOf(ADR);
+    expect(sourceEvents.map((e) => e.slug)).toEqual([EVENT_A]);
+  });
+
+  it('responds 404 for a slug with no entry', async () => {
+    await startApp();
+    await supertest(app.getHttpServer()).get('/entries/2026-01-01T0000-nope/links').expect(404);
+  });
+
   it('returns empty lists when there are no links either way', async () => {
     await writeEntry(EVENT_A, ['type: event', 'title: First event']);
     await writeEntry(NOTE, ['type: note', 'title: A note']);
