@@ -51,3 +51,15 @@ export async function fetchEntryLinks(slug: string): Promise<EntryLinksDto> {
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return (await res.json()) as EntryLinksDto;
 }
+
+/** Cites an event in the artifact's `source-events`; citing one already there changes nothing. */
+export async function addSourceEvent(slug: string, eventSlug: string): Promise<EntryResponseDto> {
+  const url = `${entryUrl(slug)}/source-events`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug: eventSlug }),
+  });
+  if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
+  return (await res.json()) as EntryResponseDto;
+}

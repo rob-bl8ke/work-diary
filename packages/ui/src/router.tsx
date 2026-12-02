@@ -19,9 +19,10 @@ const rootRoute = createRootRoute({
     // The drawer belongs to the document zone but is laid out by the shell around it.
     const slug = useMatch({ from: documentRoute.id, shouldThrow: false })?.params.slug;
     const [open, setOpen] = useState(true);
+    const [editing, setEditing] = useState(false);
     const showDrawer = slug !== undefined && open;
     return (
-      <DrawerContext.Provider value={{ open: showDrawer, setOpen }}>
+      <DrawerContext.Provider value={{ open: showDrawer, setOpen, editing, setEditing }}>
         <Shell drawer={showDrawer ? <ContextDrawer slug={slug} /> : undefined}>
           <Outlet />
         </Shell>

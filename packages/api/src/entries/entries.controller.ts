@@ -43,6 +43,12 @@ export class EntriesController {
     return links;
   }
 
+  /** Cites an event from the artifact's frontmatter; citing it twice changes nothing. */
+  @Post(':slug/source-events')
+  addSourceEvent(@Param('slug') slug: string, @Body() dto: { slug?: unknown }) {
+    return this.entries.addSourceEvent(slug, dto?.slug);
+  }
+
   @Put(':slug')
   update(@Param('slug') slug: string, @Body() dto: UpdateEntryDto) {
     return this.entries.update(slug, dto);

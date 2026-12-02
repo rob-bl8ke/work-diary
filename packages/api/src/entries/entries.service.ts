@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import type {
@@ -53,6 +53,30 @@ function isPlainSlug(slug: string): boolean {
 
 function entryNotFound(slug: string): NotFoundException {
   return new NotFoundException(`Entry "${slug}" not found`);
+}
+
+/**
+ * Adds `source` to the `source-events` block list in the raw frontmatter, or null when the
+ * field has a shape that cannot be spliced (flow list, scalar, no frontmatter).
+ */
+function spliceSourceEvent(raw: string, current: unknown, source: string): string | null {
+  const match = /^---[ \t]*(\r?\n)([\s\S]*?)(\r?\n)---/.exec(raw);
+  if (!match) return null;
+  const [whole, eol, frontmatter, closingEol] = match;
+  const lines = frontmatter.split(/\r?\n/);
+  const value = /^[\w.-]+$/.test(source) ? source : JSON.stringify(source);
+  const start = lines.findIndex((l) => /^source-events:[ \t]*$/.test(l));
+
+  if (start === -1) {
+    if (current !== undefined) return null;
+    lines.push('source-events:', `  - ${value}`);
+  } else {
+    let end = start + 1;
+    while (end < lines.length && /^\s*-(\s|$)/.test(lines[end])) end++;
+    const indent = end > start + 1 ? /^\s*/.exec(lines[end - 1])![0] : '  ';
+    lines.splice(end, 0, `${indent}- ${value}`);
+  }
+  return `---${eol}${lines.join(eol)}${closingEol}---${raw.slice(whole.length)}`;
 }
 
 /** Server-side overrides, not reachable through the HTTP API. */
@@ -138,6 +162,36 @@ export class EntriesService {
     this.index.syncFile(filePath);
 
     return { slug, frontmatter: updatedFrontmatter, body: dto.body };
+  }
+
+  /**
+   * Appends `source` to an artifact's `source-events`, adding the field if absent. Already
+   * present is a no-op. Where the field is a block list (or missing) only those lines are
+   * spliced into the file, so comments, quoting and the body stay byte-for-byte; any other
+   * YAML shape is rewritten by the serializer.
+   */
+  async addSourceEvent(slug: string, source: unknown): Promise<EntryResponseDto> {
+    if (typeof source !== 'string' || source.trim() === '') {
+      throw new BadRequestException('A source event slug is required');
+    }
+    const raw = await this.readRaw(slug);
+    const parsed = parseMarkdown(raw);
+    if (parsed.data['type'] === 'event') {
+      throw new BadRequestException('Events are immutable and cannot cite source events');
+    }
+    const current = parsed.data['source-events'];
+    const sourceEvents: string[] = Array.isArray(current) ? current : [];
+
+    if (!sourceEvents.includes(source)) {
+      const updated = [...sourceEvents, source];
+      const data = { ...parsed.data, 'source-events': updated };
+      const filePath = this.slugToPath(slug);
+      const written = spliceSourceEvent(raw, current, source) ?? stringifyMarkdown(parsed.content, data);
+      await fs.writeFile(filePath, written, 'utf-8');
+      this.index.syncFile(filePath);
+      parsed.data = data;
+    }
+    return { slug, frontmatter: parsed.data as EntryFrontmatter, body: parsed.content.trim() };
   }
 
   async remove(slug: string): Promise<void> {
