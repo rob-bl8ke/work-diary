@@ -4,6 +4,14 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SNIPPET_MATCH_END, SNIPPET_MATCH_START } from '@work-diary/shared';
 import { fetchLibrary, type LibraryItem } from './api';
+import {
+  applyFilters,
+  DATE_PRESETS,
+  facetOptions,
+  presetRange,
+  toggleValue,
+  type LibraryFilters,
+} from './filters';
 
 /** First guess at a card's height; each rendered card is then measured. */
 const ESTIMATED_ROW_HEIGHT = 116;
@@ -11,11 +19,15 @@ const ESTIMATED_ROW_HEIGHT = 116;
 const SEARCH_DEBOUNCE_MS = 250;
 
 interface LibraryProps {
-  query: string | undefined;
-  onQueryChange: (query: string) => void;
+  filters: LibraryFilters;
+  /** Receives a function so a debounced change never overwrites filters picked in the meantime. */
+  onFiltersChange: (update: (current: LibraryFilters) => LibraryFilters) => void;
 }
 
-export function Library({ query, onQueryChange }: LibraryProps) {
+export function Library({ filters, onFiltersChange }: LibraryProps) {
+  const query = filters.q;
+  const onQueryChange = (next: string) =>
+    onFiltersChange((current) => ({ ...current, q: next || undefined }));
   // The box keeps its own text so typing never waits on the URL round trip.
   const [text, setText] = useState(query ?? '');
   // The last value this box and the URL agreed on; a `query` that differs came from elsewhere (back/forward).
@@ -48,6 +60,9 @@ export function Library({ query, onQueryChange }: LibraryProps) {
     placeholderData: (previous) => ((query ?? '') === typed.current ? previous : undefined),
   });
 
+  const visible = data ? applyFilters(data, filters) : undefined;
+  const hasFilters = Object.keys(filters).some((k) => k !== 'q');
+
   return (
     <section className="zone library" aria-label="Library">
       <h1>Library</h1>
@@ -59,16 +74,102 @@ export function Library({ query, onQueryChange }: LibraryProps) {
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
+      {data ? (
+        <FilterBar items={data} filters={filters} onChange={onFiltersChange} />
+      ) : null}
       {isError ? (
         <p role="alert">Could not load entries.</p>
       ) : isPending ? (
         <p>Loading…</p>
-      ) : data.length === 0 ? (
-        <p>{query ? 'No entries match.' : 'No entries yet.'}</p>
+      ) : visible!.length === 0 ? (
+        <p>{query || hasFilters ? 'No entries match.' : 'No entries yet.'}</p>
       ) : (
-        <EntryList items={data} />
+        <EntryList items={visible!} />
       )}
     </section>
+  );
+}
+
+const CHIP_GROUPS = [
+  { key: 'type', label: 'Type' },
+  { key: 'tags', label: 'Tags' },
+  { key: 'service', label: 'Service' },
+] as const;
+
+interface FilterBarProps {
+  items: LibraryItem[];
+  filters: LibraryFilters;
+  onChange: (update: (current: LibraryFilters) => LibraryFilters) => void;
+}
+
+function FilterBar({ items, filters, onChange }: FilterBarProps) {
+  const options = facetOptions(items, filters);
+  const setDates = (from: string | undefined, to: string | undefined) =>
+    onChange(({ from: _f, to: _t, ...rest }) => ({
+      ...rest,
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+    }));
+  const activePreset = DATE_PRESETS.find((p) => {
+    const r = presetRange(p.id, new Date());
+    return r.from === filters.from && r.to === filters.to;
+  })?.id;
+
+  return (
+    <div className="library-filters">
+      {CHIP_GROUPS.map(({ key, label }) =>
+        options[key].length > 0 ? (
+          <div key={key} role="group" aria-label={label} className="chip-group">
+            {options[key].map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="chip"
+                aria-pressed={filters[key]?.includes(value) ?? false}
+                onClick={() => onChange((current) => toggleValue(current, key, value))}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+        ) : null,
+      )}
+      <div role="group" aria-label="Date" className="chip-group">
+        {DATE_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className="chip"
+            aria-pressed={activePreset === p.id}
+            onClick={() => {
+              if (activePreset === p.id) setDates(undefined, undefined);
+              else {
+                const r = presetRange(p.id, new Date());
+                setDates(r.from, r.to);
+              }
+            }}
+          >
+            {p.label}
+          </button>
+        ))}
+        <label>
+          From
+          <input
+            type="date"
+            value={filters.from ?? ''}
+            onChange={(e) => setDates(e.target.value || undefined, filters.to)}
+          />
+        </label>
+        <label>
+          To
+          <input
+            type="date"
+            value={filters.to ?? ''}
+            onChange={(e) => setDates(filters.from, e.target.value || undefined)}
+          />
+        </label>
+      </div>
+    </div>
   );
 }
 

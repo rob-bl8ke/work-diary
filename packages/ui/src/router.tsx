@@ -23,14 +23,12 @@ const libraryRoute = createRoute({
   path: '/',
   validateSearch: parseFilters,
   component: function LibraryZone() {
-    const { q } = libraryRoute.useSearch();
+    const filters = libraryRoute.useSearch();
     const navigate = libraryRoute.useNavigate();
     return (
       <Library
-        query={q}
-        onQueryChange={(next) =>
-          void navigate({ search: (filters) => ({ ...filters, q: next || undefined }), replace: true })
-        }
+        filters={filters}
+        onFiltersChange={(update) => void navigate({ search: update, replace: true })}
       />
     );
   },

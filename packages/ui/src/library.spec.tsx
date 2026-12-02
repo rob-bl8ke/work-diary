@@ -3,7 +3,7 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   SNIPPET_MATCH_END as END,
   SNIPPET_MATCH_START as START,
@@ -195,5 +195,73 @@ describe('library entry list', () => {
     const rendered = screen.getAllByRole('listitem').length;
     expect(rendered).toBeGreaterThan(0);
     expect(rendered).toBeLessThan(100);
+  });
+});
+
+describe('library filters', () => {
+  const entries = [
+    entry({ slug: 'a', title: 'ADR auth', type: 'adr', tags: ['auth'], service: 'api', date: '2026-10-02T10:00' }),
+    entry({ slug: 'b', title: 'ADR perf', type: 'adr', tags: ['perf'], service: 'web', date: '2026-09-01T10:00' }),
+    entry({ slug: 'c', title: 'Note auth', type: 'note', tags: ['auth', 'ui'], service: 'api', date: '2026-08-01T10:00' }),
+  ];
+  beforeEach(() => server.use(http.get('*/entries', () => HttpResponse.json(entries))));
+
+  const titles = () => screen.getAllByRole('listitem').map((c) => within(c).getByRole('heading').textContent);
+  const chip = (group: string, name: string) =>
+    within(screen.getByRole('group', { name: group })).getByRole('button', { name });
+
+  it('filters by type chip and shrinks tag and service chips to the result', async () => {
+    const { router } = await renderAt('/');
+    await screen.findAllByRole('listitem');
+    await userEvent.click(chip('Type', 'note'));
+    await waitFor(() => expect(titles()).toEqual(['Note auth']));
+    expect(chip('Type', 'note')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('group', { name: 'Tags' })).queryByRole('button', { name: 'perf' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'Service' })).queryByRole('button', { name: 'web' })).toBeNull();
+    expect(router.state.location.search).toEqual({ type: ['note'] });
+  });
+
+  it('ORs tags and ANDs them with the type', async () => {
+    await renderAt('/');
+    await screen.findAllByRole('listitem');
+    await userEvent.click(chip('Tags', 'auth'));
+    await userEvent.click(chip('Tags', 'perf'));
+    await waitFor(() => expect(titles()).toEqual(['ADR auth', 'ADR perf', 'Note auth']));
+    await userEvent.click(chip('Type', 'adr'));
+    await waitFor(() => expect(titles()).toEqual(['ADR auth', 'ADR perf']));
+  });
+
+  it('applies a custom from/to range', async () => {
+    await renderAt('/');
+    await screen.findAllByRole('listitem');
+    await userEvent.type(screen.getByLabelText('From'), '2026-08-15');
+    await userEvent.type(screen.getByLabelText('To'), '2026-09-30');
+    await waitFor(() => expect(titles()).toEqual(['ADR perf']));
+  });
+
+  it('applies a date preset and marks it pressed', async () => {
+    await renderAt('/');
+    await screen.findAllByRole('listitem');
+    await userEvent.click(chip('Date', 'Today'));
+    expect(chip('Date', 'Today')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('No entries match.')).toBeInTheDocument();
+    await userEvent.click(chip('Date', 'Today'));
+    await waitFor(() => expect(titles()).toHaveLength(3));
+  });
+
+  it('restores every filter from the URL on reload', async () => {
+    await renderAt('/?type=adr&tags=auth&from=2026-09-15&to=2026-12-31');
+    await waitFor(() => expect(titles()).toEqual(['ADR auth']));
+    expect(chip('Type', 'adr')).toHaveAttribute('aria-pressed', 'true');
+    expect(chip('Tags', 'auth')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('From')).toHaveValue('2026-09-15');
+  });
+
+  it('keeps filters when returning from an entry', async () => {
+    const { history } = await renderAt('/?type=note');
+    await userEvent.click(await screen.findByRole('link', { name: /Note auth/ }));
+    await screen.findByRole('region', { name: 'Document' });
+    history.back();
+    await waitFor(() => expect(titles()).toEqual(['Note auth']));
   });
 });
