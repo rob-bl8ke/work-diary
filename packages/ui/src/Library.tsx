@@ -1,10 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchLibrary, type LibraryItem } from './api';
 
 const ROW_HEIGHT = 116;
+/** Pause after the last keystroke before the query reaches the URL and the API. */
+const SEARCH_DEBOUNCE_MS = 250;
 
 interface LibraryProps {
   query: string | undefined;
@@ -14,6 +16,26 @@ interface LibraryProps {
 export function Library({ query, onQueryChange }: LibraryProps) {
   // The box keeps its own text so typing never waits on the URL round trip.
   const [text, setText] = useState(query ?? '');
+  // The last value this box and the URL agreed on; a `query` that differs came from elsewhere (back/forward).
+  const committed = useRef(query ?? '');
+
+  useEffect(() => {
+    if ((query ?? '') === committed.current) return;
+    committed.current = query ?? '';
+    setText(committed.current);
+  }, [query]);
+
+  useEffect(() => {
+    if (text === committed.current) return;
+    const timer = setTimeout(() => {
+      committed.current = text;
+      onQueryChange(text);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+    // onQueryChange is a fresh closure every render; restarting the timer on it would defeat the debounce.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+
   const { data, isPending, isError } = useQuery({
     queryKey: ['library', query ?? ''],
     queryFn: () => fetchLibrary(query),
@@ -29,10 +51,7 @@ export function Library({ query, onQueryChange }: LibraryProps) {
         aria-label="Search entries"
         placeholder="Search entries"
         value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          onQueryChange(e.target.value);
-        }}
+        onChange={(e) => setText(e.target.value)}
       />
       {isError ? (
         <p role="alert">Could not load entries.</p>

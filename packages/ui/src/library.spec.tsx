@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -73,7 +73,7 @@ describe('library entry list', () => {
     await screen.findAllByRole('listitem');
     await userEvent.type(screen.getByRole('searchbox'), 'react');
     expect(await screen.findByText('we chose React for the UI')).toBeInTheDocument();
-    expect(searchCalls.at(-1)).toBe('react');
+    expect(searchCalls).toEqual(['react']); // one request for the whole word, not one per keystroke
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
@@ -88,6 +88,19 @@ describe('library entry list', () => {
     await renderAt(url);
     expect(await screen.findByRole('searchbox')).toHaveValue('react');
     expect(await screen.findByText('we chose React for the UI')).toBeInTheDocument();
+  });
+
+  it('puts the search box back in step when the URL changes from elsewhere', async () => {
+    const { router } = await renderAt('/');
+    await userEvent.type(await screen.findByRole('searchbox'), 'react');
+    await screen.findByText('we chose React for the UI');
+
+    await router.navigate({ to: '/', search: {} });
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue(''));
+    expect(await screen.findAllByRole('listitem')).toHaveLength(2);
+
+    await router.navigate({ to: '/', search: { q: 'react' } });
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue('react'));
   });
 
   it('opens an entry at /entries/:slug when its card is clicked', async () => {
