@@ -468,3 +468,52 @@ body {
 .capture-confirm p {
   margin: 0 auto 0 0;
 }
+
+/* Navigation links (uix.md §12): quiet, subtle selected state, no heavy bars. */
+:root {
+  --surface-hover: #ecebe4;
+  --surface-selected: #e8e5de;
+}
+
+.shell-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.shell-nav-link,
+.shell-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  line-height: 1.25;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.shell-brand {
+  margin-bottom: 12px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.shell-nav-link:hover,
+.shell-brand:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.shell-nav-link[aria-current='page'] {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.shell-nav-icon {
+  flex: none;
+  display: block;
+}
