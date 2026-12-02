@@ -5,6 +5,7 @@ This walkthrough checks, by hand, the acceptance criteria of the issues built so
 - [#31](https://github.com/rob-bl8ke/work-diary/issues/31): monorepo scaffold and content-root file I/O
 - [#32](https://github.com/rob-bl8ke/work-diary/issues/32): bootstrap and first-run seeding
 - [#33](https://github.com/rob-bl8ke/work-diary/issues/33): SQLite FTS5 index and search endpoint
+- [#34](https://github.com/rob-bl8ke/work-diary/issues/34): AI Enhance over server-sent events, against a real model. Its configuration differs from the issue's acceptance criteria; see [this comment](https://github.com/rob-bl8ke/work-diary/issues/34#issuecomment-7307073454).
 
 The [checklist](#checklist) at the end maps each criterion to a section.
 
@@ -16,13 +17,14 @@ The [checklist](#checklist) at the end maps each criterion to a section.
 | `GET` | `/entries/:slug` | Reads one entry | `200` |
 | `PUT` | `/entries/:slug` | Updates frontmatter and body | `200` |
 | `DELETE` | `/entries/:slug` | Deletes one entry | `204` |
+| `POST` | `/ai/enhance/:slug` | Streams an AI revision of an `adr`, `plan`, or `note`; changes no files | `200` |
 
 The examples assume PowerShell 7 and two terminals, both in the repo root:
 
 - **API terminal:** runs the app.
 - **Test terminal:** runs everything else. Keep the same one throughout so its variables persist.
 
-Run the sections in order. Later ones use files and variables from earlier ones.
+Run the sections in order. Later ones use files and variables from earlier ones. The exception is [section 12](#12-post-aienhanceslug--enhance-with-a-real-model), which creates its own entries: to run only that, do [Before you start](#before-you-start), then go to it.
 
 ## Before you start
 
@@ -582,6 +584,282 @@ Expected: `2` entries, and `.gitignore` is unchanged, with one `.work-diary/` li
 
 ---
 
+## 12. `POST /ai/enhance/:slug` — enhance with a real model
+
+> **This section calls a real AI provider.** The requests in 12.3 and 12.4 are billed to your API key, as may be the cut-off reply in 12.6. Each sends an entry, and the full text of its source events, to the provider. The entries below are made up. Do not point this section at your own vault unless you are happy to send its contents.
+
+The automated tests use a local stand-in for each provider, so this is the check against the real one. A model's wording differs from run to run: judge what it says, not the exact text.
+
+In this section, **restart** means: press `Ctrl+C` in the API terminal, run any commands shown for that terminal, run `npm start`, and wait for the API to start.
+
+### 12.1 Not configured
+
+This costs nothing. The override disables AI even if your `.env` enables it. If the app is running, stop it. Then, in the **API terminal**:
+
+```powershell
+$env:WORK_DIARY_ROOT = Join-Path $env:TEMP 'work-diary-walkthrough'
+```
+
+```powershell
+$env:WORK_DIARY_AI_PROVIDER = 'none'
+```
+
+```powershell
+npm start
+```
+
+Expected: the app starts, and the API terminal warns `AI is disabled: WORK_DIARY_AI_PROVIDER must be one of anthropic, openai, not none`.
+
+In the **test terminal**, create the entries this section uses. Each source event holds a fact that appears nowhere else, and the third event is linked to nothing:
+
+```powershell
+function New-Entry([hashtable]$fields) {
+    curl.exe -sS -X POST $base -H "Content-Type: application/json" -d ($fields | ConvertTo-Json -Compress) |
+        ConvertFrom-Json
+}
+
+$outage = New-Entry @{
+    type  = 'event'
+    title = 'Orders queue outage'
+    body  = 'The orders queue restarted during a deploy and 47 orders were lost.'
+}
+
+$rejected = New-Entry @{
+    type  = 'event'
+    title = 'Two-phase commit rejected'
+    body  = 'We rejected two-phase commit because the billing database cannot take part in it.'
+}
+
+$unrelated = New-Entry @{
+    type  = 'event'
+    title = 'Office move'
+    body  = 'The team moves to the Marigold room next week.'
+}
+
+$aiAdr = New-Entry @{
+    type            = 'adr'
+    title           = 'Publish order events reliably'
+    'source-events' = @($outage.slug, $rejected.slug)
+    body            = "## Context`n`nOrder events sometimes go missing. We will use a transactional outbox."
+}
+```
+
+Ask for an enhancement:
+
+```powershell
+curl.exe -sS -i -X POST "$api/ai/enhance/$($aiAdr.slug)"
+```
+
+Expected: `503 Service Unavailable` with the body `{"reason":"not_configured"}`. Everything else works as before.
+
+### 12.2 Configure a provider
+
+In your editor, open the `.env` file in the repo root, or create it from [.env.example](../../.env.example). Git ignores it. Set one provider, with its key and its model.
+
+For Anthropic:
+
+```env
+WORK_DIARY_AI_PROVIDER=anthropic
+WORK_DIARY_ANTHROPIC_API_KEY=<your Anthropic API key>
+WORK_DIARY_ANTHROPIC_MODEL=claude-haiku-5-5
+```
+
+For OpenAI:
+
+```env
+WORK_DIARY_AI_PROVIDER=openai
+WORK_DIARY_OPENAI_API_KEY=<your OpenAI API key>
+WORK_DIARY_OPENAI_MODEL=gpt-4o
+```
+
+- Keep the key in `.env`. Do not put it in this file or type it in a terminal.
+- No model name is built into the app, so the model line is required. The names above are the suggestions from `.env.example`; check that your account can use the one you pick.
+- An Anthropic model must support adaptive thinking. For one with an output limit below 64,000 tokens, also set `WORK_DIARY_ANTHROPIC_MAX_TOKENS`.
+
+**Restart** the app, removing the override first. In the **API terminal**, after `Ctrl+C`:
+
+```powershell
+Remove-Item Env:WORK_DIARY_AI_PROVIDER
+```
+
+```powershell
+npm start
+```
+
+Expected: no `AI is disabled` warning. If there is one, it names the setting that is missing. Variables set in your shell take priority over `.env`, so if the app behaves unlike your file, list them:
+
+```powershell
+Get-ChildItem Env: | Where-Object Name -match '^(WORK_DIARY|ANTHROPIC|OPENAI)_' | Select-Object Name
+```
+
+Besides `WORK_DIARY_ROOT`, the list should normally be empty. In particular, the providers' SDKs honor `ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL`, which send requests, with your key, somewhere other than the provider's usual address.
+
+### 12.3 Watch a reply stream
+
+In the **test terminal**, define a helper. It shows the stream as it arrives, then returns how it ended and the reply put back together:
+
+```powershell
+function Invoke-Enhance([string]$entrySlug) {
+    # curl writes UTF-8; this stops PowerShell garbling characters outside ASCII.
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    curl.exe -sS -N -X POST "$api/ai/enhance/$entrySlug" |
+        Tee-Object -Variable lines |
+        Out-Host
+
+    $name = ''
+    $reply = ''
+    $outcome = 'no done or error event'
+    foreach ($line in $lines) {
+        if ($line.StartsWith('event: ')) {
+            $name = $line.Substring(7)
+        } elseif ($line.StartsWith('data: ')) {
+            if ($name) { $outcome = "$name $($line.Substring(6))" }
+            else { $reply += ($line.Substring(6) | ConvertFrom-Json).text }
+        } elseif ($line -eq '') {
+            $name = ''
+        }
+    }
+    [pscustomobject]@{ Outcome = $outcome; Reply = $reply }
+}
+```
+
+Note the file's hash, then enhance the ADR:
+
+```powershell
+$adrFile = Join-Path $vault "$($aiAdr.slug.Substring(0, 4))\$($aiAdr.slug.Substring(5, 2))\$($aiAdr.slug).md"
+$before = (Get-FileHash $adrFile).Hash
+
+$result = Invoke-Enhance $aiAdr.slug
+$result.Outcome
+$result.Reply
+```
+
+Expected:
+
+- Nothing may appear at first, while the model reads or thinks. Then `data: {"text":"..."}` lines arrive a few at a time, not all at once at the end. A piece of text can be several words.
+- The stream ends with `event: done` and `data: {}`, so `Outcome` is `done {}`.
+
+The endpoint only previews a revision, so the file is unchanged:
+
+```powershell
+(Get-FileHash $adrFile).Hash -eq $before
+```
+
+Expected: `True`.
+
+### 12.4 Check what the model was given and told
+
+First check `$result.Reply` from the ADR. These show that the whole artifact and its linked events reached the model, with the ADR instructions:
+
+- It is a complete Markdown body: no frontmatter, no introduction or closing remark, and no code fence around the whole reply.
+- It keeps the transactional outbox decision.
+- It has `## Context`, `## Decision`, and `## Consequences`.
+- It uses facts found only in the linked events, such as the 47 lost orders or why two-phase commit was rejected. The latter will probably appear under `## Alternatives Considered`.
+- It does not mention the Marigold room, from the unlinked event:
+
+```powershell
+$result.Reply -match 'Marigold'
+```
+
+Expected: `False`.
+
+Now try the other two types. The plan leaves out ownership and risks. The note is rough, and also cites an event that does not exist:
+
+```powershell
+$aiPlan = New-Entry @{
+    type            = 'plan'
+    title           = 'Roll out the outbox'
+    'source-events' = @($outage.slug)
+    body            = "1. Add an outbox table.`n2. Publish from it.`n3. Switch over."
+}
+$planResult = Invoke-Enhance $aiPlan.slug
+$planResult.Outcome
+$planResult.Reply
+```
+
+```powershell
+$aiNote = New-Entry @{
+    type            = 'note'
+    title           = 'Retry thoughts'
+    'source-events' = @('2026-01-01T1200-ghost-entry')
+    body            = 'retries... we should maybe back off? the consumer hammers the db when it fails, dead letters would help but who reads them. also idempotency, check that first'
+}
+$noteResult = Invoke-Enhance $aiNote.slug
+$noteResult.Outcome
+$noteResult.Reply
+```
+
+Expected: both outcomes are `done {}`. The plan reply deals with gaps such as assumptions, missing steps, ownership, and risks, and says what is still open rather than inventing it. The note reply says the same things as the original in clearer prose, with headings. The missing event does not stop the request.
+
+### 12.5 Entries that cannot be enhanced
+
+These are refused before the provider is called, so they cost nothing:
+
+```powershell
+$aiSnapshot = New-Entry @{
+    type            = 'snapshot'
+    title           = 'Outbox ADR snapshot'
+    'snapshot-of'   = $aiAdr.slug
+    'snapshot-date' = '2026-11-30'
+    body            = 'Frozen text.'
+}
+
+$outage.slug, $aiSnapshot.slug, '2026-01-01T1200-ghost-entry' | ForEach-Object {
+    $status = curl.exe -sS -o $responseFile -w '%{http_code}' -X POST "$api/ai/enhance/$_"
+    "$_ -> $status"
+}
+```
+
+Expected: `400` for the event, `400` for the snapshot, and `404` for the missing entry.
+
+### 12.6 Provider failures
+
+Each check overrides one setting in the **API terminal**. **Restart** after each override, then run this in the **test terminal**:
+
+```powershell
+(Invoke-Enhance $aiNote.slug).Outcome
+```
+
+Once the stream has started, the status is already `200`, so a failure arrives as an `error` event. A reply that ends this way is incomplete and must not be applied.
+
+**A rejected key.** This override is a deliberately invalid value, not your key:
+
+```powershell
+$env:WORK_DIARY_ANTHROPIC_API_KEY = 'invalid-key-for-testing'
+```
+
+For OpenAI, override `WORK_DIARY_OPENAI_API_KEY` instead. Expected: `error {"reason":"provider_error","message":"The AI provider request failed"}`. The API terminal warns `AI request failed: AuthenticationError (HTTP 401)`.
+
+**A silent provider.** Remove the previous override, then allow only 1 ms of silence:
+
+```powershell
+Remove-Item Env:WORK_DIARY_ANTHROPIC_API_KEY
+$env:WORK_DIARY_AI_TIMEOUT_MS = '1'
+```
+
+If you are testing OpenAI, remove `Env:WORK_DIARY_OPENAI_API_KEY` instead. Expected: `error {"reason":"timeout","message":"The AI provider stopped responding"}`.
+
+**A cut-off reply (Anthropic only).** Remove the previous override, then set a very low output limit:
+
+```powershell
+Remove-Item Env:WORK_DIARY_AI_TIMEOUT_MS
+$env:WORK_DIARY_ANTHROPIC_MAX_TOKENS = '20'
+```
+
+Expected: an outcome starting `error {"reason":"provider_error"`, never `done {}`. There may be little or no text before it, because the limit includes thinking.
+
+When you finish, remove the last override. For Anthropic:
+
+```powershell
+Remove-Item Env:WORK_DIARY_ANTHROPIC_MAX_TOKENS
+```
+
+If you stopped after the timeout check, remove `Env:WORK_DIARY_AI_TIMEOUT_MS` instead.
+
+The API terminal also prints a `DEBUG` line with the details of each failure. A provider's error message can quote the entry, which is why the details appear only at that level.
+
+---
+
 ## Clean up
 
 Stop the app. In the **API terminal**, remove the override so the next start uses `.env` again:
@@ -590,11 +868,13 @@ Stop the app. In the **API terminal**, remove the override so the next start use
 Remove-Item Env:WORK_DIARY_ROOT
 ```
 
+If you set AI settings in `.env` only for this walkthrough, remove them. Otherwise Enhance stays enabled for your own entries.
+
 In the **test terminal**:
 
 ```powershell
 Remove-Item -Recurse -Force $vault
-Remove-Item Env:WD_DB
+Remove-Item Env:WD_DB -ErrorAction Ignore
 ```
 
 ---
@@ -620,3 +900,9 @@ Remove-Item Env:WD_DB
 | #33 | Search covers title, tags, service, and body, ranked by BM25 | 4.1 |
 | #33 | Search results include a snippet | 4.2 |
 | #33 | `links` is filled from `source-events` | 5, 6.6 |
+| #34 | A configured provider, key, and model stream a server-sent event response | 12.3 |
+| #34 | The prompt includes the artifact's frontmatter and body, and the full text of linked source events | 12.4 (judged from the reply; exact contents are covered by the automated tests) |
+| #34 | System prompts differ for `adr`, `plan`, and `note` | 12.4 (judged from the replies) |
+| #34 | An `event` or `snapshot` returns `400` | 12.5 |
+| #34 | With no provider configured, `503` and `{"reason":"not_configured"}` | 12.1 |
+| #34 | Backend tests pass with a stand-in provider and make no real calls | 1 |
