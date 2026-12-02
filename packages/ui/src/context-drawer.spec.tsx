@@ -1,0 +1,106 @@
+import { render, screen, within } from '@testing-library/react';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { EntryLinksDto } from '@work-diary/shared';
+import { createAppRouter } from './router';
+import { createAppQueryClient, Providers } from './providers';
+
+const SLUG = '2026-10-03T1100-decided';
+let links: EntryLinksDto;
+
+const server = setupServer(
+  http.get('*/entries', () => HttpResponse.json([])),
+  http.get('*/entries/:slug/links', () => HttpResponse.json(links)),
+  http.get('*/entries/:slug', ({ params }) =>
+    HttpResponse.json({
+      slug: params.slug,
+      frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
+      body: 'Body',
+    }),
+  ),
+);
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+
+async function renderAt(path: string) {
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const router = createAppRouter(history);
+  render(
+    <Providers queryClient={createAppQueryClient()}>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+  await router.load();
+  return { router };
+}
+
+const drawer = () => screen.findByRole('complementary', { name: 'Context drawer' });
+
+describe('context drawer', () => {
+  it('lists source events as links with their dates, and orphans as plain text', async () => {
+    links = {
+      sourceEvents: [
+        { slug: 'evt-a', found: true, title: 'First event', date: '2026-10-01T09:00' },
+        { slug: 'gone-slug', found: false },
+      ],
+      referencedIn: [],
+    };
+    await renderAt(`/entries/${SLUG}`);
+    const panel = within(await drawer());
+
+    const link = await panel.findByRole('link', { name: 'First event' });
+    expect(link).toHaveAttribute('href', '/entries/evt-a');
+    expect(panel.getByText('2026-10-01')).toBeInTheDocument();
+
+    expect(panel.getByText('gone-slug')).toBeInTheDocument();
+    expect(panel.queryByRole('link', { name: /gone-slug/ })).not.toBeInTheDocument();
+    expect(panel.getByText('file not found')).toBeInTheDocument();
+    expect(panel.getByRole('heading', { name: 'Source Events' })).toBeInTheDocument();
+  });
+
+  it('lists the artifacts that reference an event', async () => {
+    links = {
+      sourceEvents: [],
+      referencedIn: [
+        { slug: 'adr-1', date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
+      ],
+    };
+    await renderAt('/entries/evt-a');
+    const panel = within(await drawer());
+    expect(await panel.findByRole('heading', { name: 'Referenced In' })).toBeInTheDocument();
+    expect(panel.getByRole('link', { name: 'Decided' })).toHaveAttribute('href', '/entries/adr-1');
+  });
+
+  it('shows empty-state messages when there are no links', async () => {
+    links = { sourceEvents: [], referencedIn: [] };
+    await renderAt(`/entries/${SLUG}`);
+    const panel = within(await drawer());
+    expect(await panel.findByText('No source events.')).toBeInTheDocument();
+    expect(panel.getByText('Not referenced by any artifact.')).toBeInTheDocument();
+  });
+
+  it('closes and reopens without removing the document zone', async () => {
+    links = { sourceEvents: [], referencedIn: [] };
+    await renderAt(`/entries/${SLUG}`);
+    await drawer();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close context drawer' }));
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Document' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Context' }));
+    expect(await drawer()).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Document' })).toBeInTheDocument();
+  });
+
+  it('is absent from the library', async () => {
+    links = { sourceEvents: [], referencedIn: [] };
+    await renderAt('/');
+    expect(await screen.findByRole('region', { name: 'Library' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+});

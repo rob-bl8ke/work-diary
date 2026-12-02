@@ -34,6 +34,12 @@ export class EntriesController {
     return this.entries.findOne(slug);
   }
 
+  /** Source events cited by the entry, and artifacts that cite it. */
+  @Get(':slug/links')
+  links(@Param('slug') slug: string) {
+    return this.index.links(slug);
+  }
+
   @Put(':slug')
   update(@Param('slug') slug: string, @Body() dto: UpdateEntryDto) {
     return this.entries.update(slug, dto);

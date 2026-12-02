@@ -1,4 +1,4 @@
-import type { CreateEntryDto, EntryResponseDto, EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
+import type { CreateEntryDto, EntryLinksDto, EntryResponseDto, EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
@@ -42,4 +42,12 @@ export async function createEntry(dto: CreateEntryDto): Promise<EntryResponseDto
   });
   if (!res.ok) throw new Error(`POST /entries responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
+}
+
+/** Source events cited by the entry, and artifacts that cite it. */
+export async function fetchEntryLinks(slug: string): Promise<EntryLinksDto> {
+  const url = `${entryUrl(slug)}/links`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+  return (await res.json()) as EntryLinksDto;
 }

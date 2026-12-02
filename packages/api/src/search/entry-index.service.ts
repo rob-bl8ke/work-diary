@@ -11,8 +11,10 @@ import * as path from 'path';
 import {
   SNIPPET_MATCH_END,
   SNIPPET_MATCH_START,
+  type EntryLinksDto,
   type EntrySummaryDto,
   type SearchResultDto,
+  type SourceEventDto,
 } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { markdownFiles } from '../content-root/markdown-files';
@@ -185,6 +187,35 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       )
       .all(SNIPPET_MATCH_START, SNIPPET_MATCH_END, match) as (SummaryRow & { snippet: string })[];
     return rows.map((row) => ({ ...toSummary(row), snippet: row.snippet }));
+  }
+
+  /**
+   * Both directions of the `source-events` links of the entry with this slug. A cited slug
+   * with no file is reported as not found rather than dropped.
+   */
+  links(slug: string): EntryLinksDto {
+    const cited = this.db
+      .prepare('SELECT event_slug FROM links WHERE artifact_slug = ? ORDER BY rowid')
+      .all(slug) as { event_slug: string }[];
+    const findEvent = this.db.prepare(
+      'SELECT slug, title, date FROM entries WHERE slug = ? ORDER BY path LIMIT 1',
+    );
+    const sourceEvents = cited.map(({ event_slug }): SourceEventDto => {
+      const event = findEvent.get(event_slug) as Pick<EntrySummaryDto, 'slug' | 'title' | 'date'> | undefined;
+      return event ? { found: true, ...event } : { found: false, slug: event_slug };
+    });
+
+    const referencedIn = (
+      this.db
+        .prepare(
+          `SELECT ${SUMMARY_COLUMNS} FROM entries
+           WHERE entries.path IN (SELECT artifact_path FROM links WHERE event_slug = ?)
+           ORDER BY entries.date DESC, entries.slug DESC`,
+        )
+        .all(slug) as SummaryRow[]
+    ).map(toSummary);
+
+    return { sourceEvents, referencedIn };
   }
 
   /** One bad file must not stop the API from starting. */

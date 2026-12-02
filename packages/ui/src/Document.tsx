@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
+import { useDrawer } from './ContextDrawer';
 import { fetchEntry, saveEntryBody } from './api';
 
 // Monaco is large: it loads only when someone edits.
@@ -10,6 +11,7 @@ const BodyEditor = lazy(() => import('./BodyEditor'));
 /** The reading zone: no search chrome, only the entry. Editing swaps the rendered body for Monaco in place. */
 export function Document({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
+  const drawer = useDrawer();
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
   // Quick capture lands here ready to write.
   const startEditing = useLocation({ select: (l) => l.state.edit === true });
@@ -38,6 +40,11 @@ export function Document({ slug }: { slug: string }) {
         <Link to="/" search={(filters) => filters} className="zone-back">
           Library
         </Link>
+        {!drawer.open ? (
+          <button type="button" onClick={() => drawer.setOpen(true)}>
+            Context
+          </button>
+        ) : null}
         {entry.data && !editing ? (
           <button type="button" onClick={() => setDraft(entry.data.body)}>
             Edit

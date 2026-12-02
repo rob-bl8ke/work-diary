@@ -92,6 +92,19 @@ export interface EntrySummaryDto {
   author: string;
 }
 
+/** One slug cited in an artifact's `source-events`. `found` is false when no file has that slug any more. */
+export type SourceEventDto =
+  | ({ found: true } & Pick<EntrySummaryDto, 'slug' | 'title' | 'date'>)
+  | { found: false; slug: string };
+
+/** Returned by GET /entries/:slug/links: the traceability views of the context drawer. */
+export interface EntryLinksDto {
+  /** Events cited by this entry's `source-events`, in frontmatter order. Empty for events. */
+  sourceEvents: SourceEventDto[];
+  /** Artifacts whose `source-events` cite this entry, newest first. */
+  referencedIn: EntrySummaryDto[];
+}
+
 /** Wrap each matched word in a search snippet. Control characters: they never occur in a diary body. */
 export const SNIPPET_MATCH_START = '';
 export const SNIPPET_MATCH_END = '';

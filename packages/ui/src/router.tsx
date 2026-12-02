@@ -3,8 +3,11 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  useMatch,
   type RouterHistory,
 } from '@tanstack/react-router';
+import { useState } from 'react';
+import { ContextDrawer, DrawerContext } from './ContextDrawer';
 import { parseFilters } from './filters';
 import { Document } from './Document';
 import { Library } from './Library';
@@ -12,11 +15,19 @@ import { Settings } from './Settings';
 import { Shell } from './Shell';
 
 const rootRoute = createRootRoute({
-  component: () => (
-    <Shell>
-      <Outlet />
-    </Shell>
-  ),
+  component: function Root() {
+    // The drawer belongs to the document zone but is laid out by the shell around it.
+    const slug = useMatch({ from: documentRoute.id, shouldThrow: false })?.params.slug;
+    const [open, setOpen] = useState(true);
+    const showDrawer = slug !== undefined && open;
+    return (
+      <DrawerContext.Provider value={{ open: showDrawer, setOpen }}>
+        <Shell drawer={showDrawer ? <ContextDrawer slug={slug} /> : undefined}>
+          <Outlet />
+        </Shell>
+      </DrawerContext.Provider>
+    );
+  },
 });
 
 const libraryRoute = createRoute({
