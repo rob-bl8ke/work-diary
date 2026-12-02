@@ -5,6 +5,7 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import Database from 'better-sqlite3';
+import { watch, type FSWatcher } from 'chokidar';
 import { mkdirSync, readFileSync } from 'fs';
 import * as path from 'path';
 import type { EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
@@ -76,6 +77,7 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   private readonly logger = new Logger(EntryIndexService.name);
   private readonly root: string;
   private readonly db: Database.Database;
+  private watcher?: FSWatcher;
 
   constructor(contentRoot: ContentRootService) {
     this.root = contentRoot.getRoot();
@@ -91,9 +93,11 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     for await (const file of markdownFiles(this.root)) {
       this.syncFile(file);
     }
+    await this.startWatching();
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
+    await this.watcher?.close();
     this.db.close();
   }
 
@@ -109,6 +113,47 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       this.deleteRows(indexPath);
       if (entry) this.insertRows(indexPath, entry);
     })();
+  }
+
+  /**
+   * Keeps the index in step with .md files changed outside the app. Dot-directories and
+   * node_modules are skipped, as at startup, and symlinks are not followed out of the root.
+   * Resolves once the watcher is ready, so no change made after startup is missed.
+   */
+  private startWatching(): Promise<void> {
+    const isMarkdown = (file: string) => file.endsWith('.md');
+    const onMarkdownEvent = (file: string) => {
+      if (isMarkdown(file)) this.syncIfOpen(file);
+    };
+    const watcher = watch(this.root, {
+      ignoreInitial: true,
+      followSymlinks: false,
+      ignored: (file: string) =>
+        path
+          .relative(this.root, file)
+          .split(path.sep)
+          .some((part) => part.startsWith('.') || part === 'node_modules'),
+    });
+    watcher.on('add', onMarkdownEvent).on('change', onMarkdownEvent).on('unlink', onMarkdownEvent);
+    this.watcher = watcher;
+    // An error before ready must not leave startup hanging: log it and carry on unwatched.
+    return new Promise((resolve) => {
+      watcher.once('ready', () => resolve());
+      watcher.on('error', (err) => {
+        this.logger.warn(`File watcher error: ${err}`);
+        resolve();
+      });
+    });
+  }
+
+  /** A late event can arrive while the app is shutting down and the database is closed. */
+  private syncIfOpen(file: string): void {
+    if (!this.db.open) return;
+    try {
+      this.syncFile(file);
+    } catch (err) {
+      this.logger.warn(`Not re-indexed, cannot sync ${file}: ${err}`);
+    }
   }
 
   /** All entries, newest first. */
