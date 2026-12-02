@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
@@ -101,6 +101,60 @@ describe('library entry list', () => {
 
     await router.navigate({ to: '/', search: { q: 'react' } });
     await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue('react'));
+  });
+
+  it('does not search again after back/forward from an entry', async () => {
+    const { history } = await renderAt('/');
+    await userEvent.type(await screen.findByRole('searchbox'), 'react');
+    await screen.findByText('we chose React for the UI');
+    await userEvent.click(await screen.findByRole('link', { name: /Decided on React/ }));
+    await screen.findByRole('region', { name: 'Document' });
+    const before = searchCalls.length;
+
+    history.back();
+    expect(await screen.findByRole('searchbox')).toHaveValue('react');
+    await new Promise((r) => setTimeout(r, 600));
+    expect(searchCalls.length).toBe(before);
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+
+    history.forward();
+    await screen.findByRole('region', { name: 'Document' });
+    history.back();
+    await screen.findByRole('searchbox');
+    await new Promise((r) => setTimeout(r, 600));
+    expect(searchCalls.length).toBe(before);
+  });
+
+  it('does not keep showing the old results while navigation loads a different search', async () => {
+    const { router } = await renderAt('/?q=react');
+    await screen.findByText('we chose React for the UI');
+    server.use(
+      http.get('*/search', async () => {
+        await delay(300);
+        return HttpResponse.json([{ ...entry({ title: 'Other hit' }), snippet: 'other' }]);
+      }),
+    );
+
+    await router.navigate({ to: '/', search: { q: 'other' } });
+    expect(screen.queryByText('we chose React for the UI')).not.toBeInTheDocument();
+    expect(await screen.findByText('Other hit')).toBeInTheDocument();
+  });
+
+  it('keeps the old results visible while typing loads the next ones', async () => {
+    await renderAt('/');
+    await screen.findAllByRole('listitem');
+    server.use(
+      http.get('*/search', async () => {
+        await delay(300);
+        return HttpResponse.json([{ ...entry(), snippet: 'fresh' }]);
+      }),
+    );
+    await userEvent.type(screen.getByRole('searchbox'), 'x');
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue('x'));
+    await new Promise((r) => setTimeout(r, 350));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(await screen.findByText('fresh')).toBeInTheDocument();
   });
 
   it('opens an entry at /entries/:slug when its card is clicked', async () => {

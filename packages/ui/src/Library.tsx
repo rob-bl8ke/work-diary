@@ -1,7 +1,7 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchLibrary, type LibraryItem } from './api';
 
 const ROW_HEIGHT = 116;
@@ -18,8 +18,11 @@ export function Library({ query, onQueryChange }: LibraryProps) {
   const [text, setText] = useState(query ?? '');
   // The last value this box and the URL agreed on; a `query` that differs came from elsewhere (back/forward).
   const committed = useRef(query ?? '');
+  // The query the user typed last: only a change they typed may keep the old results on screen while loading.
+  const typed = useRef<string | undefined>(undefined);
 
-  useEffect(() => {
+  // Layout effect: the box must change in the same frame as the list, not a frame later.
+  useLayoutEffect(() => {
     if ((query ?? '') === committed.current) return;
     committed.current = query ?? '';
     setText(committed.current);
@@ -29,6 +32,7 @@ export function Library({ query, onQueryChange }: LibraryProps) {
     if (text === committed.current) return;
     const timer = setTimeout(() => {
       committed.current = text;
+      typed.current = text;
       onQueryChange(text);
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -39,7 +43,7 @@ export function Library({ query, onQueryChange }: LibraryProps) {
   const { data, isPending, isError } = useQuery({
     queryKey: ['library', query ?? ''],
     queryFn: () => fetchLibrary(query),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous) => ((query ?? '') === typed.current ? previous : undefined),
   });
 
   return (
