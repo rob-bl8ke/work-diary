@@ -14,6 +14,8 @@ export default defineConfig({
       '/entries': {
         target: 'http://127.0.0.1:3001',
         changeOrigin: true,
+        // /entries/:slug is also a UI route: browser navigations get the app, not the API.
+        bypass: (req) => (req.headers.accept?.includes('text/html') ? '/index.html' : undefined),
       },
     },
   },
