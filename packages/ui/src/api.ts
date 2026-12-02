@@ -63,3 +63,11 @@ export async function addSourceEvent(slug: string, eventSlug: string): Promise<E
   if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
 }
+
+/** Uncites an event from the artifact's `source-events`, e.g. one linked in error. */
+export async function removeSourceEvent(slug: string, eventSlug: string): Promise<EntryResponseDto> {
+  const url = `${entryUrl(slug)}/source-events/${encodeURIComponent(eventSlug)}`;
+  const res = await fetch(url, { method: 'DELETE' });
+  if (!res.ok) throw new Error(`DELETE ${url} responded ${res.status}`);
+  return (await res.json()) as EntryResponseDto;
+}

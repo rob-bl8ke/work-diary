@@ -33,13 +33,6 @@ export function Document({ slug }: { slug: string }) {
   });
 
   const editing = draft !== null;
-  const { setEditing } = drawer;
-  // Events are immutable, so only artifacts get the link picker.
-  const linkable = editing && entry.data?.frontmatter.type !== 'event';
-  useEffect(() => {
-    setEditing(linkable);
-    return () => setEditing(false);
-  }, [linkable, setEditing]);
   // Leaving mid-edit (a drawer link, the library, back) would throw the draft away.
   const unsaved = editing && entry.data !== undefined && draft !== entry.data.body;
   const leaving = useBlocker({

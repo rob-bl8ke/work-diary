@@ -49,6 +49,12 @@ export class EntriesController {
     return this.entries.addSourceEvent(slug, dto?.slug);
   }
 
+  /** Uncites an event, e.g. one linked in error; not citing it already changes nothing. */
+  @Delete(':slug/source-events/:eventSlug')
+  removeSourceEvent(@Param('slug') slug: string, @Param('eventSlug') eventSlug: string) {
+    return this.entries.removeSourceEvent(slug, eventSlug);
+  }
+
   @Put(':slug')
   update(@Param('slug') slug: string, @Body() dto: UpdateEntryDto) {
     return this.entries.update(slug, dto);

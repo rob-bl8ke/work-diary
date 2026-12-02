@@ -55,28 +55,44 @@ function entryNotFound(slug: string): NotFoundException {
   return new NotFoundException(`Entry "${slug}" not found`);
 }
 
+type SourceEventChange = { add: string } | { remove: string };
+
+const yamlScalar = (value: string) => (/^[\w.-]+$/.test(value) ? value : JSON.stringify(value));
+
 /**
- * Adds `source` to the `source-events` block list in the raw frontmatter, or null when the
- * field has a shape that cannot be spliced (flow list, scalar, no frontmatter).
+ * Applies `change` to the `source-events` block list in the raw frontmatter, or returns null
+ * when the field has a shape that cannot be spliced (flow list, scalar, no frontmatter).
  */
-function spliceSourceEvent(raw: string, current: unknown, source: string): string | null {
+function spliceSourceEvents(raw: string, current: unknown, change: SourceEventChange): string | null {
   const match = /^---[ \t]*(\r?\n)([\s\S]*?)(\r?\n)---/.exec(raw);
   if (!match) return null;
   const [whole, eol, frontmatter, closingEol] = match;
   const lines = frontmatter.split(/\r?\n/);
-  const value = /^[\w.-]+$/.test(source) ? source : JSON.stringify(source);
   const start = lines.findIndex((l) => /^source-events:[ \t]*$/.test(l));
 
   if (start === -1) {
-    if (current !== undefined) return null;
-    lines.push('source-events:', `  - ${value}`);
+    if ('remove' in change || current !== undefined) return null;
+    lines.push('source-events:', `  - ${yamlScalar(change.add)}`);
   } else {
     let end = start + 1;
     while (end < lines.length && /^\s*-(\s|$)/.test(lines[end])) end++;
-    const indent = end > start + 1 ? /^\s*/.exec(lines[end - 1])![0] : '  ';
-    lines.splice(end, 0, `${indent}- ${value}`);
+    if ('add' in change) {
+      const indent = end > start + 1 ? /^\s*/.exec(lines[end - 1])![0] : '  ';
+      lines.splice(end, 0, `${indent}- ${yamlScalar(change.add)}`);
+    } else {
+      const items = lines.slice(start + 1, end);
+      const kept = items.filter((l) => !itemIs(l, change.remove));
+      if (kept.length === items.length) return null;
+      lines.splice(start, items.length + 1, ...(kept.length > 0 ? [lines[start], ...kept] : []));
+    }
   }
   return `---${eol}${lines.join(eol)}${closingEol}---${raw.slice(whole.length)}`;
+}
+
+/** Whether a block-list line holds exactly `value`, quoted or not. */
+function itemIs(line: string, value: string): boolean {
+  const text = line.replace(/^\s*-\s*/, '').trim();
+  return text === value || text === JSON.stringify(value) || text === `'${value}'`;
 }
 
 /** Server-side overrides, not reachable through the HTTP API. */
@@ -174,19 +190,35 @@ export class EntriesService {
     if (typeof source !== 'string' || source.trim() === '') {
       throw new BadRequestException('A source event slug is required');
     }
+    return this.changeSourceEvents(slug, { add: source }, (list) =>
+      list.includes(source) ? list : [...list, source],
+    );
+  }
+
+  /** Removes `source` from an artifact's `source-events`; dropping the last one drops the field. */
+  async removeSourceEvent(slug: string, source: string): Promise<EntryResponseDto> {
+    return this.changeSourceEvents(slug, { remove: source }, (list) => list.filter((s) => s !== source));
+  }
+
+  private async changeSourceEvents(
+    slug: string,
+    change: SourceEventChange,
+    next: (list: string[]) => string[],
+  ): Promise<EntryResponseDto> {
     const raw = await this.readRaw(slug);
     const parsed = parseMarkdown(raw);
     if (parsed.data['type'] === 'event') {
       throw new BadRequestException('Events are immutable and cannot cite source events');
     }
     const current = parsed.data['source-events'];
-    const sourceEvents: string[] = Array.isArray(current) ? current : [];
+    const before: string[] = Array.isArray(current) ? current : [];
+    const after = next(before);
 
-    if (!sourceEvents.includes(source)) {
-      const updated = [...sourceEvents, source];
-      const data = { ...parsed.data, 'source-events': updated };
+    if (after.length !== before.length) {
+      const { 'source-events': _old, ...rest } = parsed.data;
+      const data = after.length > 0 ? { ...parsed.data, 'source-events': after } : rest;
       const filePath = this.slugToPath(slug);
-      const written = spliceSourceEvent(raw, current, source) ?? stringifyMarkdown(parsed.content, data);
+      const written = spliceSourceEvents(raw, current, change) ?? stringifyMarkdown(parsed.content, data);
       await fs.writeFile(filePath, written, 'utf-8');
       this.index.syncFile(filePath);
       parsed.data = data;

@@ -111,6 +111,46 @@ describe('Appending a source event (HTTP)', () => {
     await append(EVENT_B, EVENT_A).expect(400);
   });
 
+  describe('removing a source event', () => {
+    const remove = (slug: string, source: string) =>
+      supertest(app.getHttpServer()).delete(`/entries/${slug}/source-events/${source}`);
+
+    it('removes just that slug, leaving everything else verbatim', async () => {
+      await writeRaw(ADR, adrRaw([EVENT_A, EVENT_B]));
+      await startApp();
+
+      const res = await remove(ADR, EVENT_A).expect(200);
+      expect(res.body.frontmatter['source-events']).toEqual([EVENT_B]);
+      expect(await fs.readFile(fileOf(ADR), 'utf-8')).toBe(adrRaw([EVENT_B]));
+    });
+
+    it('drops the field when the last slug goes', async () => {
+      await writeRaw(ADR, adrRaw([EVENT_A]));
+      await startApp();
+
+      await remove(ADR, EVENT_A).expect(200);
+      expect(await fs.readFile(fileOf(ADR), 'utf-8')).toBe(adrRaw([]));
+    });
+
+    it('is a no-op when the slug is not cited, and 404s for an unknown artifact', async () => {
+      await writeRaw(ADR, adrRaw([EVENT_A]));
+      await startApp();
+
+      await remove(ADR, EVENT_B).expect(200);
+      expect(await fs.readFile(fileOf(ADR), 'utf-8')).toBe(adrRaw([EVENT_A]));
+      await remove('2026-01-01T0000-nope', EVENT_A).expect(404);
+    });
+
+    it('also handles a flow-style list', async () => {
+      const raw = ['---', `id: ${ADR}`, 'type: adr', 'title: T', `source-events: [${EVENT_A}, ${EVENT_B}]`, '---', '', 'Body', ''].join('\n');
+      await writeRaw(ADR, raw);
+      await startApp();
+
+      const res = await remove(ADR, EVENT_A).expect(200);
+      expect(res.body.frontmatter['source-events']).toEqual([EVENT_B]);
+    });
+  });
+
   it('404s for an unknown artifact and 400s for a missing slug', async () => {
     await writeRaw(ADR, adrRaw([]));
     await startApp();

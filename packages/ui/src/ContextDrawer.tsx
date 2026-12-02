@@ -1,20 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { createContext, useContext, useState } from 'react';
-import { addSourceEvent, fetchEntryLinks, fetchLibrary } from './api';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { addSourceEvent, fetchEntry, fetchEntryLinks, fetchLibrary, removeSourceEvent } from './api';
+
+/** Pause after the last keystroke before the picker searches. */
+const SEARCH_DEBOUNCE_MS = 250;
 
 /** Whether the drawer is open, shared between the shell that lays it out and the button that reopens it. */
-export const DrawerContext = createContext<{
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  /** Whether the open document is being edited; the link picker only appears then. */
-  editing: boolean;
-  setEditing: (editing: boolean) => void;
-}>({
+export const DrawerContext = createContext<{ open: boolean; setOpen: (open: boolean) => void }>({
   open: false,
   setOpen: () => {},
-  editing: false,
-  setEditing: () => {},
 });
 
 export function useDrawer() {
@@ -23,7 +18,15 @@ export function useDrawer() {
 
 /** Traceability for the open entry: the events it came from, and the artifacts that cite it. */
 export function ContextDrawer({ slug }: { slug: string }) {
-  const { setOpen, editing } = useDrawer();
+  const { setOpen } = useDrawer();
+  const queryClient = useQueryClient();
+  // Shares the document's own query, so it costs no extra request. Events are immutable, so they can't be linked.
+  const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
+  const linkable = entry.data !== undefined && entry.data.frontmatter.type !== 'event';
+  const unlink = useMutation({
+    mutationFn: (eventSlug: string) => removeSourceEvent(slug, eventSlug),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['entry-links'] }),
+  });
   const links = useQuery({ queryKey: ['entry-links', slug], queryFn: () => fetchEntryLinks(slug) });
 
   return (
@@ -45,25 +48,39 @@ export function ContextDrawer({ slug }: { slug: string }) {
             ) : (
               <ul className="drawer-list">
                 {links.data.sourceEvents.map((event) => (
-                  <li key={event.slug}>
-                    {event.found ? (
-                      <>
-                        <Link to="/entries/$slug" params={{ slug: event.slug }}>
-                          {event.title}
-                        </Link>
-                        <span className="drawer-date">{event.date.slice(0, 10)}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{event.slug}</span>
-                        <span className="drawer-missing">file not found</span>
-                      </>
-                    )}
+                  <li key={event.slug} className="drawer-item">
+                    <div className="drawer-item-text">
+                      {event.found ? (
+                        <>
+                          <Link to="/entries/$slug" params={{ slug: event.slug }}>
+                            {event.title}
+                          </Link>
+                          <span className="drawer-date">{event.date.slice(0, 10)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{event.slug}</span>
+                          <span className="drawer-missing">file not found</span>
+                        </>
+                      )}
+                    </div>
+                    {linkable ? (
+                      <button
+                        type="button"
+                        className="drawer-action"
+                        aria-label={`Unlink ${event.found ? event.title : event.slug}`}
+                        disabled={unlink.isPending}
+                        onClick={() => unlink.mutate(event.slug)}
+                      >
+                        Unlink
+                      </button>
+                    ) : null}
                   </li>
                 ))}
               </ul>
             )}
-            {editing ? (
+            {unlink.isError ? <p role="alert">Could not unlink that event.</p> : null}
+            {linkable ? (
               <LinkPicker slug={slug} linked={links.data.sourceEvents.map((e) => e.slug)} />
             ) : null}
           </section>
@@ -94,7 +111,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
 function LinkPicker({ slug, linked }: { slug: string; linked: string[] }) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
-  const q = query.trim();
+  const q = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const results = useQuery({
     queryKey: ['link-picker', q],
     queryFn: () => fetchLibrary(q),
@@ -112,6 +129,7 @@ function LinkPicker({ slug, linked }: { slug: string; linked: string[] }) {
     <div className="link-picker">
       <input
         type="search"
+        className="field"
         aria-label="Search events to link"
         placeholder="Link an event…"
         value={query}
@@ -121,14 +139,32 @@ function LinkPicker({ slug, linked }: { slug: string; linked: string[] }) {
       {results.isError ? <p role="alert">Search failed.</p> : null}
       <ul className="drawer-list">
         {events.map((event) => (
-          <li key={event.slug}>
-            <button type="button" aria-label={`Add ${event.title}`} disabled={add.isPending} onClick={() => add.mutate(event.slug)}>
-              + {event.title}
+          <li key={event.slug} className="drawer-item">
+            <div className="drawer-item-text">
+              <span>{event.title}</span>
+              <span className="drawer-date">{event.date.slice(0, 10)}</span>
+            </div>
+            <button
+              type="button"
+              className="drawer-action"
+              aria-label={`Add ${event.title}`}
+              disabled={add.isPending}
+              onClick={() => add.mutate(event.slug)}
+            >
+              Add
             </button>
-            <span className="drawer-date">{event.date.slice(0, 10)}</span>
           </li>
         ))}
       </ul>
     </div>
   );
+}
+
+function useDebounced<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
 }
