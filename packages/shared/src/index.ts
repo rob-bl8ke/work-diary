@@ -92,9 +92,16 @@ export interface EntrySummaryDto {
   author: string;
 }
 
+/** Wrap each matched word in a search snippet. Control characters: they never occur in a diary body. */
+export const SNIPPET_MATCH_START = '';
+export const SNIPPET_MATCH_END = '';
+
 /** One item of GET /search?q=, best match first. */
 export interface SearchResultDto extends EntrySummaryDto {
-  /** Plain-text excerpt of the body around the match, or its opening if only other fields matched. */
+  /**
+   * Plain-text excerpt of the body around the match, or its opening if only other fields matched.
+   * Matched words are wrapped in SNIPPET_MATCH_START / SNIPPET_MATCH_END.
+   */
   snippet: string;
 }
 

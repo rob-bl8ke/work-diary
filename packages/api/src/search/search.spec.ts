@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import type { SearchResultDto } from '@work-diary/shared';
+import { SNIPPET_MATCH_END, SNIPPET_MATCH_START, type SearchResultDto } from '@work-diary/shared';
 import { AppModule } from '../app.module';
 
 describe('Search index (HTTP)', () => {
@@ -123,8 +123,21 @@ describe('Search index (HTTP)', () => {
         title: 'Long note',
         tags: ['ops'],
       });
-      expect(result.snippet).toContain('the certificate expired');
+      expect(result.snippet).toContain(`the ${SNIPPET_MATCH_START}certificate${SNIPPET_MATCH_END} expired`);
       expect(result.snippet.length).toBeLessThan(300);
+    });
+
+    it('marks every matched word in the snippet', async () => {
+      await writeEntry('2025-01-01T0800-marks', '2025-01-01T08:00', {
+        body: 'the consumer will retry with backoff',
+      });
+
+      const app = await startApp();
+      const [result] = await search(app, 'retry consumer');
+
+      expect(result.snippet).toBe(
+        `the ${SNIPPET_MATCH_START}consumer${SNIPPET_MATCH_END} will ${SNIPPET_MATCH_START}retry${SNIPPET_MATCH_END} with backoff`,
+      );
     });
 
     it('requires every word of a multi-word query', async () => {

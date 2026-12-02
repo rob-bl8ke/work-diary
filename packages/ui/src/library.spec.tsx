@@ -4,7 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
+import {
+  SNIPPET_MATCH_END as END,
+  SNIPPET_MATCH_START as START,
+  type EntrySummaryDto,
+  type SearchResultDto,
+} from '@work-diary/shared';
 import { createAppRouter } from './router';
 import { createAppQueryClient, Providers } from './providers';
 
@@ -30,7 +35,7 @@ const server = setupServer(
   http.get('*/search', ({ request }) => {
     const q = new URL(request.url).searchParams.get('q') ?? '';
     searchCalls.push(q);
-    const hit: SearchResultDto = { ...entry(), snippet: 'we chose React for the UI' };
+    const hit: SearchResultDto = { ...entry(), snippet: `we chose ${START}React${END} for the UI` };
     return HttpResponse.json([hit]);
   }),
 );
@@ -72,7 +77,7 @@ describe('library entry list', () => {
     await renderAt('/');
     await screen.findAllByRole('listitem');
     await userEvent.type(screen.getByRole('searchbox'), 'react');
-    expect(await screen.findByText('we chose React for the UI')).toBeInTheDocument();
+    expect(await screen.findByText('React', { selector: 'mark' })).toBeInTheDocument();
     expect(searchCalls).toEqual(['react']); // one request for the whole word, not one per keystroke
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
@@ -80,20 +85,20 @@ describe('library entry list', () => {
   it('restores the search from the URL on reload', async () => {
     const { router } = await renderAt('/');
     await userEvent.type(await screen.findByRole('searchbox'), 'react');
-    await screen.findByText('we chose React for the UI');
+    await screen.findByText('React', { selector: 'mark' });
     const url = router.history.location.href;
     expect(url).toContain('q=');
 
     document.body.innerHTML = '';
     await renderAt(url);
     expect(await screen.findByRole('searchbox')).toHaveValue('react');
-    expect(await screen.findByText('we chose React for the UI')).toBeInTheDocument();
+    expect(await screen.findByText('React', { selector: 'mark' })).toBeInTheDocument();
   });
 
   it('puts the search box back in step when the URL changes from elsewhere', async () => {
     const { router } = await renderAt('/');
     await userEvent.type(await screen.findByRole('searchbox'), 'react');
-    await screen.findByText('we chose React for the UI');
+    await screen.findByText('React', { selector: 'mark' });
 
     await router.navigate({ to: '/', search: {} });
     await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue(''));
@@ -106,7 +111,7 @@ describe('library entry list', () => {
   it('does not search again after back/forward from an entry', async () => {
     const { history } = await renderAt('/');
     await userEvent.type(await screen.findByRole('searchbox'), 'react');
-    await screen.findByText('we chose React for the UI');
+    await screen.findByText('React', { selector: 'mark' });
     await userEvent.click(await screen.findByRole('link', { name: /Decided on React/ }));
     await screen.findByRole('region', { name: 'Document' });
     const before = searchCalls.length;
@@ -128,7 +133,7 @@ describe('library entry list', () => {
 
   it('does not keep showing the old results while navigation loads a different search', async () => {
     const { router } = await renderAt('/?q=react');
-    await screen.findByText('we chose React for the UI');
+    await screen.findByText('React', { selector: 'mark' });
     server.use(
       http.get('*/search', async () => {
         await delay(300);
@@ -137,7 +142,7 @@ describe('library entry list', () => {
     );
 
     await router.navigate({ to: '/', search: { q: 'other' } });
-    expect(screen.queryByText('we chose React for the UI')).not.toBeInTheDocument();
+    expect(screen.queryByText('React', { selector: 'mark' })).not.toBeInTheDocument();
     expect(await screen.findByText('Other hit')).toBeInTheDocument();
   });
 
@@ -155,6 +160,19 @@ describe('library entry list', () => {
     await new Promise((r) => setTimeout(r, 350));
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(await screen.findByText('fresh')).toBeInTheDocument();
+  });
+
+  it('shows the snippet as plain text with the matched words highlighted', async () => {
+    await renderAt('/?q=react');
+    const mark = await screen.findByText('React', { selector: 'mark' });
+    const snippet = mark.closest('p')!;
+    expect(snippet).toHaveTextContent('we chose React for the UI');
+    expect(snippet.textContent).not.toMatch(/[]/);
+  });
+
+  it('shows a footer below the work area', async () => {
+    await renderAt('/');
+    expect(await screen.findByRole('contentinfo')).toBeInTheDocument();
   });
 
   it('opens an entry at /entries/:slug when its card is clicked', async () => {

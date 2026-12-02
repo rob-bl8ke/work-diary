@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { SNIPPET_MATCH_END, SNIPPET_MATCH_START } from '@work-diary/shared';
 import { fetchLibrary, type LibraryItem } from './api';
 
-const ROW_HEIGHT = 116;
+/** First guess at a card's height; each rendered card is then measured. */
+const ESTIMATED_ROW_HEIGHT = 116;
 /** Pause after the last keystroke before the query reaches the URL and the API. */
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -75,7 +77,7 @@ function EntryList({ items }: { items: LibraryItem[] }) {
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => ESTIMATED_ROW_HEIGHT,
     overscan: 5,
   });
 
@@ -87,12 +89,23 @@ function EntryList({ items }: { items: LibraryItem[] }) {
           return (
             <li
               key={item.slug}
-              className="entry-card"
-              style={{ height: ROW_HEIGHT - 8, transform: `translateY(${row.start}px)` }}
+              ref={virtualizer.measureElement}
+              data-index={row.index}
+              className="entry-row"
+              style={{ transform: `translateY(${row.start}px)` }}
             >
-              <Link to="/entries/$slug" params={{ slug: item.slug }} search={(filters) => filters}>
+              <Link
+                to="/entries/$slug"
+                params={{ slug: item.slug }}
+                search={(filters) => filters}
+                className="entry-card"
+              >
                 <h2>{item.title}</h2>
-                {item.snippet ? <p className="entry-snippet">{item.snippet}</p> : null}
+                {item.snippet ? (
+                  <p className="entry-snippet">
+                    <Highlighted text={item.snippet} />
+                  </p>
+                ) : null}
                 <div className="entry-meta">
                   <span className="entry-type">{item.type || 'untyped'}</span>
                   <time>{item.date.slice(0, 10)}</time>
@@ -108,5 +121,25 @@ function EntryList({ items }: { items: LibraryItem[] }) {
         })}
       </ul>
     </div>
+  );
+}
+
+/** A search snippet, with the words the API marked as matches shown in <mark>. */
+function Highlighted({ text }: { text: string }) {
+  // Splitting on the start marker leaves, after the first part, "match<END>rest" pieces.
+  const [head, ...pieces] = text.split(SNIPPET_MATCH_START);
+  return (
+    <>
+      {head}
+      {pieces.map((piece, i) => {
+        const [match, ...rest] = piece.split(SNIPPET_MATCH_END);
+        return (
+          <span key={i}>
+            <mark>{match}</mark>
+            {rest.join('')}
+          </span>
+        );
+      })}
+    </>
   );
 }

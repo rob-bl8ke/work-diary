@@ -42,6 +42,7 @@ export function Shell({ children, drawer }: ShellProps) {
           {drawer}
         </aside>
       ) : null}
+      <footer className="shell-footer">Work Diary</footer>
     </div>
   );
 }

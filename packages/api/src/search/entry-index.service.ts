@@ -8,7 +8,12 @@ import Database from 'better-sqlite3';
 import { watch, type FSWatcher } from 'chokidar';
 import { mkdirSync, readFileSync } from 'fs';
 import * as path from 'path';
-import type { EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
+import {
+  SNIPPET_MATCH_END,
+  SNIPPET_MATCH_START,
+  type EntrySummaryDto,
+  type SearchResultDto,
+} from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { markdownFiles } from '../content-root/markdown-files';
 import { toMatchQuery } from './match-query';
@@ -172,13 +177,13 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     const rows = this.db
       .prepare(
         `SELECT ${SUMMARY_COLUMNS},
-           snippet(entries_fts, ${BODY_COLUMN}, '', '', '…', ${SNIPPET_TOKENS}) AS snippet
+           snippet(entries_fts, ${BODY_COLUMN}, ?, ?, '…', ${SNIPPET_TOKENS}) AS snippet
          FROM entries_fts
          JOIN entries ON entries.id = entries_fts.rowid
          WHERE entries_fts MATCH ?
          ORDER BY bm25(entries_fts), entries.date DESC`,
       )
-      .all(match) as (SummaryRow & { snippet: string })[];
+      .all(SNIPPET_MATCH_START, SNIPPET_MATCH_END, match) as (SummaryRow & { snippet: string })[];
     return rows.map((row) => ({ ...toSummary(row), snippet: row.snippet }));
   }
 

@@ -12,6 +12,8 @@ beforeAll(() => {
 // jsdom does no layout, so a virtualised list would see a 0px viewport and render nothing.
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 600 });
+  // Measured row height: a card is about this tall, so 1,000 of them overflow the 600px viewport.
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, value: 100 });
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 800 });
 });
 
