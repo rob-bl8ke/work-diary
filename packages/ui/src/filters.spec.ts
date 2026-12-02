@@ -26,7 +26,7 @@ describe('library filters from URL search params', () => {
   });
 
   it('drops malformed values instead of throwing', () => {
-    expect(parseFilters({ type: 7, tags: [1, 'ok'], from: {}, q: '' })).toEqual({
+    expect(parseFilters({ type: true, tags: [{}, 'ok'], from: {}, q: '' })).toEqual({
       tags: ['ok'],
     });
   });
