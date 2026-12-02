@@ -2,10 +2,19 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAppRouter } from './router';
 import { createAppQueryClient, Providers } from './providers';
 import type { LibraryFilters } from './filters';
+
+const server = setupServer(
+  http.get('*/entries', () => HttpResponse.json([])),
+  http.get('*/entries/:slug', () => new HttpResponse(null, { status: 404 })),
+);
+beforeAll(() => server.listen());
+afterAll(() => server.close());
 
 async function renderAt(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] });
@@ -29,10 +38,9 @@ describe('application shell', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
-  it('renders the document zone for an entry slug', async () => {
+  it('renders the document zone, not the library, for an entry slug', async () => {
     await renderAt('/entries/2026-10-02T1430-decided-on-react');
-    const zone = await screen.findByRole('region', { name: 'Document' });
-    expect(zone).toHaveTextContent('2026-10-02T1430-decided-on-react');
+    expect(await screen.findByRole('region', { name: 'Document' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Library' })).not.toBeInTheDocument();
   });
 

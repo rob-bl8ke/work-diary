@@ -1,4 +1,4 @@
-import type { EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
+import type { EntryResponseDto, EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
@@ -10,4 +10,25 @@ export async function fetchLibrary(raw: string | undefined): Promise<LibraryItem
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return (await res.json()) as LibraryItem[];
+}
+
+const entryUrl = (slug: string) => `/entries/${encodeURIComponent(slug)}`;
+
+export async function fetchEntry(slug: string): Promise<EntryResponseDto> {
+  const url = entryUrl(slug);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+  return (await res.json()) as EntryResponseDto;
+}
+
+/** Replaces the entry's body; frontmatter is left as it is. */
+export async function saveEntryBody(slug: string, body: string): Promise<EntryResponseDto> {
+  const url = entryUrl(slug);
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ frontmatter: {}, body }),
+  });
+  if (!res.ok) throw new Error(`PUT ${url} responded ${res.status}`);
+  return (await res.json()) as EntryResponseDto;
 }

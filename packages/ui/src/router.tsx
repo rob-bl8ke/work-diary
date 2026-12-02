@@ -1,12 +1,12 @@
 import {
   createRootRoute,
-  Link,
   createRoute,
   createRouter,
   Outlet,
   type RouterHistory,
 } from '@tanstack/react-router';
 import { parseFilters } from './filters';
+import { Document } from './Document';
 import { Library } from './Library';
 import { Shell } from './Shell';
 
@@ -41,14 +41,7 @@ const documentRoute = createRoute({
   validateSearch: parseFilters,
   component: function DocumentZone() {
     const { slug } = documentRoute.useParams();
-    return (
-      <section className="zone" aria-label="Document">
-        <Link to="/" search={(filters) => filters} className="zone-back">
-          Library
-        </Link>
-        <h1>{slug}</h1>
-      </section>
-    );
+    return <Document slug={slug} />;
   },
 });
 

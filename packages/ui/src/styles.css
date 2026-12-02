@@ -344,3 +344,45 @@ body {
   width: 100%;
   font-size: 14px;
 }
+
+.document-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.document-bar .zone-back {
+  margin: 0 auto 0 0;
+}
+
+.document-bar button {
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 4px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.document-body {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.document-body pre {
+  overflow-x: auto;
+}
+
+.document-editor {
+  height: 60vh;
+  font-size: 1rem;
+  border: 1px solid var(--border-subtle);
+}
+
+.document-bar button[data-primary] {
+  background: var(--text-secondary);
+  color: var(--surface);
+}

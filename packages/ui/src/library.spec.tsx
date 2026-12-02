@@ -32,6 +32,7 @@ const server = setupServer(
       entry({ slug: 'older', title: 'Older note', type: 'note', date: '2026-09-01T09:00', tags: [] }),
     ]),
   ),
+  http.get('*/entries/:slug', () => new HttpResponse(null, { status: 404 })),
   http.get('*/search', ({ request }) => {
     const q = new URL(request.url).searchParams.get('q') ?? '';
     searchCalls.push(q);
