@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { lazy, Suspense, useState } from 'react';
+import { Link, useLocation } from '@tanstack/react-router';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import { fetchEntry, saveEntryBody } from './api';
 
@@ -11,7 +11,16 @@ const BodyEditor = lazy(() => import('./BodyEditor'));
 export function Document({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
+  // Quick capture lands here ready to write.
+  const startEditing = useLocation({ select: (l) => l.state.edit === true });
   const [draft, setDraft] = useState<string | null>(null);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (startEditing && !started && entry.data) {
+      setStarted(true);
+      setDraft(entry.data.body);
+    }
+  }, [startEditing, started, entry.data]);
   const save = useMutation({
     mutationFn: (body: string) => saveEntryBody(slug, body),
     onSuccess: (saved) => {

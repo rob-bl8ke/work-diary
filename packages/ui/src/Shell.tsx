@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
+import { QuickCapture } from './QuickCapture';
 
 interface ShellProps {
   children: ReactNode;
@@ -42,6 +43,7 @@ export function Shell({ children, drawer }: ShellProps) {
           {drawer}
         </aside>
       ) : null}
+      <QuickCapture />
       <footer className="shell-footer">Work Diary</footer>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { EntryResponseDto, EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
+import type { CreateEntryDto, EntryResponseDto, EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
@@ -30,5 +30,16 @@ export async function saveEntryBody(slug: string, body: string): Promise<EntryRe
     body: JSON.stringify({ frontmatter: {}, body }),
   });
   if (!res.ok) throw new Error(`PUT ${url} responded ${res.status}`);
+  return (await res.json()) as EntryResponseDto;
+}
+
+/** Creates the file straight away; the server derives the slug from date and title. */
+export async function createEntry(dto: CreateEntryDto): Promise<EntryResponseDto> {
+  const res = await fetch('/entries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dto),
+  });
+  if (!res.ok) throw new Error(`POST /entries responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
 }
