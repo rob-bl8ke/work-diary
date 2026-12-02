@@ -61,13 +61,15 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
   // Focus starts on the type group so E/A/P/N work immediately; Tab moves on to the title.
   useEffect(() => typeRefs.current['note']?.focus(), []);
 
+  // Nothing typed: just close. Otherwise ask first.
+  const requestClose = () => (title.trim() === '' ? onClose() : setConfirmingDiscard(true));
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         if (confirmingDiscard) setConfirmingDiscard(false);
-        else if (title.trim() === '') onClose();
-        else setConfirmingDiscard(true);
+        else requestClose();
         return;
       }
       // Letters are text while typing in a field, and plain button presses elsewhere.
@@ -156,6 +158,9 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
           </div>
         ) : (
           <div className="capture-actions">
+            <button type="button" onClick={requestClose}>
+              Cancel
+            </button>
             <button type="submit" data-primary disabled={!canSubmit}>
               Create
             </button>

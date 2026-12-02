@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_QUICK_CAPTURE,
   formatShortcut,
+  isMac,
   loadQuickCaptureShortcut,
   matchesShortcut,
   saveQuickCaptureShortcut,
@@ -48,5 +49,25 @@ describe('shortcuts', () => {
     expect(loadQuickCaptureShortcut()).toBe('Alt+KeyJ');
     localStorage.setItem('work-diary.shortcut.quick-capture', 'garbage');
     expect(loadQuickCaptureShortcut()).toBe('Alt+KeyN');
+  });
+});
+
+describe('shortcuts on a Mac', () => {
+  it('shows modifier symbols instead of names', () => {
+    expect(formatShortcut('Alt+KeyN', true)).toBe('⌥N');
+    expect(formatShortcut('Ctrl+Shift+KeyK', true)).toBe('⌃⇧K');
+    expect(formatShortcut('Meta+Digit1', true)).toBe('⌘1');
+  });
+
+  it('refuses the Command shortcuts macOS and Chrome keep', () => {
+    expect(validateShortcut('Meta+KeyN')).toMatch(/browser/i);
+    expect(validateShortcut('Meta+KeyQ')).toMatch(/browser/i);
+    expect(validateShortcut('Meta+Shift+KeyK')).toBeUndefined();
+  });
+
+  it('detects the platform from the browser', () => {
+    expect(isMac({ platform: 'MacIntel' })).toBe(true);
+    expect(isMac({ platform: 'Win32' })).toBe(false);
+    expect(isMac({ platform: '', userAgentData: { platform: 'macOS' } })).toBe(true);
   });
 });

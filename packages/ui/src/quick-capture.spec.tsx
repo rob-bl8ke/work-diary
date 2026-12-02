@@ -160,3 +160,34 @@ describe('quick capture shortcut setting', () => {
     expect(await screen.findByText('Alt+N')).toBeInTheDocument();
   });
 });
+
+describe('quick capture cancel button', () => {
+  it('closes straight away when the title is empty', async () => {
+    await renderAt('/');
+    await openModal();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks before discarding a typed title', async () => {
+    await renderAt('/');
+    await openModal();
+    await userEvent.type(screen.getByLabelText('Title'), 'Half written');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('Discard this entry?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('settings navigation link', () => {
+  it('is marked as current on the settings page only', async () => {
+    await renderAt('/settings');
+    expect(await screen.findByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('is not marked as current elsewhere', async () => {
+    await renderAt('/');
+    expect(await screen.findByRole('link', { name: 'Settings' })).not.toHaveAttribute('aria-current');
+  });
+});

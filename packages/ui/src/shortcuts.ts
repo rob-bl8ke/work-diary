@@ -13,6 +13,8 @@ const BROWSER_RESERVED = new Set([
   'Ctrl+KeyN', 'Ctrl+KeyT', 'Ctrl+KeyW', 'Ctrl+Shift+KeyN', 'Ctrl+Shift+KeyT', 'Ctrl+Shift+KeyW',
   'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Meta+KeyN', 'Meta+KeyT', 'Meta+KeyW', 'Meta+Shift+KeyN',
   'Meta+Shift+KeyT', 'Meta+Shift+KeyW', 'Alt+F4',
+  // macOS: Command shortcuts the system or Chrome keep.
+  'Meta+KeyQ', 'Meta+KeyH', 'Meta+KeyM', 'Meta+KeyL', 'Meta+KeyR', 'Meta+KeyF', 'Meta+KeyP', 'Meta+KeyS',
 ]);
 
 const SHORTCUT_FORMAT = /^((Ctrl|Alt|Shift|Meta)\+)*[A-Za-z0-9]+$/;
@@ -27,8 +29,21 @@ export function matchesShortcut(e: KeyboardEvent, shortcut: Shortcut): boolean {
   return shortcutFromEvent(e) === shortcut;
 }
 
-export function formatShortcut(shortcut: Shortcut): string {
-  return shortcut.replace(/\b(?:Key|Digit)(\w)\b/, '$1');
+interface PlatformInfo {
+  platform: string;
+  userAgentData?: { platform: string };
+}
+
+export function isMac(nav: PlatformInfo = navigator as PlatformInfo): boolean {
+  return /mac/i.test(nav.userAgentData?.platform || nav.platform);
+}
+
+const MAC_SYMBOLS: Record<string, string> = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' };
+
+/** `Alt+N` on Windows and Linux, `⌥N` on a Mac. */
+export function formatShortcut(shortcut: Shortcut, mac: boolean = isMac()): string {
+  const parts = shortcut.split('+').map((p) => p.replace(/^(?:Key|Digit)(\w)$/, '$1'));
+  return mac ? parts.map((p) => MAC_SYMBOLS[p] ?? p).join('') : parts.join('+');
 }
 
 /** Why a shortcut can't be used, or undefined when it's fine. */
