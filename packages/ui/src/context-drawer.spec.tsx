@@ -132,7 +132,12 @@ describe('context drawer', () => {
       await followLink();
 
       expect(await screen.findByText('Discard your unsaved changes?')).toBeInTheDocument();
+      for (const name of ['Save', 'Cancel', 'Edit']) {
+        expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      }
       await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+      expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
       expect(screen.queryByText('Discard your unsaved changes?')).not.toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: 'Editor' })).toHaveValue(`Body of ${SLUG}!!`);
     });

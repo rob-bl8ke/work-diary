@@ -42,6 +42,9 @@ export function Document({ slug }: { slug: string }) {
     withResolver: true,
   });
 
+  // While the discard prompt is up, Save and Cancel would only compete with its buttons.
+  const confirming = leaving.status === 'blocked';
+
   return (
     <section className="zone document" aria-label="Document">
       <div className="document-bar">
@@ -53,12 +56,12 @@ export function Document({ slug }: { slug: string }) {
             Context
           </button>
         ) : null}
-        {entry.data && !editing ? (
+        {entry.data && !editing && !confirming ? (
           <button type="button" onClick={() => setDraft(entry.data.body)}>
             Edit
           </button>
         ) : null}
-        {editing ? (
+        {editing && !confirming ? (
           <>
             <button type="button" data-primary disabled={save.isPending} onClick={() => save.mutate(draft)}>
               Save
@@ -69,7 +72,7 @@ export function Document({ slug }: { slug: string }) {
           </>
         ) : null}
       </div>
-      {leaving.status === 'blocked' ? (
+      {confirming ? (
         <div className="document-confirm" role="alert">
           <p>Discard your unsaved changes?</p>
           <button type="button" onClick={leaving.proceed}>
