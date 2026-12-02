@@ -61,21 +61,39 @@ export function Library({ filters, onFiltersChange }: LibraryProps) {
   });
 
   const visible = data ? applyFilters(data, filters) : undefined;
-  const hasFilters = Object.keys(filters).some((k) => k !== 'q');
+  const activeCount = (['type', 'tags', 'service'] as const).reduce(
+    (n, key) => n + (filters[key]?.length ?? 0),
+    filters.from || filters.to ? 1 : 0,
+  );
+  const hasFilters = activeCount > 0;
+  // Starts open when the URL already carries filters, so a reloaded view isn't hiding why it is narrowed.
+  const [panelOpen, setPanelOpen] = useState(hasFilters);
 
   return (
     <section className="zone library" aria-label="Library">
       <h1>Library</h1>
-      <input
-        type="search"
-        className="library-search"
-        aria-label="Search entries"
-        placeholder="Search entries"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      {data ? (
-        <FilterBar items={data} filters={filters} onChange={onFiltersChange} />
+      <div className="library-toolbar">
+        <input
+          type="search"
+          className="field library-search"
+          aria-label="Search entries"
+          placeholder="Search entries"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button
+          type="button"
+          className="field filters-toggle"
+          aria-expanded={panelOpen}
+          aria-controls="library-filters"
+          onClick={() => setPanelOpen((open) => !open)}
+        >
+          Filters
+          {activeCount > 0 ? <span className="filters-count">{activeCount}</span> : null}
+        </button>
+      </div>
+      {panelOpen && data ? (
+        <FilterPanel id="library-filters" items={data} filters={filters} onChange={onFiltersChange} />
       ) : null}
       {isError ? (
         <p role="alert">Could not load entries.</p>
@@ -96,14 +114,16 @@ const CHIP_GROUPS = [
   { key: 'service', label: 'Service' },
 ] as const;
 
-interface FilterBarProps {
+interface FilterPanelProps {
+  id: string;
   items: LibraryItem[];
   filters: LibraryFilters;
   onChange: (update: (current: LibraryFilters) => LibraryFilters) => void;
 }
 
-function FilterBar({ items, filters, onChange }: FilterBarProps) {
+function FilterPanel({ id, items, filters, onChange }: FilterPanelProps) {
   const options = facetOptions(items, filters);
+  const now = new Date();
   const setDates = (from: string | undefined, to: string | undefined) =>
     onChange(({ from: _f, to: _t, ...rest }) => ({
       ...rest,
@@ -111,63 +131,77 @@ function FilterBar({ items, filters, onChange }: FilterBarProps) {
       ...(to ? { to } : {}),
     }));
   const activePreset = DATE_PRESETS.find((p) => {
-    const r = presetRange(p.id, new Date());
+    const r = presetRange(p.id, now);
     return r.from === filters.from && r.to === filters.to;
   })?.id;
 
   return (
-    <div className="library-filters">
+    <div id={id} className="filter-panel">
       {CHIP_GROUPS.map(({ key, label }) =>
         options[key].length > 0 ? (
-          <div key={key} role="group" aria-label={label} className="chip-group">
-            {options[key].map((value) => (
-              <button
-                key={value}
-                type="button"
-                className="chip"
-                aria-pressed={filters[key]?.includes(value) ?? false}
-                onClick={() => onChange((current) => toggleValue(current, key, value))}
-              >
-                {value}
-              </button>
-            ))}
+          <div key={key} role="group" aria-label={label} className="filter-group">
+            <span className="filter-label" aria-hidden="true">
+              {label}
+            </span>
+            <div className="chips">
+              {options[key].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className="chip"
+                  aria-pressed={filters[key]?.includes(value) ?? false}
+                  onClick={() => onChange((current) => toggleValue(current, key, value))}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
           </div>
         ) : null,
       )}
-      <div role="group" aria-label="Date" className="chip-group">
-        {DATE_PRESETS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="chip"
-            aria-pressed={activePreset === p.id}
-            onClick={() => {
-              if (activePreset === p.id) setDates(undefined, undefined);
-              else {
-                const r = presetRange(p.id, new Date());
-                setDates(r.from, r.to);
-              }
-            }}
-          >
-            {p.label}
-          </button>
-        ))}
-        <label>
-          From
-          <input
-            type="date"
-            value={filters.from ?? ''}
-            onChange={(e) => setDates(e.target.value || undefined, filters.to)}
-          />
-        </label>
-        <label>
-          To
-          <input
-            type="date"
-            value={filters.to ?? ''}
-            onChange={(e) => setDates(filters.from, e.target.value || undefined)}
-          />
-        </label>
+      <div role="group" aria-label="Date" className="filter-group">
+        <span className="filter-label" aria-hidden="true">
+          Date
+        </span>
+        <div className="chips">
+          {DATE_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="chip"
+              aria-pressed={activePreset === p.id}
+              onClick={() => {
+                if (activePreset === p.id) setDates(undefined, undefined);
+                else {
+                  const r = presetRange(p.id, now);
+                  setDates(r.from, r.to);
+                }
+              }}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="date-range">
+          <label>
+            From
+            <input
+              type="date"
+              className="field"
+              value={filters.from ?? ''}
+              onChange={(e) => setDates(e.target.value || undefined, filters.to)}
+            />
+          </label>
+          <label>
+            To
+            <input
+              type="date"
+              className="field"
+              value={filters.to ?? ''}
+              onChange={(e) => setDates(filters.from, e.target.value || undefined)}
+            />
+          </label>
+        </div>
       </div>
     </div>
   );

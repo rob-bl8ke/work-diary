@@ -207,12 +207,16 @@ describe('library filters', () => {
   beforeEach(() => server.use(http.get('*/entries', () => HttpResponse.json(entries))));
 
   const titles = () => screen.getAllByRole('listitem').map((c) => within(c).getByRole('heading').textContent);
+  const openFilters = async () => {
+    await screen.findAllByRole('listitem');
+    await userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+  };
   const chip = (group: string, name: string) =>
     within(screen.getByRole('group', { name: group })).getByRole('button', { name });
 
   it('filters by type chip and shrinks tag and service chips to the result', async () => {
     const { router } = await renderAt('/');
-    await screen.findAllByRole('listitem');
+    await openFilters();
     await userEvent.click(chip('Type', 'note'));
     await waitFor(() => expect(titles()).toEqual(['Note auth']));
     expect(chip('Type', 'note')).toHaveAttribute('aria-pressed', 'true');
@@ -223,7 +227,7 @@ describe('library filters', () => {
 
   it('ORs tags and ANDs them with the type', async () => {
     await renderAt('/');
-    await screen.findAllByRole('listitem');
+    await openFilters();
     await userEvent.click(chip('Tags', 'auth'));
     await userEvent.click(chip('Tags', 'perf'));
     await waitFor(() => expect(titles()).toEqual(['ADR auth', 'ADR perf', 'Note auth']));
@@ -233,7 +237,7 @@ describe('library filters', () => {
 
   it('applies a custom from/to range', async () => {
     await renderAt('/');
-    await screen.findAllByRole('listitem');
+    await openFilters();
     await userEvent.type(screen.getByLabelText('From'), '2026-08-15');
     await userEvent.type(screen.getByLabelText('To'), '2026-09-30');
     await waitFor(() => expect(titles()).toEqual(['ADR perf']));
@@ -241,7 +245,7 @@ describe('library filters', () => {
 
   it('applies a date preset and marks it pressed', async () => {
     await renderAt('/');
-    await screen.findAllByRole('listitem');
+    await openFilters();
     await userEvent.click(chip('Date', 'Today'));
     expect(chip('Date', 'Today')).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByText('No entries match.')).toBeInTheDocument();
@@ -263,5 +267,15 @@ describe('library filters', () => {
     await screen.findByRole('region', { name: 'Document' });
     history.back();
     await waitFor(() => expect(titles()).toEqual(['Note auth']));
+  });
+
+  it('keeps the filter panel closed until asked, and shows how many filters are active', async () => {
+    await renderAt('/');
+    await screen.findAllByRole('listitem');
+    expect(screen.queryByRole('group', { name: 'Type' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(chip('Type', 'adr'));
+    await userEvent.click(chip('Tags', 'auth'));
+    expect(await screen.findByRole('button', { name: /^Filterss*2$/ })).toBeInTheDocument();
   });
 });

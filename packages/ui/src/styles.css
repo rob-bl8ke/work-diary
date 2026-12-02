@@ -167,16 +167,47 @@ body {
   flex-direction: column;
 }
 
-.library-search {
-  flex: none;
-  width: 100%;
-  margin-bottom: 16px;
+.field {
+  box-sizing: border-box;
   padding: 8px 12px;
   font: inherit;
   color: var(--text-primary);
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
+}
+
+.library-toolbar {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.library-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.filters-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.filters-toggle[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.filters-count {
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--canvas);
+  background: var(--accent);
+  border-radius: 9px;
 }
 
 .library-scroll {
@@ -254,23 +285,40 @@ body {
   border-radius: 2px;
 }
 
-.library-filters {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+.filter-panel {
+  flex: none;
+  /* On a short screen the panel scrolls itself rather than pushing the list out of view. */
+  max-height: 40vh;
+  overflow-y: auto;
+  margin-bottom: 16px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
 }
-.chip-group {
+.filter-group + .filter-group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+.filter-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.chips {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
+  gap: 6px;
 }
 .chip {
-  padding: 0 10px;
+  padding: 2px 10px;
   font: inherit;
   color: var(--text-secondary);
-  background: transparent;
+  background: var(--canvas);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   cursor: pointer;
@@ -278,5 +326,21 @@ body {
 .chip[aria-pressed='true'] {
   color: var(--accent);
   border-color: var(--accent);
-  background: var(--surface);
+}
+.date-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.date-range label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.date-range .field {
+  width: 100%;
+  font-size: 14px;
 }
