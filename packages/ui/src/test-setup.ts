@@ -8,3 +8,26 @@ afterEach(cleanup);
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 });
+
+// jsdom does no layout, so a virtualised list would see a 0px viewport and render nothing.
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 600 });
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 800 });
+});
+
+// The virtualiser sizes itself from a ResizeObserver, which jsdom lacks: report once on observe.
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    constructor(private readonly callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      this.callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
+// The router scrolls to top on navigation; jsdom only logs "not implemented".
+beforeAll(() => {
+  window.scrollTo = () => {};
+});

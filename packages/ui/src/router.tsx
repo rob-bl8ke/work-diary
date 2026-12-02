@@ -7,6 +7,7 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { parseFilters } from './filters';
+import { Library } from './Library';
 import { Shell } from './Shell';
 
 const rootRoute = createRootRoute({
@@ -21,11 +22,18 @@ const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   validateSearch: parseFilters,
-  component: () => (
-    <section className="zone" aria-label="Library">
-      <h1>Library</h1>
-    </section>
-  ),
+  component: function LibraryZone() {
+    const { q } = libraryRoute.useSearch();
+    const navigate = libraryRoute.useNavigate();
+    return (
+      <Library
+        query={q}
+        onQueryChange={(next) =>
+          void navigate({ search: (filters) => ({ ...filters, q: next || undefined }), replace: true })
+        }
+      />
+    );
+  },
 });
 
 const documentRoute = createRoute({

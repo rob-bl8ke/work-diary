@@ -1,0 +1,114 @@
+import { render, screen, within } from '@testing-library/react';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
+import { createAppRouter } from './router';
+import { createAppQueryClient, Providers } from './providers';
+
+const entry = (over: Partial<EntrySummaryDto> = {}): EntrySummaryDto => ({
+  slug: '2026-10-02T1430-decided-on-react',
+  date: '2026-10-02T14:30',
+  type: 'adr',
+  title: 'Decided on React',
+  tags: ['frontend', 'auth'],
+  service: 'my-api',
+  author: '',
+  ...over,
+});
+
+let searchCalls: string[] = [];
+const server = setupServer(
+  http.get('*/entries', () =>
+    HttpResponse.json([
+      entry(),
+      entry({ slug: 'older', title: 'Older note', type: 'note', date: '2026-09-01T09:00', tags: [] }),
+    ]),
+  ),
+  http.get('*/search', ({ request }) => {
+    const q = new URL(request.url).searchParams.get('q') ?? '';
+    searchCalls.push(q);
+    const hit: SearchResultDto = { ...entry(), snippet: 'we chose React for the UI' };
+    return HttpResponse.json([hit]);
+  }),
+);
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterEach(() => {
+  server.resetHandlers();
+  searchCalls = [];
+});
+afterAll(() => server.close());
+
+async function renderAt(path: string) {
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const router = createAppRouter(history);
+  render(
+    <Providers queryClient={createAppQueryClient()}>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+  await router.load();
+  return { router, history };
+}
+
+describe('library entry list', () => {
+  it('lists entries newest-first with title, date, type badge and tag chips', async () => {
+    await renderAt('/');
+    const cards = await screen.findAllByRole('listitem');
+    expect(cards.map((c) => within(c).getByRole('heading').textContent)).toEqual([
+      'Decided on React',
+      'Older note',
+    ]);
+    const first = cards[0]!;
+    expect(within(first).getByText('adr')).toBeInTheDocument();
+    expect(within(first).getByText('2026-10-02')).toBeInTheDocument();
+    expect(within(first).getByText('frontend')).toBeInTheDocument();
+    expect(within(first).getByText('auth')).toBeInTheDocument();
+  });
+
+  it('searches via the search bar and shows the matched snippet', async () => {
+    await renderAt('/');
+    await screen.findAllByRole('listitem');
+    await userEvent.type(screen.getByRole('searchbox'), 'react');
+    expect(await screen.findByText('we chose React for the UI')).toBeInTheDocument();
+    expect(searchCalls.at(-1)).toBe('react');
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('restores the search from the URL on reload', async () => {
+    const { router } = await renderAt('/');
+    await userEvent.type(await screen.findByRole('searchbox'), 'react');
+    await screen.findByText('we chose React for the UI');
+    const url = router.history.location.href;
+    expect(url).toContain('q=');
+
+    document.body.innerHTML = '';
+    await renderAt(url);
+    expect(await screen.findByRole('searchbox')).toHaveValue('react');
+    expect(await screen.findByText('we chose React for the UI')).toBeInTheDocument();
+  });
+
+  it('opens an entry at /entries/:slug when its card is clicked', async () => {
+    const { router } = await renderAt('/');
+    await userEvent.click(await screen.findByRole('link', { name: /Decided on React/ }));
+    expect(await screen.findByRole('region', { name: 'Document' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/entries/2026-10-02T1430-decided-on-react');
+  });
+
+  it('renders only a window of a 1,000-entry list', async () => {
+    server.use(
+      http.get('*/entries', () =>
+        HttpResponse.json(
+          Array.from({ length: 1000 }, (_, i) => entry({ slug: `e${i}`, title: `Entry ${i}` })),
+        ),
+      ),
+    );
+    await renderAt('/');
+    await screen.findByText('Entry 0');
+    const rendered = screen.getAllByRole('listitem').length;
+    expect(rendered).toBeGreaterThan(0);
+    expect(rendered).toBeLessThan(100);
+  });
+});
