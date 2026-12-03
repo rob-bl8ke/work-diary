@@ -74,6 +74,39 @@ describe('code blocks in the reading view', () => {
     expect(document.querySelector('.code-language')).not.toBeInTheDocument();
   });
 
+  it('colours the syntax of a fence naming a recognised language', async () => {
+    body = '```typescript\nconst a = 1;\n```';
+    await renderEntry();
+    expect(screen.getByText('const', { selector: '.code-block .hljs-keyword' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['no language', '', null],
+    ['an unrecognised language', 'nonsense', 'nonsense'],
+  ])('renders a fence naming %s as plain text, still boxed and copyable', async (_, info, label) => {
+    body = '```' + info + '\nconst a = 1;\n```';
+    const user = await renderEntry();
+
+    const code = screen.getByText('const a = 1;', { selector: '.code-block code' });
+    expect(code.children).toHaveLength(0);
+    expect(document.querySelector('.code-language')?.textContent ?? null).toBe(label);
+
+    await user.click(screen.getByRole('button', { name: 'Copy code' }));
+    expect(await navigator.clipboard.readText()).toBe('const a = 1;');
+  });
+
+  it('copies the original text of a highlighted block exactly', async () => {
+    // Tabs, blank lines, trailing spaces and markup characters, which colouring must leave alone.
+    const code = 'function f(a: string) {\n\n\tif (a < "<b>&amp;") return `x ${a}`;  \n    // done\n}\n';
+    body = '```typescript\n' + code + '\n```';
+    const user = await renderEntry();
+    expect(document.querySelector('.code-block .hljs-keyword')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Copy code' }));
+
+    expect(await navigator.clipboard.readText()).toBe(code);
+  });
+
   it('gives inline code no copy control', async () => {
     body = 'Call `fetchEntry` first.';
     await renderEntry();

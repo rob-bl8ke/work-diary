@@ -1,11 +1,15 @@
-import { isValidElement, useEffect, useState, type ReactNode } from 'react';
+import { isValidElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
+import rehypeHighlight from 'rehype-highlight';
 
 /** Rendered Markdown in the reading view (uix.md §16). Every body there goes through here. */
 export function MarkdownBody({ children }: { children: string }) {
   return (
     <article className="document-body">
-      <Markdown components={components}>{children}</Markdown>
+      {/* Colours only fences naming a language it knows; any other stays plain text. */}
+      <Markdown components={components} rehypePlugins={[rehypeHighlight]}>
+        {children}
+      </Markdown>
     </article>
   );
 }
@@ -16,10 +20,9 @@ const components: Components = {
 };
 
 function CodeBlock({ children }: { children?: ReactNode }) {
-  const codeProps = isValidElement<{ children?: string; className?: string }>(children) ? children.props : {};
-  // The Markdown converter ends every block with a newline that is not part of its text.
-  const text = (codeProps.children ?? '').replace(/\n$/, '');
-  const language = /(?:^| )language-(\S+)/.exec(codeProps.className ?? '')?.[1];
+  const className = isValidElement<{ className?: string }>(children) ? children.props.className : undefined;
+  const language = /(?:^| )language-(\S+)/.exec(className ?? '')?.[1];
+  const pre = useRef<HTMLPreElement>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -29,6 +32,9 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   }, [copied]);
 
   async function copy() {
+    // Read from the page: highlighting splits the code into many elements.
+    // The Markdown converter ends every block with a newline that is not part of its text.
+    const text = (pre.current?.textContent ?? '').replace(/\n$/, '');
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -45,7 +51,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
           {copied ? <TickIcon /> : <CopyIcon />}
         </button>
       </div>
-      <pre>{children}</pre>
+      <pre ref={pre}>{children}</pre>
     </div>
   );
 }

@@ -5,6 +5,12 @@
   --text-secondary: #66635d;
   --border-subtle: #e2dfd8;
   --accent: #c76543;
+  --syntax-keyword: #8f4f3a;
+  --syntax-string: #53693f;
+  --syntax-value: #7d5a1e;
+  --syntax-title: #47617a;
+  --syntax-type: #6e5470;
+  --syntax-deletion: #9a4038;
 
   --nav-width: 260px;
   --drawer-width: 320px;
@@ -404,6 +410,68 @@ body {
 
 .code-block pre code {
   font-size: inherit;
+}
+
+/* Syntax colours (uix.md §18): muted earth tones, each at least 4.5:1 on --surface. */
+.code-block .hljs-comment,
+.code-block .hljs-quote {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.code-block .hljs-keyword,
+.code-block .hljs-selector-tag,
+.code-block .hljs-name,
+.code-block .hljs-doctag {
+  color: var(--syntax-keyword);
+}
+
+.code-block .hljs-string,
+.code-block .hljs-regexp,
+.code-block .hljs-addition {
+  color: var(--syntax-string);
+}
+
+.code-block .hljs-number,
+.code-block .hljs-literal,
+.code-block .hljs-symbol,
+.code-block .hljs-bullet,
+.code-block .hljs-meta {
+  color: var(--syntax-value);
+}
+
+.code-block .hljs-title,
+.code-block .hljs-section,
+.code-block .hljs-selector-id,
+.code-block .hljs-selector-class,
+.code-block .hljs-link {
+  color: var(--syntax-title);
+}
+
+.code-block .hljs-type,
+.code-block .hljs-built_in,
+.code-block .hljs-attr,
+.code-block .hljs-attribute,
+.code-block .hljs-variable,
+.code-block .hljs-template-variable {
+  color: var(--syntax-type);
+}
+
+.code-block .hljs-deletion {
+  color: var(--syntax-deletion);
+}
+
+/* An interpolated expression inside a string reads as code again. */
+.code-block .hljs-subst {
+  color: var(--text-primary);
+}
+
+.code-block .hljs-emphasis {
+  font-style: italic;
+}
+
+.code-block .hljs-strong {
+  font-weight: 600;
 }
 
 .code-block-controls {
