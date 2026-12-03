@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EntryType } from '@work-diary/shared';
 import { createEntry } from './api';
 import { matchesShortcut, useQuickCaptureShortcut } from './shortcuts';
+import { TagEditor } from './TagEditor';
 
 const TYPES: { value: EntryType; label: string; key: string }[] = [
   { value: 'event', label: 'Event', key: 'e' },
@@ -11,12 +12,6 @@ const TYPES: { value: EntryType; label: string; key: string }[] = [
   { value: 'plan', label: 'Plan', key: 'p' },
   { value: 'note', label: 'Note', key: 'n' },
 ];
-
-const splitTags = (raw: string) =>
-  raw
-    .split(',')
-    .map((t) => t.trim())
-    .filter(Boolean);
 
 /** The quick-capture shortcut (Alt+N by default) from anywhere: pick a type, give it a title, land in the editor on the new entry. */
 export function QuickCapture() {
@@ -42,7 +37,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const [type, setType] = useState<EntryType>('note');
   const [title, setTitle] = useState('');
-  const [tags, setTags] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [service, setService] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -91,12 +86,11 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
-    const tagList = splitTags(tags);
     const svc = service.trim();
     create.mutate({
       type,
       title: title.trim(),
-      ...(tagList.length > 0 ? { tags: tagList } : {}),
+      ...(tags.length > 0 ? { tags } : {}),
       ...(svc ? { service: svc } : {}),
     });
   };
@@ -135,10 +129,10 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
         </button>
         {expanded ? (
           <>
-            <label className="capture-field">
-              Tags
-              <input type="text" value={tags} placeholder="comma separated" onChange={(e) => setTags(e.target.value)} />
-            </label>
+            <div className="capture-field">
+              <span aria-hidden="true">Tags</span>
+              <TagEditor tags={tags} addOnBlur onChange={(change) => setTags(change)} />
+            </div>
             <label className="capture-field">
               Service
               <input type="text" value={service} onChange={(e) => setService(e.target.value)} />

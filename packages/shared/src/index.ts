@@ -141,3 +141,44 @@ export interface AiNotConfiguredDto {
 export interface AiStatusDto {
   configured: boolean;
 }
+
+/** PUT /entries/:slug/tags request body: every tag the entry should now have. */
+export interface UpdateTagsDto {
+  tags: string[];
+}
+
+/** A newly entered tag as it is saved: lowercase, with hyphens for spaces. '' if nothing is left. */
+export function normaliseTag(tag: string): string {
+  return tag.trim().toLowerCase().replace(/\s+/g, '-');
+}
+
+/**
+ * A value of a `tags` field as text, or '' if it is not a tag. Unquoted, YAML reads some tags of
+ * a hand-written file as booleans or dates; a date gets the text it has once sent as JSON.
+ */
+export function tagText(value: unknown): string {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString();
+  return ['string', 'number', 'boolean'].includes(typeof value) ? String(value) : '';
+}
+
+/** The tags of a `tags` field as written, which in a hand-written file may be a single value or absent. */
+export function toTagList(value: unknown): string[] {
+  return (Array.isArray(value) ? value : [value]).map(tagText).filter((tag) => tag !== '');
+}
+
+/**
+ * What an entry's tags become when `requested` replaces `current`. A tag already there stays
+ * exactly as written; a new one is normalised, and dropped if blank or already present.
+ */
+export function reconcileTags(current: readonly string[], requested: readonly string[]): string[] {
+  const kept = new Set(requested.filter((tag) => current.includes(tag)));
+  const taken = new Set([...kept].map(normaliseTag));
+  const next = requested.flatMap((tag) => {
+    if (kept.has(tag)) return [tag];
+    const added = normaliseTag(tag);
+    if (added === '' || taken.has(added)) return [];
+    taken.add(added);
+    return [added];
+  });
+  return [...new Set(next)];
+}

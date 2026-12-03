@@ -166,10 +166,10 @@ note`).expect(400);
       }
     });
 
-    it('still lets the snapshot title and tags change', async () => {
+    it('still lets the snapshot title change', async () => {
       await seedAdr();
       const snap = await save('Baseline').expect(201);
-      await put(snap.body.slug, snap.body.body, { title: 'Renamed', tags: ['x'] }).expect(200);
+      await put(snap.body.slug, snap.body.body, { title: 'Renamed' }).expect(200);
     });
   });
 

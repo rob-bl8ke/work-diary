@@ -1,4 +1,4 @@
-import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
+import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, SearchResultDto, UpdateTagsDto } from '@work-diary/shared';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
@@ -32,6 +32,18 @@ export async function saveEntry(slug: string, body: string, changes: Partial<Ent
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ frontmatter: changes, body }),
+  });
+  if (!res.ok) throw new Error(`PUT ${url} responded ${res.status}`);
+  return (await res.json()) as EntryResponseDto;
+}
+
+/** Replaces the entry's tags, leaving its body as it is on disk. */
+export async function saveTags(slug: string, tags: string[]): Promise<EntryResponseDto> {
+  const url = `${entryUrl(slug)}/tags`;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tags } satisfies UpdateTagsDto),
   });
   if (!res.ok) throw new Error(`PUT ${url} responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;

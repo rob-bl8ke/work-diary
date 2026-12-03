@@ -10,7 +10,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import type { CreateEntryDto, UpdateEntryDto } from '@work-diary/shared';
+import type { CreateEntryDto, UpdateEntryDto, UpdateTagsDto } from '@work-diary/shared';
 import { EntriesService } from './entries.service';
 import { EntryIndexService } from '../search/entry-index.service';
 
@@ -74,6 +74,12 @@ export class EntriesController {
   @Delete(':slug/source-events/:eventSlug')
   removeSourceEvent(@Param('slug') slug: string, @Param('eventSlug') eventSlug: string) {
     return this.entries.removeSourceEvent(slug, eventSlug);
+  }
+
+  /** Changes the entry's tags without rewriting its body. Snapshots refuse. */
+  @Put(':slug/tags')
+  updateTags(@Param('slug') slug: string, @Body() dto: Partial<UpdateTagsDto>) {
+    return this.entries.updateTags(slug, dto?.tags);
   }
 
   @Put(':slug')

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { isDeepStrictEqual } from 'util';
 import type {
   CreateEntryDto,
   UpdateEntryDto,
@@ -8,9 +9,11 @@ import type {
   EntryFrontmatter,
   BaseFrontmatter,
 } from '@work-diary/shared';
+import { reconcileTags, tagText, toTagList } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { parseMarkdown, stringifyMarkdown } from '../content-root/frontmatter';
 import { EntryIndexService } from '../search/entry-index.service';
+import { spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
 
 function padded(n: number): string {
   return String(n).padStart(2, '0');
@@ -55,45 +58,7 @@ function entryNotFound(slug: string): NotFoundException {
   return new NotFoundException(`Entry "${slug}" not found`);
 }
 
-type SourceEventChange = { add: string } | { remove: string };
-
-const yamlScalar = (value: string) => (/^[\w.-]+$/.test(value) ? value : JSON.stringify(value));
-
-/**
- * Applies `change` to the `source-events` block list in the raw frontmatter, or returns null
- * when the field has a shape that cannot be spliced (flow list, scalar, no frontmatter).
- */
-function spliceSourceEvents(raw: string, current: unknown, change: SourceEventChange): string | null {
-  const match = /^---[ \t]*(\r?\n)([\s\S]*?)(\r?\n)---/.exec(raw);
-  if (!match) return null;
-  const [whole, eol, frontmatter, closingEol] = match;
-  const lines = frontmatter.split(/\r?\n/);
-  const start = lines.findIndex((l) => /^source-events:[ \t]*$/.test(l));
-
-  if (start === -1) {
-    if ('remove' in change || current !== undefined) return null;
-    lines.push('source-events:', `  - ${yamlScalar(change.add)}`);
-  } else {
-    let end = start + 1;
-    while (end < lines.length && /^\s*-(\s|$)/.test(lines[end])) end++;
-    if ('add' in change) {
-      const indent = end > start + 1 ? /^\s*/.exec(lines[end - 1])![0] : '  ';
-      lines.splice(end, 0, `${indent}- ${yamlScalar(change.add)}`);
-    } else {
-      const items = lines.slice(start + 1, end);
-      const kept = items.filter((l) => !itemIs(l, change.remove));
-      if (kept.length === items.length) return null;
-      lines.splice(start, items.length + 1, ...(kept.length > 0 ? [lines[start], ...kept] : []));
-    }
-  }
-  return `---${eol}${lines.join(eol)}${closingEol}---${raw.slice(whole.length)}`;
-}
-
-/** Whether a block-list line holds exactly `value`, quoted or not. */
-function itemIs(line: string, value: string): boolean {
-  const text = line.replace(/^\s*-\s*/, '').trim();
-  return text === value || text === JSON.stringify(value) || text === `'${value}'`;
-}
+const SNAPSHOT_TAGS_FROZEN = "A snapshot's tags cannot be changed";
 
 const ANNOTATIONS_HEADING = /^## Annotations[ \t]*$/m;
 
@@ -106,7 +71,7 @@ function frozenBody(snapshotBody: string): string {
 /** What makes a snapshot the snapshot of that artifact at that time; it never changes. */
 const FROZEN_FIELDS = ['type', 'snapshot-of', 'snapshot-date'] as const;
 
-/** A snapshot may only gain annotations: its frozen body and the fields that identify it stay as they were. */
+/** A snapshot may only gain annotations: its frozen body, its tags and the fields that identify it stay as they were. */
 function assertSnapshotStaysFrozen(existing: EntryResponseDto, dto: UpdateEntryDto): void {
   const frozenFields = existing.frontmatter as unknown as Record<string, unknown>;
   for (const field of FROZEN_FIELDS) {
@@ -114,6 +79,10 @@ function assertSnapshotStaysFrozen(existing: EntryResponseDto, dto: UpdateEntryD
     if (next !== undefined && next !== frozenFields[field]) {
       throw new BadRequestException(`A snapshot's "${field}" cannot be changed`);
     }
+  }
+  const nextTags = dto.frontmatter?.tags;
+  if (nextTags !== undefined && !isDeepStrictEqual(nextTags, frozenFields['tags'])) {
+    throw new BadRequestException(SNAPSHOT_TAGS_FROZEN);
   }
   const keepsHeading = !ANNOTATIONS_HEADING.test(existing.body) || ANNOTATIONS_HEADING.test(dto.body);
   if (!keepsHeading || frozenBody(dto.body) !== frozenBody(existing.body)) {
@@ -148,7 +117,7 @@ export class EntriesService {
       date: isoDate(now),
       type: dto.type,
       title: dto.title,
-      tags: dto.tags ?? [],
+      tags: reconcileTags([], toTagList(dto.tags)),
       service: dto.service ?? '',
       author: dto.author ?? '',
     };
@@ -275,6 +244,39 @@ export class EntriesService {
     this.index.syncFile(filePath);
 
     return { slug, frontmatter: updatedFrontmatter, body: dto.body };
+  }
+
+  /**
+   * Replaces the entry's tags (see `reconcileTags`), leaving the body alone. Where possible only
+   * the `tags` lines of the file change; any other YAML shape is rewritten by the serializer.
+   */
+  async updateTags(slug: string, requested: unknown): Promise<EntryResponseDto> {
+    if (!Array.isArray(requested) || !requested.every((tag) => typeof tag === 'string')) {
+      throw new BadRequestException('"tags" must be a list of strings');
+    }
+    const raw = await this.readRaw(slug);
+    const parsed = parseMarkdown(raw);
+    if (parsed.data['type'] === 'snapshot') {
+      throw new BadRequestException(SNAPSHOT_TAGS_FROZEN);
+    }
+    const values: unknown[] = [parsed.data['tags'] ?? []].flat();
+    if (values.some((value) => value !== null && value !== '' && tagText(value) === '')) {
+      throw new BadRequestException('The "tags" field of this file holds something that is not a tag');
+    }
+    const current = toTagList(values);
+    const next = reconcileTags(current, requested);
+
+    if (!isDeepStrictEqual(next, current)) {
+      // A tag that stays keeps the value it had, so one that is not text does not become text.
+      const had = new Map(values.map((value) => [tagText(value), value]));
+      const data = { ...parsed.data, tags: next.map((tag) => had.get(tag) ?? tag) };
+      const filePath = this.slugToPath(slug);
+      const written = spliceTags(raw, current, next) ?? stringifyMarkdown(parsed.content, data);
+      await fs.writeFile(filePath, written, 'utf-8');
+      this.index.syncFile(filePath);
+      parsed.data = data;
+    }
+    return { slug, frontmatter: parsed.data as EntryFrontmatter, body: parsed.content.trim() };
   }
 
   /**

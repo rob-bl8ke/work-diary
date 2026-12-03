@@ -82,9 +82,9 @@ describe('quick capture', () => {
   it('keeps tags and service hidden until expanded', async () => {
     await renderAt('/');
     await openModal();
-    expect(screen.queryByLabelText('Tags')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Tags' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /more fields/i }));
-    expect(screen.getByLabelText('Tags')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Tags' })).toBeInTheDocument();
     expect(screen.getByLabelText('Service')).toBeInTheDocument();
   });
 
@@ -94,7 +94,8 @@ describe('quick capture', () => {
     await userEvent.keyboard('e');
     await userEvent.type(screen.getByLabelText('Title'), 'Chose Postgres');
     await userEvent.click(screen.getByRole('button', { name: /more fields/i }));
-    await userEvent.type(screen.getByLabelText('Tags'), 'db, infra');
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+    await userEvent.type(screen.getByRole('combobox', { name: 'New tag' }), 'db, infra');
     await userEvent.type(screen.getByLabelText('Service'), 'api');
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 

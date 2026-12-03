@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EntryFrontmatter, EntryResponseDto } from '@work-diary/shared';
+import { toTagList, type EntryFrontmatter, type EntryResponseDto } from '@work-diary/shared';
 import { useBlocker, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDrawer } from './ContextDrawer';
 import { MarkdownBody } from './MarkdownBody';
 import { PageTitle } from './PageTitle';
-import { fetchEntry, saveEntry } from './api';
+import { TagEditor, type TagChange } from './TagEditor';
+import { fetchEntry, saveEntry, saveTags } from './api';
 
 // Monaco is large: it loads only when someone edits.
 const BodyEditor = lazy(() => import('./BodyEditor'));
@@ -66,7 +67,36 @@ export function Document({ slug }: { slug: string }) {
       setDraft(editingOf(entry.data).original);
     }
   }, [startEditing, started, entry.data]);
+  // Writes to one entry run one at a time, so none is made from a file another is about to replace.
+  const writeScope = { id: `entry-write:${slug}` };
+  /** Everywhere else that may be showing the old title or tags, or an old search match. */
+  const refreshElsewhere = () => {
+    for (const key of ['library', 'entry-links', 'link-picker']) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
+  const [tagsFailed, setTagsFailed] = useState(false);
+  const retag = useMutation({
+    scope: writeScope,
+    // The change is applied to the tags in the file now, which may hold more than the page shows:
+    // an earlier change just saved, or an edit made elsewhere.
+    mutationFn: async (change: TagChange) => {
+      const current = await fetchEntry(slug);
+      const tags = toTagList(current.frontmatter.tags);
+      const next = change(tags);
+      const unchanged = next.length === tags.length && next.every((tag, i) => tag === tags[i]);
+      return unchanged ? current : saveTags(slug, next);
+    },
+    onSuccess: (saved) => queryClient.setQueryData(['entry', slug], saved),
+    onError: () => {
+      setTagsFailed(true);
+      // Shows whatever the file now holds.
+      return queryClient.invalidateQueries({ queryKey: ['entry', slug] });
+    },
+    onSettled: refreshElsewhere,
+  });
   const save = useMutation({
+    scope: writeScope,
     mutationFn: ({ title, body }: Draft) =>
       saveEntry(
         slug,
@@ -76,10 +106,7 @@ export function Document({ slug }: { slug: string }) {
       ),
     onSuccess: (saved) => {
       queryClient.setQueryData(['entry', slug], saved);
-      // Everywhere else that may be showing the old title, or an old search match.
-      for (const key of ['library', 'entry-links', 'link-picker']) {
-        void queryClient.invalidateQueries({ queryKey: [key] });
-      }
+      refreshElsewhere();
       setDraft(null);
     },
   });
@@ -137,13 +164,27 @@ export function Document({ slug }: { slug: string }) {
       {entry.isPending ? <p>Loading…</p> : null}
       {entry.isError ? <p role="alert">Could not load this entry.</p> : null}
       {save.isError ? <p role="alert">Could not save your changes.</p> : null}
+      {tagsFailed ? <p role="alert">Could not save your tags.</p> : null}
       {entry.data ? (
         <>
           <PageTitle
             title={editingTitle ? draft.title : entry.data.frontmatter.title}
             details={detailsOf(entry.data.frontmatter)}
             onChange={editingTitle ? (title) => setDraft({ ...draft, title }) : undefined}
-          />
+          >
+            <TagEditor
+              linked
+              tags={toTagList(entry.data.frontmatter.tags)}
+              onChange={
+                entry.data.frontmatter.type === 'snapshot'
+                  ? undefined
+                  : (change) => {
+                      setTagsFailed(false);
+                      retag.mutate(change);
+                    }
+              }
+            />
+          </PageTitle>
           {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
           {editing && frozen ? (
             <MarkdownBody>{frozen}</MarkdownBody>
