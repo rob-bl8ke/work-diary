@@ -36,6 +36,11 @@ export function Shell({ children, drawer }: ShellProps) {
         <Link to="/" className="shell-brand">
           Work Diary
         </Link>
+        {/* Keeps the search params, so leaving a document returns to the same view of the library. */}
+        <Link to="/" search={(filters) => filters} activeOptions={{ exact: true }} className="shell-nav-link">
+          <BooksIcon />
+          Library
+        </Link>
         <Link to="/settings" className="shell-nav-link">
           <GearIcon />
           Settings
@@ -50,6 +55,18 @@ export function Shell({ children, drawer }: ShellProps) {
       <QuickCapture />
       <footer className="shell-footer">Work Diary</footer>
     </div>
+  );
+}
+
+/** Two upright books and a leaning one, standing on a shelf. */
+function BooksIcon() {
+  return (
+    <svg className="shell-nav-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 21h20" />
+      <rect x="4" y="4" width="4" height="17" rx="1" />
+      <rect x="8" y="7" width="4" height="14" rx="1" />
+      <path d="m14 8 3.5-1 3.5 13.5-3.5.5z" />
+    </svg>
   );
 }
 

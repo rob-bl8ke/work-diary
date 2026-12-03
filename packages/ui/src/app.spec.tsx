@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
@@ -28,6 +28,9 @@ async function renderAt(path: string) {
   await router.load();
   return { router, history, queryClient };
 }
+
+const navLink = (name: string) =>
+  within(screen.getByRole('navigation', { name: 'Navigation' })).getByRole('link', { name });
 
 describe('application shell', () => {
   it('renders the library zone at / with the context drawer hidden', async () => {
@@ -97,9 +100,43 @@ describe('application shell', () => {
     expect(await screen.findByRole('region', { name: 'Document' })).toBeInTheDocument();
     expect(router.state.location.search).toEqual({ tags: ['auth'] });
 
-    await userEvent.click(screen.getByRole('link', { name: /library/i }));
+    await userEvent.click(navLink('Library'));
     expect(await screen.findByRole('region', { name: 'Library' })).toBeInTheDocument();
     expect(router.state.location.search).toEqual({ tags: ['auth'] });
+  });
+
+  it('keeps the search when going from a document to the library through the navigation', async () => {
+    const { router } = await renderAt('/entries/a-note?q=react&type=%5B%22adr%22%5D');
+    await screen.findByRole('region', { name: 'Document' });
+
+    await userEvent.click(navLink('Library'));
+    expect(await screen.findByRole('searchbox', { name: 'Search entries' })).toHaveValue('react');
+    expect(router.state.location.search).toEqual({ q: 'react', type: ['adr'] });
+  });
+
+  it('lists Library in the navigation between Work Diary and Settings, with an icon', async () => {
+    await renderAt('/');
+    const nav = await screen.findByRole('navigation', { name: 'Navigation' });
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Work Diary', 'Library', 'Settings']);
+    expect(navLink('Library').querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it.each([
+    ['/', true],
+    ['/?tags=%5B%22auth%22%5D', true],
+    ['/entries/a-note', false],
+    ['/settings', false],
+  ])('at %s marks Library as the current page: %s', async (path, current) => {
+    await renderAt(path);
+    await screen.findByRole('main');
+    expect(navLink('Library').getAttribute('aria-current')).toBe(current ? 'page' : null);
+  });
+
+  it('has no Library link in the document itself', async () => {
+    await renderAt('/entries/a-note');
+    const page = await screen.findByRole('region', { name: 'Document' });
+    expect(within(page).queryByRole('link', { name: 'Library' })).not.toBeInTheDocument();
   });
 
   it('lets narrow screens open and dismiss the navigation', async () => {
@@ -115,6 +152,10 @@ describe('application shell', () => {
 
     await userEvent.click(toggle);
     await userEvent.click(screen.getByRole('link', { name: 'Work Diary' }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+
+    await userEvent.click(toggle);
+    await userEvent.click(navLink('Library'));
     await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
   });
 });

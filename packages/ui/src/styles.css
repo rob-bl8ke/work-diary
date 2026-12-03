@@ -69,6 +69,10 @@ body {
 }
 
 .shell-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   background: var(--surface);
   border-right: 1px solid var(--border-subtle);
   padding: 20px 16px;
@@ -94,13 +98,6 @@ body {
   padding: 4px 10px;
   font: inherit;
   cursor: pointer;
-}
-
-.zone-back {
-  display: inline-block;
-  margin-bottom: 12px;
-  color: var(--text-secondary);
-  text-decoration: none;
 }
 
 .shell-main {
@@ -164,7 +161,7 @@ body {
     display: none;
   }
   .shell[data-nav='open'] .shell-nav {
-    display: block;
+    display: flex;
     position: fixed;
     inset: 0 auto 0 0;
     width: var(--nav-width);
@@ -372,12 +369,9 @@ body {
 .document-bar {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-bottom: 12px;
-}
-
-.document-bar .zone-back {
-  margin: 0 auto 0 0;
 }
 
 .document-bar button {
@@ -718,13 +712,6 @@ body {
 :root {
   --surface-hover: #ecebe4;
   --surface-selected: #e8e5de;
-}
-
-.shell-nav {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
 }
 
 .shell-nav-link,

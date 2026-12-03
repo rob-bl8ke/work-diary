@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EntryFrontmatter } from '@work-diary/shared';
-import { Link, useBlocker, useLocation } from '@tanstack/react-router';
+import { useBlocker, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDrawer } from './ContextDrawer';
 import { MarkdownBody } from './MarkdownBody';
@@ -76,9 +76,6 @@ export function Document({ slug }: { slug: string }) {
   return (
     <section className="zone document" aria-label="Document">
       <div className="document-bar">
-        <Link to="/" search={(filters) => filters} className="zone-back">
-          Library
-        </Link>
         {!drawer.open ? (
           <button type="button" onClick={() => drawer.setOpen(true)}>
             Context
