@@ -81,6 +81,16 @@ describe('code blocks in the reading view', () => {
   });
 
   it.each([
+    ['powershell', 'if ($ready) { Get-Item . }', 'if'],
+    ['ps1', 'if ($ready) { Get-Item . }', 'if'],
+    ['dockerfile', 'FROM node:22', 'FROM'],
+  ])('colours a %s fence', async (info, code, keyword) => {
+    body = '```' + info + '\n' + code + '\n```';
+    await renderEntry();
+    expect(screen.getByText(keyword, { selector: '.code-block .hljs-keyword' })).toBeInTheDocument();
+  });
+
+  it.each([
     ['no language', '', null],
     ['an unrecognised language', 'nonsense', 'nonsense'],
   ])('renders a fence naming %s as plain text, still boxed and copyable', async (_, info, label) => {

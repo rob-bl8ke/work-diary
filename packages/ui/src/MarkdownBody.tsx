@@ -1,13 +1,19 @@
+import dockerfile from 'highlight.js/lib/languages/dockerfile';
+import powershell from 'highlight.js/lib/languages/powershell';
+import { common } from 'lowlight';
 import { isValidElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
-import rehypeHighlight from 'rehype-highlight';
+import rehypeHighlight, { type Options as HighlightOptions } from 'rehype-highlight';
+
+// Naming any languages replaces the default set, so the common ones are listed alongside the extras.
+const highlightOptions: HighlightOptions = { languages: { ...common, dockerfile, powershell } };
 
 /** Rendered Markdown in the reading view (uix.md §16). Every body there goes through here. */
 export function MarkdownBody({ children }: { children: string }) {
   return (
     <article className="document-body">
       {/* Colours only fences naming a language it knows; any other stays plain text. */}
-      <Markdown components={components} rehypePlugins={[rehypeHighlight]}>
+      <Markdown components={components} rehypePlugins={[[rehypeHighlight, highlightOptions]]}>
         {children}
       </Markdown>
     </article>
