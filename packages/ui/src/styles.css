@@ -5,6 +5,7 @@
   --text-secondary: #66635d;
   --border-subtle: #e2dfd8;
   --accent: #c76543;
+  --link: #a34c2f;
   --syntax-keyword: #8f4f3a;
   --syntax-string: #53693f;
   --syntax-value: #7d5a1e;
@@ -377,6 +378,21 @@ body {
   font-size: 1.0625rem;
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+/* Links (uix.md §6, §16): the accent, deepened to read as text (5:1 on --canvas), over a faint underline. */
+.document-body a {
+  color: var(--link);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  border-radius: 2px;
+  transition: text-decoration-color 0.12s;
+}
+
+.document-body a:hover {
+  text-decoration-color: currentColor;
 }
 
 /* Code (uix.md §7, §18): its own quiet box, smaller than the prose around it. */
