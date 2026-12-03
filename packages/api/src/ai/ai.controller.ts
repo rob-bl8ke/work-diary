@@ -1,6 +1,6 @@
-import { Controller, Logger, Param, Post, Res } from '@nestjs/common';
+import { Controller, Get, Logger, Param, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import type { AiStreamDeltaDto, AiStreamErrorDto } from '@work-diary/shared';
+import type { AiStatusDto, AiStreamDeltaDto, AiStreamErrorDto } from '@work-diary/shared';
 import { AiService } from './ai.service';
 import { AiTimeoutError } from './idle-timeout';
 
@@ -22,6 +22,11 @@ export class AiController {
   private readonly logger = new Logger(AiController.name);
 
   constructor(private readonly ai: AiService) {}
+
+  @Get('status')
+  status(): AiStatusDto {
+    return { configured: this.ai.isConfigured() };
+  }
 
   // Written by hand because Nest's @Sse only handles GET.
   @Post('enhance/:slug')

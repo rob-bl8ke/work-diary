@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   addSourceEvent,
   createSnapshot,
+  fetchAiStatus,
   fetchEntry,
   fetchEntryLinks,
   fetchLibrary,
   fetchSnapshots,
   removeSourceEvent,
   restoreSnapshot,
+  saveEntryBody,
+  streamEnhance,
 } from './api';
 
 /** Pause after the last keystroke before the picker searches. */
@@ -33,6 +36,8 @@ export function ContextDrawer({ slug }: { slug: string }) {
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
   const type = entry.data?.frontmatter.type;
   const linkable = entry.data !== undefined && type !== 'event';
+  // Events are immutable and snapshots frozen; only the live artifacts have history and can be enhanced.
+  const liveArtifact = entry.data !== undefined && type !== 'event' && type !== 'snapshot';
   const snapshotOf = entry.data?.frontmatter.type === 'snapshot' ? entry.data.frontmatter['snapshot-of'] : undefined;
   const unlink = useMutation({
     mutationFn: (eventSlug: string) => removeSourceEvent(slug, eventSlug),
@@ -48,7 +53,8 @@ export function ContextDrawer({ slug }: { slug: string }) {
           ×
         </button>
       </div>
-      {entry.data && type !== 'event' && type !== 'snapshot' ? <VersionHistory slug={slug} /> : null}
+      {liveArtifact ? <VersionHistory slug={slug} /> : null}
+      {liveArtifact ? <Enhance slug={slug} /> : null}
       {snapshotOf !== undefined ? <SnapshotActions slug={slug} source={snapshotOf} /> : null}
       {links.isPending ? <p>Loading…</p> : null}
       {links.isError ? <p role="alert">Could not load links.</p> : null}
@@ -182,6 +188,120 @@ function VersionHistory({ slug }: { slug: string }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const NOT_CONFIGURED_HINT = 'Configure AI in .env to enable';
+
+type Reply = { text: string; status: 'streaming' | 'done' | 'error' };
+
+/** Asks the AI to revise the open artifact, previews the reply as it streams, and applies it on request. */
+function Enhance({ slug }: { slug: string }) {
+  const queryClient = useQueryClient();
+  const status = useQuery({ queryKey: ['ai-status'], queryFn: fetchAiStatus });
+  const [reply, setReply] = useState<Reply | null>(null);
+  const running = useRef<AbortController | null>(null);
+
+  const stop = () => running.current?.abort();
+  // A stream left running would keep writing to a drawer that has moved on.
+  useEffect(() => stop, []);
+  useEffect(() => {
+    stop();
+    setReply(null);
+  }, [slug]);
+
+  const start = async () => {
+    stop();
+    const controller = new AbortController();
+    running.current = controller;
+    setReply({ text: '', status: 'streaming' });
+    try {
+      for await (const piece of streamEnhance(slug, controller.signal)) {
+        setReply((r) => (r && !controller.signal.aborted ? { ...r, text: r.text + piece } : r));
+      }
+      if (!controller.signal.aborted) setReply((r) => (r ? { ...r, status: 'done' } : r));
+    } catch {
+      if (!controller.signal.aborted) setReply((r) => (r ? { ...r, status: 'error' } : r));
+    }
+  };
+
+  const apply = useMutation({
+    mutationFn: async (text: string) => {
+      await createSnapshot(slug, 'Pre-Enhance backup');
+      return saveEntryBody(slug, text);
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData(['entry', slug], saved);
+      void queryClient.invalidateQueries({ queryKey: ['snapshots', slug] });
+      void queryClient.invalidateQueries({ queryKey: ['library'] });
+      setReply(null);
+    },
+  });
+
+  // Until it is known whether a provider exists, the button would flash the wrong state.
+  if (!status.isSuccess) return null;
+  const configured = status.data;
+  const discard = () => {
+    stop();
+    setReply(null);
+  };
+
+  return (
+    <section aria-labelledby="drawer-enhance">
+      <h3 id="drawer-enhance">AI</h3>
+      <button
+        type="button"
+        className="drawer-action"
+        disabled={!configured || reply !== null}
+        title={configured ? undefined : NOT_CONFIGURED_HINT}
+        aria-describedby={configured ? undefined : 'enhance-hint'}
+        onClick={() => void start()}
+      >
+        Enhance
+      </button>
+      {!configured ? (
+        <p id="enhance-hint" className="drawer-empty">
+          {NOT_CONFIGURED_HINT}
+        </p>
+      ) : null}
+      {reply ? (
+        <section className="enhance-preview" aria-label="Enhance preview">
+          <pre className="enhance-text" aria-live="polite">
+            {reply.text}
+          </pre>
+          {reply.status === 'streaming' ? <p className="drawer-empty">Writing…</p> : null}
+          {reply.status === 'error' ? (
+            <p role="alert">The AI response was interrupted.</p>
+          ) : null}
+          {apply.isError ? <p role="alert">Could not apply the changes.</p> : null}
+          <div className="enhance-actions">
+            {reply.status === 'done' ? (
+              <button
+                type="button"
+                className="drawer-action"
+                disabled={apply.isPending}
+                onClick={() => apply.mutate(reply.text)}
+              >
+                Apply
+              </button>
+            ) : null}
+            {reply.status === 'error' ? (
+              <button type="button" className="drawer-action" onClick={() => void start()}>
+                Retry
+              </button>
+            ) : null}
+            <button type="button" className="drawer-action" disabled={apply.isPending} onClick={discard}>
+              Discard
+            </button>
+            {reply.status !== 'error' ? (
+              <button type="button" className="drawer-action" disabled={apply.isPending} onClick={() => void start()}>
+                Regenerate
+              </button>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
     </section>
   );
 }

@@ -136,3 +136,8 @@ export interface AiStreamErrorDto {
 export interface AiNotConfiguredDto {
   reason: 'not_configured';
 }
+
+/** Body of GET /ai/status: whether Enhance can be offered. */
+export interface AiStatusDto {
+  configured: boolean;
+}

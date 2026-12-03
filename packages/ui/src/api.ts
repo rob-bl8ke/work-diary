@@ -1,4 +1,4 @@
-import type { CreateEntryDto, EntryLinksDto, EntryResponseDto, EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
+import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, EntryLinksDto, EntryResponseDto, EntrySummaryDto, SearchResultDto } from '@work-diary/shared';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
@@ -102,4 +102,44 @@ export async function restoreSnapshot(snapshotSlug: string): Promise<EntryRespon
   const res = await fetch(url, { method: 'POST' });
   if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
+}
+
+/** Whether an AI provider is configured, i.e. whether Enhance can work. */
+export async function fetchAiStatus(): Promise<boolean> {
+  const res = await fetch('/ai/status');
+  if (!res.ok) throw new Error(`/ai/status responded ${res.status}`);
+  return ((await res.json()) as AiStatusDto).configured;
+}
+
+/**
+ * Streams the AI's revised body for the artifact, one piece of text at a time. Throws if the
+ * request fails, the connection drops, or the server reports an `error` event partway.
+ */
+export async function* streamEnhance(slug: string, signal: AbortSignal): AsyncGenerator<string> {
+  const url = `/ai/enhance/${encodeURIComponent(slug)}`;
+  const res = await fetch(url, { method: 'POST', signal });
+  if (!res.ok || !res.body) throw new Error(`POST ${url} responded ${res.status}`);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error('The stream ended before it finished');
+    buffer += value;
+    let end: number;
+    while ((end = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let event = 'message';
+      let data = '';
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event: ')) event = line.slice(7);
+        else if (line.startsWith('data: ')) data += (data ? '
+' : '') + line.slice(6);
+      }
+      if (event === 'done') return;
+      if (event === 'error') throw new Error('The AI provider failed partway');
+      const { text } = JSON.parse(data) as AiStreamDeltaDto;
+      if (text) yield text;
+    }
+  }
 }

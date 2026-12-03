@@ -654,3 +654,23 @@ body {
   flex: 1;
   min-width: 0;
 }
+
+.enhance-preview {
+  margin-top: 12px;
+}
+
+.enhance-text {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.85rem;
+  margin: 0 0 8px;
+}
+
+.enhance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

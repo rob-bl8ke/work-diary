@@ -395,6 +395,16 @@ describe('POST /ai/enhance/:slug', () => {
     });
   });
 
+  describe('GET /ai/status', () => {
+    it('reports whether a provider is configured', async () => {
+      await startApp(stubProvider().provider);
+      await supertest(app!.getHttpServer()).get('/ai/status').expect(200, { configured: true });
+      await app!.close();
+      await startApp();
+      await supertest(app!.getHttpServer()).get('/ai/status').expect(200, { configured: false });
+    });
+  });
+
   describe('with no provider configured', () => {
     it('returns 503 with a machine-readable reason', async () => {
       await startApp();

@@ -37,6 +37,10 @@ export class AiService {
     private readonly entries: EntriesService,
   ) {}
 
+  isConfigured(): boolean {
+    return this.provider !== null;
+  }
+
   /**
    * Resolves once the request is known to be valid, so that those failures can still be
    * HTTP errors. The result is the reply's text.
