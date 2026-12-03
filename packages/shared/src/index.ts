@@ -99,10 +99,12 @@ export type SourceEventDto =
 
 /** Returned by GET /entries/:slug/links: the traceability views of the context drawer. */
 export interface EntryLinksDto {
-  /** Events cited by this entry's `source-events`, in frontmatter order. Empty for events. */
+  /** Entries cited by this entry's `source-events`, in frontmatter order. Empty for events. */
   sourceEvents: SourceEventDto[];
-  /** Artifacts whose `source-events` cite this entry, newest first. */
+  /** Entries that cite this one in `source-events` or link to it in their body, newest first. */
   referencedIn: EntrySummaryDto[];
+  /** Slugs this entry's body links to that no file has. */
+  brokenLinks: string[];
 }
 
 /** Wrap each matched word in a search snippet. Control characters: they never occur in a diary body. */
@@ -181,4 +183,37 @@ export function reconcileTags(current: readonly string[], requested: readonly st
     return [added];
   });
   return [...new Set(next)];
+}
+
+const SLUG = /^\d{4}-\d{2}-\d{2}T\d{4}-[^/\\]*$/;
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/** Whether a filename stem has the shape of a Slug. */
+export function isSlug(value: string): boolean {
+  return SLUG.test(value);
+}
+
+/**
+ * The relative file path from any entry to the one with this Slug, so that a link also works
+ * outside the app: every entry sits in a YYYY/MM folder, two levels below the content root.
+ */
+export function linkPath(slug: string): string {
+  return `../../${slug.slice(0, 4)}/${slug.slice(5, 7)}/${slug}.md`;
+}
+
+/**
+ * The Slug a Markdown link points at, if it is a link to another document: a relative path to a
+ * `.md` file named by a Slug. Any other destination gives undefined.
+ */
+export function linkedSlug(href: string): string | undefined {
+  if (HAS_SCHEME.test(href) || href.startsWith('/')) return undefined;
+  const filename = href.split(/[?#]/)[0]!.split('/').pop()!;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(filename);
+  } catch {
+    return undefined;
+  }
+  const stem = decoded.endsWith('.md') ? decoded.slice(0, -'.md'.length) : '';
+  return isSlug(stem) ? stem : undefined;
 }

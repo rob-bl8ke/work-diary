@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toTagList, type EntryFrontmatter, type EntryResponseDto } from '@work-diary/shared';
 import { useBlocker, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useDrawer } from './ContextDrawer';
+import { useDrawer, useEntryLinks } from './ContextDrawer';
 import { MarkdownBody } from './MarkdownBody';
 import { PageTitle } from './PageTitle';
 import { TagEditor, type TagChange } from './TagEditor';
@@ -56,6 +56,8 @@ export function Document({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
   const drawer = useDrawer();
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
+  // Tells which of the body's links are broken.
+  const links = useEntryLinks(slug);
   // Quick capture lands here ready to write.
   const startEditing = useLocation({ select: (l) => l.state.edit === true });
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -187,16 +189,16 @@ export function Document({ slug }: { slug: string }) {
           </PageTitle>
           {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
           {editing && frozen ? (
-            <MarkdownBody>{frozen}</MarkdownBody>
+            <MarkdownBody brokenLinks={links.data?.brokenLinks}>{frozen}</MarkdownBody>
           ) : null}
           {editing ? (
             <div className="document-editor">
               <Suspense fallback={<p>Loading editor…</p>}>
-                <BodyEditor value={draft.body} onChange={(body) => setDraft((d) => d && { ...d, body })} />
+                <BodyEditor slug={slug} value={draft.body} onChange={(body) => setDraft((d) => d && { ...d, body })} />
               </Suspense>
             </div>
           ) : (
-            <MarkdownBody>{entry.data.body}</MarkdownBody>
+            <MarkdownBody brokenLinks={links.data?.brokenLinks}>{entry.data.body}</MarkdownBody>
           )}
         </>
       ) : null}

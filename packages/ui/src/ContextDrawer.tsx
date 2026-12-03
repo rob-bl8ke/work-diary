@@ -28,7 +28,13 @@ export function useDrawer() {
   return useContext(DrawerContext);
 }
 
-/** Traceability for the open entry: the events it came from, and the artifacts that cite it. */
+/** The entry's links, shared by the drawer and the document. */
+export function useEntryLinks(slug: string) {
+  // Always stale: files are also edited outside the app, so each visit asks again.
+  return useQuery({ queryKey: ['entry-links', slug], queryFn: () => fetchEntryLinks(slug), staleTime: 0 });
+}
+
+/** Traceability for the open entry: the events it came from, and the entries that refer to it. */
 export function ContextDrawer({ slug }: { slug: string }) {
   const { setOpen } = useDrawer();
   const queryClient = useQueryClient();
@@ -43,7 +49,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
     mutationFn: (eventSlug: string) => removeSourceEvent(slug, eventSlug),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['entry-links'] }),
   });
-  const links = useQuery({ queryKey: ['entry-links', slug], queryFn: () => fetchEntryLinks(slug) });
+  const links = useEntryLinks(slug);
 
   return (
     <>
@@ -106,15 +112,15 @@ export function ContextDrawer({ slug }: { slug: string }) {
           <section aria-labelledby="drawer-referenced-in">
             <h3 id="drawer-referenced-in">Referenced In</h3>
             {links.data.referencedIn.length === 0 ? (
-              <p className="drawer-empty">Not referenced by any artifact.</p>
+              <p className="drawer-empty">Not referenced anywhere.</p>
             ) : (
               <ul className="drawer-list">
-                {links.data.referencedIn.map((artifact) => (
-                  <li key={artifact.slug}>
-                    <Link to="/entries/$slug" params={{ slug: artifact.slug }}>
-                      {artifact.title}
+                {links.data.referencedIn.map((referrer) => (
+                  <li key={referrer.slug}>
+                    <Link to="/entries/$slug" params={{ slug: referrer.slug }}>
+                      {referrer.title}
                     </Link>
-                    <span className="drawer-date">{artifact.date.slice(0, 10)}</span>
+                    <span className="drawer-date">{referrer.date.slice(0, 10)}</span>
                   </li>
                 ))}
               </ul>
@@ -233,6 +239,7 @@ function Enhance({ slug }: { slug: string }) {
     },
     onSuccess: (saved) => {
       queryClient.setQueryData(['entry', slug], saved);
+      void queryClient.invalidateQueries({ queryKey: ['entry-links'] });
       void queryClient.invalidateQueries({ queryKey: ['snapshots', slug] });
       void queryClient.invalidateQueries({ queryKey: ['library'] });
       setReply(null);

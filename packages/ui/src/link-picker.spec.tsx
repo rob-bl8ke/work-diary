@@ -52,6 +52,7 @@ const server = setupServer(
     HttpResponse.json({
       sourceEvents: sourceEvents.map((slug) => ({ slug, found: true, title: `Title of ${slug}`, date: '2026-10-01T09:00' })),
       referencedIn: [],
+      brokenLinks: [],
     } satisfies EntryLinksDto),
   ),
   http.get('*/entries/:slug', ({ params }) =>

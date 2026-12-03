@@ -42,7 +42,7 @@ const server = setupServer(
     calls.push(params.slug as string);
     return streamResponse(streams.shift() ?? { chunks: [DONE] });
   }),
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [] })),
+  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
   http.post('*/entries/:slug/snapshots', async ({ request }) => {
     snapshotTitles.push(((await request.json()) as { title: string }).title);

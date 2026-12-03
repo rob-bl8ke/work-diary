@@ -60,7 +60,7 @@ export async function createEntry(dto: CreateEntryDto): Promise<EntryResponseDto
   return (await res.json()) as EntryResponseDto;
 }
 
-/** Source events cited by the entry, and artifacts that cite it. */
+/** What the entry cites, what refers to it, and which of its links are broken. */
 export async function fetchEntryLinks(slug: string): Promise<EntryLinksDto> {
   const url = `${entryUrl(slug)}/links`;
   const res = await fetch(url);

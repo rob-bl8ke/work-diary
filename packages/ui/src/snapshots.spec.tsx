@@ -31,7 +31,7 @@ let puts: { slug: string; body: string }[];
 let libraryRequests: string[];
 
 const server = setupServer(
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [] })),
+  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('*/entries/:slug/snapshots', () => HttpResponse.json(snapshots)),
   http.post('*/entries/:slug/snapshots', async ({ params, request }) => {
     const { title } = (await request.json()) as { title: unknown };
@@ -142,7 +142,7 @@ describe('saving a snapshot', () => {
     );
     await renderAt('/entries/evt');
     await drawer();
-    await screen.findByText('Not referenced by any artifact.');
+    await screen.findByText('Not referenced anywhere.');
     expect(screen.queryByRole('button', { name: 'Save snapshot' })).not.toBeInTheDocument();
   });
 });

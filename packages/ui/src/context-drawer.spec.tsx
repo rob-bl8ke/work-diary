@@ -55,6 +55,7 @@ describe('context drawer', () => {
         { slug: 'gone-slug', found: false },
       ],
       referencedIn: [],
+      brokenLinks: [],
     };
     await renderAt(`/entries/${SLUG}`);
     const panel = within(await drawer());
@@ -75,6 +76,7 @@ describe('context drawer', () => {
       referencedIn: [
         { slug: 'adr-1', date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
       ],
+      brokenLinks: [],
     };
     await renderAt('/entries/evt-a');
     const panel = within(await drawer());
@@ -83,15 +85,15 @@ describe('context drawer', () => {
   });
 
   it('shows empty-state messages when there are no links', async () => {
-    links = { sourceEvents: [], referencedIn: [] };
+    links = { sourceEvents: [], referencedIn: [], brokenLinks: [] };
     await renderAt(`/entries/${SLUG}`);
     const panel = within(await drawer());
     expect(await panel.findByText('No source events.')).toBeInTheDocument();
-    expect(panel.getByText('Not referenced by any artifact.')).toBeInTheDocument();
+    expect(panel.getByText('Not referenced anywhere.')).toBeInTheDocument();
   });
 
   it('closes and reopens without removing the document zone', async () => {
-    links = { sourceEvents: [], referencedIn: [] };
+    links = { sourceEvents: [], referencedIn: [], brokenLinks: [] };
     await renderAt(`/entries/${SLUG}`);
     await drawer();
 
@@ -109,6 +111,7 @@ describe('context drawer', () => {
       links = {
         sourceEvents: [{ slug: 'evt-a', found: true, title: 'First event', date: '2026-10-01T09:00' }],
         referencedIn: [],
+        brokenLinks: [],
       };
       await renderAt(`/entries/${SLUG}`);
       await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
@@ -155,7 +158,7 @@ describe('context drawer', () => {
   });
 
   it('is absent from the library', async () => {
-    links = { sourceEvents: [], referencedIn: [] };
+    links = { sourceEvents: [], referencedIn: [], brokenLinks: [] };
     await renderAt('/');
     expect(await screen.findByRole('region', { name: 'Library' })).toBeInTheDocument();
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();

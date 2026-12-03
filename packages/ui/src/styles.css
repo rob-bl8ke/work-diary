@@ -456,6 +456,11 @@ body {
   text-decoration-color: currentColor;
 }
 
+.document-body .broken-link {
+  color: var(--text-secondary);
+  cursor: help;
+}
+
 /* Code (uix.md §7, §18): its own quiet box, smaller than the prose around it. */
 .document-body code {
   font-family: var(--mono-font);

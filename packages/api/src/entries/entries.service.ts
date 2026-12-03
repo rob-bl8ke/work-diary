@@ -281,13 +281,18 @@ export class EntriesService {
 
   /**
    * Appends `source` to an artifact's `source-events`, adding the field if absent. Already
-   * present is a no-op. Where the field is a block list (or missing) only those lines are
+   * present is a no-op. An entry that exists and is not an event cannot be cited; a slug with
+   * no entry can, as its file may yet arrive. Where the field is a block list (or missing) only those lines are
    * spliced into the file, so comments, quoting and the body stay byte-for-byte; any other
    * YAML shape is rewritten by the serializer.
    */
   async addSourceEvent(slug: string, source: unknown): Promise<EntryResponseDto> {
     if (typeof source !== 'string' || source.trim() === '') {
       throw new BadRequestException('A source event slug is required');
+    }
+    const sourceType = this.index.typeOf(source);
+    if (sourceType !== undefined && sourceType !== 'event') {
+      throw new BadRequestException(`"${source}" is not an event`);
     }
     return this.changeSourceEvents(slug, { add: source }, (list) =>
       list.includes(source) ? list : [...list, source],

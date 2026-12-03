@@ -111,6 +111,37 @@ describe('Appending a source event (HTTP)', () => {
     await append(EVENT_B, EVENT_A).expect(400);
   });
 
+  const NOTE = '2026-10-04T1200-a-note';
+  const noteRaw = `---
+id: ${NOTE}
+type: note
+title: N
+---
+
+x
+`;
+
+  it('refuses to cite an entry that is not an event, changing nothing', async () => {
+    await writeRaw(ADR, adrRaw([]));
+    await writeRaw(NOTE, noteRaw);
+    await startApp();
+
+    await append(ADR, NOTE).expect(400);
+    await append(ADR, ADR).expect(400);
+    expect(await fs.readFile(fileOf(ADR), 'utf-8')).toBe(adrRaw([]));
+  });
+
+  it('shows a non-event already cited on disk, and lets it be removed', async () => {
+    await writeRaw(ADR, adrRaw([NOTE]));
+    await writeRaw(NOTE, noteRaw);
+    await startApp();
+
+    const { body } = await supertest(app.getHttpServer()).get(`/entries/${ADR}/links`).expect(200);
+    expect(body.sourceEvents).toEqual([expect.objectContaining({ slug: NOTE, found: true, title: 'N' })]);
+    await supertest(app.getHttpServer()).delete(`/entries/${ADR}/source-events/${NOTE}`).expect(200);
+    expect(await fs.readFile(fileOf(ADR), 'utf-8')).toBe(adrRaw([]));
+  });
+
   describe('removing a source event', () => {
     const remove = (slug: string, source: string) =>
       supertest(app.getHttpServer()).delete(`/entries/${slug}/source-events/${source}`);

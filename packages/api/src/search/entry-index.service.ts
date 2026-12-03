@@ -18,6 +18,7 @@ import {
 } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { markdownFiles } from '../content-root/markdown-files';
+import { bodyLinks } from './body-links';
 import { toMatchQuery } from './match-query';
 import { parseEntry, parseUnreadableEntry, type ParsedEntry } from './parse-entry';
 
@@ -52,6 +53,18 @@ const SCHEMA = `
     PRIMARY KEY (artifact_path, event_slug)
   );
   CREATE INDEX links_event_slug ON links (event_slug);
+
+  -- Links written in bodies, snapshots' included: theirs can be broken, though they are no backlinks.
+  DROP TABLE IF EXISTS body_links;
+  CREATE TABLE body_links (
+    source_path TEXT NOT NULL,
+    source_slug TEXT NOT NULL,
+    target_slug TEXT NOT NULL,
+    PRIMARY KEY (source_path, target_slug)
+  );
+  CREATE INDEX body_links_source_slug ON body_links (source_slug);
+  CREATE INDEX body_links_target_slug ON body_links (target_slug);
+  CREATE INDEX entries_slug ON entries (slug);
 `;
 
 const SUMMARY_FIELDS = [
@@ -66,10 +79,10 @@ const SUMMARY_FIELDS = [
 const SUMMARY_COLUMNS = SUMMARY_FIELDS.map((field) => `entries.${field}`).join(', ');
 
 /**
- * Events are what gets cited. A snapshot is a frozen copy, so its `source-events` would
- * duplicate the live artifact's links. Every other type, custom ones included, is linked.
+ * Types whose `source-events` are not indexed: events are what gets cited, and a snapshot is a
+ * frozen copy whose list would repeat the live artifact's.
  */
-const TYPES_WITHOUT_LINKS = new Set(['event', 'snapshot']);
+const TYPES_WITHOUT_SOURCE_EVENTS = new Set(['event', 'snapshot']);
 
 const BODY_COLUMN = 3; // position of body in entries_fts
 const SNIPPET_TOKENS = 24;
@@ -213,38 +226,55 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   /**
-   * Both directions of the `source-events` links of the entry with this slug, or undefined
-   * if there is no such entry. A cited slug with no file is reported as not found rather
-   * than dropped; a cited slug that is not an event is left out.
+   * The links of the entry with this slug, or undefined if there is no such entry: what its
+   * `source-events` cite, who cites or links to it, and which of its own links are broken.
+   * A cited slug with no file is reported as not found rather than dropped.
    */
   links(slug: string): EntryLinksDto | undefined {
-    if (!this.db.prepare('SELECT 1 FROM entries WHERE slug = ? LIMIT 1').get(slug)) return undefined;
+    if (this.typeOf(slug) === undefined) return undefined;
     const cited = this.db
       .prepare('SELECT event_slug FROM links WHERE artifact_slug = ? ORDER BY rowid')
       .all(slug) as { event_slug: string }[];
-    const findEvent = this.db.prepare(
-      'SELECT slug, title, date, type FROM entries WHERE slug = ? ORDER BY path LIMIT 1',
+    const findCited = this.db.prepare(
+      'SELECT slug, title, date FROM entries WHERE slug = ? ORDER BY path LIMIT 1',
     );
-    const sourceEvents = cited.flatMap(({ event_slug }): SourceEventDto[] => {
-      const event = findEvent.get(event_slug) as
-        | (Pick<EntrySummaryDto, 'slug' | 'title' | 'date'> & { type: string })
-        | undefined;
-      if (!event) return [{ found: false, slug: event_slug }];
-      if (event.type !== 'event') return [];
-      return [{ found: true, slug: event.slug, title: event.title, date: event.date }];
+    const sourceEvents = cited.map(({ event_slug }): SourceEventDto => {
+      const found = findCited.get(event_slug) as Pick<EntrySummaryDto, 'slug' | 'title' | 'date'> | undefined;
+      return found ? { found: true, ...found } : { found: false, slug: event_slug };
     });
 
+    // The UNION lists a document once, however many ways it refers here.
     const referencedIn = (
       this.db
         .prepare(
           `SELECT ${SUMMARY_COLUMNS} FROM entries
-           WHERE entries.path IN (SELECT artifact_path FROM links WHERE event_slug = ?)
+           WHERE entries.path IN (
+             SELECT artifact_path FROM links WHERE event_slug = @slug
+             UNION
+             SELECT source_path FROM body_links WHERE target_slug = @slug AND source_slug != @slug
+           )
+           AND entries.type != 'snapshot'
            ORDER BY entries.date DESC, entries.slug DESC`,
         )
-        .all(slug) as SummaryRow[]
+        .all({ slug }) as SummaryRow[]
     ).map(toSummary);
 
-    return { sourceEvents, referencedIn };
+    const brokenLinks = this.db
+      .prepare(
+        `SELECT DISTINCT target_slug FROM body_links
+         WHERE source_slug = ? AND NOT EXISTS (SELECT 1 FROM entries WHERE slug = target_slug)`,
+      )
+      .pluck()
+      .all(slug) as string[];
+
+    return { sourceEvents, referencedIn, brokenLinks };
+  }
+
+  /** The type of the entry with this slug ('' if its file gives none), or undefined if there is no such entry. */
+  typeOf(slug: string): string | undefined {
+    return this.db.prepare('SELECT type FROM entries WHERE slug = ? ORDER BY path LIMIT 1').pluck().get(slug) as
+      | string
+      | undefined;
   }
 
   /** One bad file must not stop the API from starting. */
@@ -290,7 +320,12 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
         entry.body,
       );
 
-    if (TYPES_WITHOUT_LINKS.has(entry.type)) return;
+    const bodyLink = this.db.prepare(
+      'INSERT INTO body_links (source_path, source_slug, target_slug) VALUES (?, ?, ?)',
+    );
+    for (const target of bodyLinks(entry.body)) bodyLink.run(indexPath, entry.slug, target);
+
+    if (TYPES_WITHOUT_SOURCE_EVENTS.has(entry.type)) return;
     const link = this.db.prepare(
       'INSERT OR IGNORE INTO links (artifact_path, artifact_slug, event_slug) VALUES (?, ?, ?)',
     );
@@ -303,6 +338,7 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       .run(indexPath);
     this.db.prepare('DELETE FROM entries WHERE path = ?').run(indexPath);
     this.db.prepare('DELETE FROM links WHERE artifact_path = ?').run(indexPath);
+    this.db.prepare('DELETE FROM body_links WHERE source_path = ?').run(indexPath);
   }
 
   /** The key rows are stored under: relative to the content root, with forward slashes. */

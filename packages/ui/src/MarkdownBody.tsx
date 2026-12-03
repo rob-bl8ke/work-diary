@@ -1,7 +1,9 @@
+import { Link } from '@tanstack/react-router';
+import { linkedSlug } from '@work-diary/shared';
 import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import powershell from 'highlight.js/lib/languages/powershell';
 import { common } from 'lowlight';
-import { isValidElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import rehypeHighlight, { type Options as HighlightOptions } from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
@@ -9,23 +11,29 @@ import remarkGfm from 'remark-gfm';
 // Naming any languages replaces the default set, so the common ones are listed alongside the extras.
 const highlightOptions: HighlightOptions = { languages: { ...common, dockerfile, powershell } };
 
+/** The Slugs of linked documents that no longer exist. */
+const BrokenLinks = createContext<readonly string[]>([]);
+
 /** Rendered Markdown in the reading view (uix.md §16). Every body there goes through here. */
-export function MarkdownBody({ children }: { children: string }) {
+export function MarkdownBody({ children, brokenLinks = [] }: { children: string; brokenLinks?: readonly string[] }) {
   return (
-    <article className="document-body">
-      {/* Colours only fences naming a language it knows; any other stays plain text. */}
-      <Markdown
-        components={components}
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[[rehypeHighlight, highlightOptions]]}
-      >
-        {children}
-      </Markdown>
-    </article>
+    <BrokenLinks.Provider value={brokenLinks}>
+      <article className="document-body">
+        {/* Colours only fences naming a language it knows; any other stays plain text. */}
+        <Markdown
+          components={components}
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[[rehypeHighlight, highlightOptions]]}
+        >
+          {children}
+        </Markdown>
+      </article>
+    </BrokenLinks.Provider>
   );
 }
 
 const components: Components = {
+  a: ({ node: _, ...props }) => <MarkdownLink {...props} />,
   // Only code blocks arrive as <pre>, so inline code keeps the default element.
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   // A wide table scrolls inside this box; focusable so the keyboard can scroll it too.
@@ -35,6 +43,27 @@ const components: Components = {
     </div>
   ),
 };
+
+/** A link to another document opens it in the app; any other link is left to the browser. */
+function MarkdownLink(props: ComponentProps<'a'>) {
+  const broken = useContext(BrokenLinks);
+  const slug = props.href === undefined ? undefined : linkedSlug(props.href);
+  if (slug === undefined) return <a {...props} />;
+  if (broken.includes(slug)) {
+    return (
+      <s className="broken-link" title="File not found">
+        {props.children}
+        <span className="sr-only"> (file not found)</span>
+      </s>
+    );
+  }
+  return (
+    // Keeps the library filters, so the Library link still returns to the same view.
+    <Link to="/entries/$slug" params={{ slug }} search={(filters) => filters} title={props.title}>
+      {props.children}
+    </Link>
+  );
+}
 
 function CodeBlock({ children }: { children?: ReactNode }) {
   const className = isValidElement<{ className?: string }>(children) ? children.props.className : undefined;

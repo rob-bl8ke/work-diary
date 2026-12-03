@@ -56,7 +56,7 @@ export class EntriesController {
     return this.entries.restoreSnapshot(slug);
   }
 
-  /** Source events cited by the entry, and artifacts that cite it. */
+  /** What the entry cites, what refers to it, and which of its links are broken. */
   @Get(':slug/links')
   links(@Param('slug') slug: string) {
     const links = this.index.links(slug);

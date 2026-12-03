@@ -175,6 +175,7 @@ describe('document view', () => {
         HttpResponse.json({
           sourceEvents: params.slug === other ? [{ found: true, slug: SLUG, title: stored.frontmatter.title, date: '2026-10-02T14:30' }] : [],
           referencedIn: [],
+          brokenLinks: [],
         }),
       ),
       http.get('*/entries/:slug', ({ params }) =>

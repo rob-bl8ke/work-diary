@@ -17,7 +17,7 @@ let body: string;
 
 const server = setupServer(
   http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [] })),
+  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
   http.get('*/entries', () => HttpResponse.json([])),
   http.get('*/entries/:slug', () =>

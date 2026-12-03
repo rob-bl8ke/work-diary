@@ -34,7 +34,7 @@ const library = () => [...OTHERS, { ...summary(SLUG, stored.frontmatter.tags), t
 const server = setupServer(
   http.get('*/entries', () => HttpResponse.json(library())),
   http.get('*/entries/:slug', () => HttpResponse.json(stored)),
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [] })),
+  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
   http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
   http.put('*/entries/:slug/tags', async ({ request }) => {

@@ -84,14 +84,14 @@ describe('Entry links (HTTP)', () => {
     expect(sourceEvents).toEqual([]);
   });
 
-  it('leaves out cited slugs that are not events', async () => {
+  it('lists a cited slug that is not an event, so it can be seen and unlinked', async () => {
     await writeEntry(EVENT_A, ['type: event', 'title: First event']);
     await writeEntry(NOTE, ['type: note', 'title: A note']);
     await writeEntry(ADR, ['type: adr', 'title: Decided', `source-events: [${NOTE}, ${EVENT_A}]`]);
     await startApp();
 
     const { sourceEvents } = await linksOf(ADR);
-    expect(sourceEvents.map((e) => e.slug)).toEqual([EVENT_A]);
+    expect(sourceEvents.map((e) => e.slug)).toEqual([NOTE, EVENT_A]);
   });
 
   it('responds 404 for a slug with no entry', async () => {
@@ -104,7 +104,7 @@ describe('Entry links (HTTP)', () => {
     await writeEntry(NOTE, ['type: note', 'title: A note']);
     await startApp();
 
-    expect(await linksOf(EVENT_A)).toEqual({ sourceEvents: [], referencedIn: [] });
-    expect(await linksOf(NOTE)).toEqual({ sourceEvents: [], referencedIn: [] });
+    expect(await linksOf(EVENT_A)).toEqual({ sourceEvents: [], referencedIn: [], brokenLinks: [] });
+    expect(await linksOf(NOTE)).toEqual({ sourceEvents: [], referencedIn: [], brokenLinks: [] });
   });
 });
