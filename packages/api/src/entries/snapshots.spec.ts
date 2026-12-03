@@ -125,6 +125,54 @@ describe('Snapshots (HTTP)', () => {
     });
   });
 
+  describe('editing a snapshot', () => {
+    const put = (slug: string, body: string, frontmatter: object = {}) =>
+      http().put(`/entries/${slug}`).send({ frontmatter, body });
+
+    it('accepts changes to the Annotations section', async () => {
+      await seedAdr();
+      const snap = await save('Baseline').expect(201);
+      const res = await put(snap.body.slug, `${BODY}
+
+## Annotations
+
+Why this mattered.`).expect(200);
+      expect(res.body.body).toBe(`${BODY}
+
+## Annotations
+
+Why this mattered.`);
+    });
+
+    it('refuses to change the frozen body, or to drop the Annotations heading, leaving the file as it was', async () => {
+      await seedAdr();
+      const snap = await save('Baseline').expect(201);
+      const before = await fs.readFile(fileOf(snap.body.slug), 'utf-8');
+
+      await put(snap.body.slug, `Tampered.
+
+## Annotations
+
+note`).expect(400);
+      await put(snap.body.slug, BODY).expect(400);
+      expect(await fs.readFile(fileOf(snap.body.slug), 'utf-8')).toBe(before);
+    });
+
+    it('refuses to change which artifact it is of, its type, or its snapshot date', async () => {
+      await seedAdr();
+      const snap = await save('Baseline').expect(201);
+      for (const frontmatter of [{ 'snapshot-of': 'elsewhere' }, { type: 'note' }, { 'snapshot-date': '2000-01-01' }]) {
+        await put(snap.body.slug, snap.body.body, frontmatter).expect(400);
+      }
+    });
+
+    it('still lets the snapshot title and tags change', async () => {
+      await seedAdr();
+      const snap = await save('Baseline').expect(201);
+      await put(snap.body.slug, snap.body.body, { title: 'Renamed', tags: ['x'] }).expect(200);
+    });
+  });
+
   describe('restoring', () => {
     it('backs up the live artifact first, then overwrites it with the frozen body', async () => {
       await seedAdr();

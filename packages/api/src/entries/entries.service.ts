@@ -103,6 +103,24 @@ function frozenBody(snapshotBody: string): string {
   return (match ? snapshotBody.slice(0, match.index) : snapshotBody).trim();
 }
 
+/** What makes a snapshot the snapshot of that artifact at that time; it never changes. */
+const FROZEN_FIELDS = ['type', 'snapshot-of', 'snapshot-date'] as const;
+
+/** A snapshot may only gain annotations: its frozen body and the fields that identify it stay as they were. */
+function assertSnapshotStaysFrozen(existing: EntryResponseDto, dto: UpdateEntryDto): void {
+  const frozenFields = existing.frontmatter as unknown as Record<string, unknown>;
+  for (const field of FROZEN_FIELDS) {
+    const next = (dto.frontmatter as Record<string, unknown> | undefined)?.[field];
+    if (next !== undefined && next !== frozenFields[field]) {
+      throw new BadRequestException(`A snapshot's "${field}" cannot be changed`);
+    }
+  }
+  const keepsHeading = !ANNOTATIONS_HEADING.test(existing.body) || ANNOTATIONS_HEADING.test(dto.body);
+  if (!keepsHeading || frozenBody(dto.body) !== frozenBody(existing.body)) {
+    throw new BadRequestException('A snapshot is frozen: only its Annotations section can be edited');
+  }
+}
+
 /** Server-side overrides, not reachable through the HTTP API. */
 export interface CreateOptions {
   /** Creation time; defaults to the current time. */
@@ -245,6 +263,7 @@ export class EntriesService {
   async update(slug: string, dto: UpdateEntryDto): Promise<EntryResponseDto> {
     const existing = await this.findOne(slug);
     const filePath = this.slugToPath(slug);
+    if (existing.frontmatter.type === 'snapshot') assertSnapshotStaysFrozen(existing, dto);
 
     const updatedFrontmatter = {
       ...existing.frontmatter,
