@@ -74,7 +74,7 @@ export function Document({ slug }: { slug: string }) {
         ) : null}
         {parts && !editing && !confirming ? (
           <button type="button" onClick={() => setDraft(parts.editable)}>
-            Edit
+            {parts.frozen ? 'Edit annotations' : 'Edit'}
           </button>
         ) : null}
         {editing && !confirming ? (
@@ -105,6 +105,12 @@ export function Document({ slug }: { slug: string }) {
       {entry.data ? (
         <>
           <h1>{entry.data.frontmatter.title}</h1>
+          {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
+          {editing && parts?.frozen ? (
+            <article className="document-body">
+              <Markdown>{parts.frozen}</Markdown>
+            </article>
+          ) : null}
           {editing ? (
             <div className="document-editor">
               <Suspense fallback={<p>Loading editor…</p>}>

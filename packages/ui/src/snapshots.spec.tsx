@@ -162,9 +162,13 @@ describe('viewing a snapshot', () => {
 
   it('only lets the Annotations section be edited', async () => {
     await renderAt(`/entries/${SNAP}`);
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit annotations' }));
     const editor = await screen.findByRole('textbox', { name: 'Editor' });
     expect(editor).toHaveValue('old note');
+    // The frozen text stays on screen, read-only, above the annotations editor.
+    expect(screen.getByText('Frozen text')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Annotations' })).toBeInTheDocument();
     await userEvent.type(editor, '!');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() =>
