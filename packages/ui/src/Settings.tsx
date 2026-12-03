@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from './PageTitle';
 import {
   DEFAULT_QUICK_CAPTURE,
   formatShortcut,
@@ -34,7 +35,7 @@ export function Settings() {
 
   return (
     <section className="zone" aria-label="Settings">
-      <h1>Settings</h1>
+      <PageTitle title="Settings" />
       <p>
         Quick capture shortcut: <kbd>{formatShortcut(shortcut)}</kbd>
       </p>

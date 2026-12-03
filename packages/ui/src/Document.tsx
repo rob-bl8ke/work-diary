@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { EntryFrontmatter } from '@work-diary/shared';
 import { Link, useBlocker, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDrawer } from './ContextDrawer';
 import { MarkdownBody } from './MarkdownBody';
+import { PageTitle } from './PageTitle';
 import { fetchEntry, saveEntryBody } from './api';
 
 // Monaco is large: it loads only when someone edits.
@@ -19,6 +21,16 @@ function splitEditable(type: string, body: string): { frozen: string; editable: 
   if (!match) return { frozen: '', editable: body };
   const end = match.index + match[0].length;
   return { frozen: body.slice(0, end), editable: body.slice(end).replace(/^\r?\n\r?\n?/, '') };
+}
+
+/** A date that starts YYYY-MM-DD, with whatever time follows. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+
+/** Type, date (day only) and service. Hand-written files may lack any of them, or date them their own way. */
+function detailsOf({ type, date, service }: Partial<Pick<EntryFrontmatter, 'type' | 'date' | 'service'>>): string[] {
+  const written = String(date ?? '');
+  const day = ISO_DATE.exec(written)?.[0] ?? written;
+  return [type ?? '', day, [service].flat().filter(Boolean).join(', ')];
 }
 
 /** The reading zone: no search chrome, only the entry. Editing swaps the rendered body for Monaco in place. */
@@ -104,7 +116,7 @@ export function Document({ slug }: { slug: string }) {
       {save.isError ? <p role="alert">Could not save your changes.</p> : null}
       {entry.data ? (
         <>
-          <h1>{entry.data.frontmatter.title}</h1>
+          <PageTitle title={entry.data.frontmatter.title} details={detailsOf(entry.data.frontmatter)} />
           {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
           {editing && parts?.frozen ? (
             <MarkdownBody>{parts.frozen}</MarkdownBody>

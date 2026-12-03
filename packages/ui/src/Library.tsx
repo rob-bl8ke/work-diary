@@ -12,6 +12,7 @@ import {
   toggleValue,
   type LibraryFilters,
 } from './filters';
+import { PageTitle } from './PageTitle';
 
 /** First guess at a card's height; each rendered card is then measured. */
 const ESTIMATED_ROW_HEIGHT = 116;
@@ -73,7 +74,7 @@ export function Library({ filters, onFiltersChange }: LibraryProps) {
 
   return (
     <section className="zone library" aria-label="Library">
-      <h1>Library</h1>
+      <PageTitle title="Library" />
       <div className="library-toolbar">
         <input
           type="search"
