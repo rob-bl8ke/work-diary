@@ -4,6 +4,10 @@ import { resolve } from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // The second page is the frame Mermaid draws in.
+    rollupOptions: { input: [resolve(__dirname, 'index.html'), resolve(__dirname, 'mermaid-frame.html')] },
+  },
   server: {
     port: 5173,
     proxy: {

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Mermaid draws here, out of sight (src/openMermaidFrame.ts). A diagram may name remote images,
+         fonts or styles, and Mermaid loads some while drawing: this policy lets nothing load but the
+         app's own scripts and data held in the diagram, and no inline script run. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Diagram drawing</title>
+  </head>
+  <body>
+    <script type="module" src="/src/mermaidFrame.ts"></script>
+  </body>
+</html>

@@ -595,6 +595,77 @@ body {
   background: var(--surface-hover);
 }
 
+/* Diagrams: the code block's box, holding a picture at the size it was drawn. A wide one scrolls
+   inside the box, so the prose column keeps its width (uix.md §9). */
+.diagram-scroll {
+  padding: 36px 14px 12px;
+  overflow-x: auto;
+}
+
+.diagram-scroll img {
+  display: block;
+  margin: 0 auto;
+}
+
+.diagram-toggle {
+  height: 28px;
+  padding: 0 6px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.diagram-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.diagram-pending {
+  margin: 0;
+  padding: 36px 14px 12px;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.diagram-error {
+  padding: 36px 14px 0;
+  font-size: 0.875rem;
+}
+
+.diagram-error p {
+  margin: 0 0 8px;
+}
+
+.diagram-reason {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: var(--mono-font);
+  font-size: 13px;
+  color: var(--syntax-deletion);
+}
+
+.diagram-error + pre {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Where Mermaid draws (see openMermaidFrame): out of sight, but laid out. Some diagrams, a Gantt
+   chart among them, are drawn as wide as this, so it matches the room in the prose column. */
+.mermaid-frame {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 680px;
+  height: 800px;
+  border: 0;
+  visibility: hidden;
+}
+
 /* Tables (uix.md §19): horizontal rules only, no boxed grid. */
 .table-scroll {
   margin: 1em 0;
