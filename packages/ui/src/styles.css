@@ -513,6 +513,63 @@ body {
   background: var(--surface-hover);
 }
 
+/* Tables (uix.md §19): horizontal rules only, no boxed grid. */
+.table-scroll {
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
+.document-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375em;
+  font-variant-numeric: tabular-nums;
+  /* Unlike the body's `anywhere`, keeps words whole: a table too wide for the column scrolls instead. */
+  overflow-wrap: break-word;
+}
+
+.document-body th,
+.document-body td {
+  padding: 8px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.document-body th {
+  font-weight: 600;
+  border-bottom-width: 2px;
+}
+
+/* Task lists (uix.md §16): the checkbox stands where the bullet would. A numbered list keeps its numbers. */
+.document-body .task-list-item input {
+  margin: 0 0.5em 0 0;
+  width: 1em;
+  vertical-align: -0.1em;
+}
+
+.document-body ul > .task-list-item {
+  list-style: none;
+}
+
+.document-body ul > .task-list-item input {
+  margin-left: -1.5em;
+}
+
+.document-body del {
+  color: var(--text-secondary);
+}
+
+/* GFM footnotes arrive with a heading meant for screen readers only. */
+.document-body .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .document-editor {
   height: 60vh;
   font-size: 1rem;

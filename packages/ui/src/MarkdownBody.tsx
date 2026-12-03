@@ -4,6 +4,7 @@ import { common } from 'lowlight';
 import { isValidElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import rehypeHighlight, { type Options as HighlightOptions } from 'rehype-highlight';
+import remarkGfm from 'remark-gfm';
 
 // Naming any languages replaces the default set, so the common ones are listed alongside the extras.
 const highlightOptions: HighlightOptions = { languages: { ...common, dockerfile, powershell } };
@@ -13,7 +14,11 @@ export function MarkdownBody({ children }: { children: string }) {
   return (
     <article className="document-body">
       {/* Colours only fences naming a language it knows; any other stays plain text. */}
-      <Markdown components={components} rehypePlugins={[[rehypeHighlight, highlightOptions]]}>
+      <Markdown
+        components={components}
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[[rehypeHighlight, highlightOptions]]}
+      >
         {children}
       </Markdown>
     </article>
@@ -23,6 +28,12 @@ export function MarkdownBody({ children }: { children: string }) {
 const components: Components = {
   // Only code blocks arrive as <pre>, so inline code keeps the default element.
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+  // A wide table scrolls inside this box; focusable so the keyboard can scroll it too.
+  table: ({ node: _, ...props }) => (
+    <div className="table-scroll" role="group" aria-label="Table" tabIndex={0}>
+      <table {...props} />
+    </div>
+  ),
 };
 
 function CodeBlock({ children }: { children?: ReactNode }) {
