@@ -168,6 +168,9 @@ describe('viewing a snapshot', () => {
     expect(editor).toHaveValue('old note');
     // The frozen text stays on screen, read-only, above the annotations editor.
     expect(screen.getByText('Frozen text')).toBeInTheDocument();
+    // A snapshot's title is as fixed as its frozen text.
+    expect(screen.getByRole('heading', { level: 1, name: 'Baseline' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Annotations' })).toBeInTheDocument();
     await userEvent.type(editor, '!');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));

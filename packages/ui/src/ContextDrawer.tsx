@@ -11,7 +11,7 @@ import {
   fetchSnapshots,
   removeSourceEvent,
   restoreSnapshot,
-  saveEntryBody,
+  saveEntry,
   streamEnhance,
 } from './api';
 
@@ -229,7 +229,7 @@ function Enhance({ slug }: { slug: string }) {
   const apply = useMutation({
     mutationFn: async (text: string) => {
       await createSnapshot(slug, 'Pre-Enhance backup');
-      return saveEntryBody(slug, text);
+      return saveEntry(slug, text);
     },
     onSuccess: (saved) => {
       queryClient.setQueryData(['entry', slug], saved);

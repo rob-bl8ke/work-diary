@@ -120,6 +120,22 @@ describe('EntriesController (HTTP)', () => {
       });
     });
 
+    it('keeps the slug and filename when the title changes, and lists and finds the new title', async () => {
+      const http = () => supertest(app.getHttpServer());
+      const created = await http().post('/entries').send({ type: 'note', title: 'Original heading' }).expect(201);
+      const { slug } = created.body;
+
+      await http().put(`/entries/${slug}`).send({ frontmatter: { title: 'Zebra crossing' }, body: 'x' }).expect(200);
+
+      const folder = path.join(contentRoot, slug.substring(0, 4), slug.substring(5, 7));
+      expect(await fs.readFile(path.join(folder, `${slug}.md`), 'utf-8')).toContain('title: Zebra crossing');
+      expect((await fs.readdir(folder)).filter((f) => f.includes('zebra'))).toEqual([]);
+      const found = await http().get('/search?q=zebra').expect(200);
+      expect(found.body).toMatchObject([{ slug, title: 'Zebra crossing' }]);
+      const listed = await http().get('/entries').expect(200);
+      expect(listed.body).toContainEqual(expect.objectContaining({ slug, title: 'Zebra crossing' }));
+    });
+
     it('returns 404 when updating a non-existent slug', async () => {
       await supertest(app.getHttpServer())
         .put('/entries/2026-01-01T1200-does-not-exist')

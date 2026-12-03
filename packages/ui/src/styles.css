@@ -128,6 +128,38 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* The title while it is edited: the same text in the same place, over a rule that says it can be typed in. */
+.page-title-field {
+  display: grid;
+  border-bottom: 1px solid var(--border-subtle);
+  /* The rule takes no room of its own, so nothing below moves when editing starts. */
+  margin-bottom: -1px;
+}
+
+/* A hidden copy of the text shares the textarea's cell and gives it its height, however the title wraps. */
+.page-title-field::after {
+  content: attr(data-title) ' ';
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+
+.page-title-field::after,
+.page-title-field textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-title-field textarea {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  overflow: hidden;
+}
+
 .page-details {
   margin: 8px 0 0;
   font-size: 0.875rem;

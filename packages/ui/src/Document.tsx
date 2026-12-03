@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EntryFrontmatter } from '@work-diary/shared';
+import type { EntryFrontmatter, EntryResponseDto } from '@work-diary/shared';
 import { useBlocker, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDrawer } from './ContextDrawer';
 import { MarkdownBody } from './MarkdownBody';
 import { PageTitle } from './PageTitle';
-import { fetchEntry, saveEntryBody } from './api';
+import { fetchEntry, saveEntry } from './api';
 
 // Monaco is large: it loads only when someone edits.
 const BodyEditor = lazy(() => import('./BodyEditor'));
@@ -23,6 +23,23 @@ function splitEditable(type: string, body: string): { frozen: string; editable: 
   return { frozen: body.slice(0, end), editable: body.slice(end).replace(/^\r?\n\r?\n?/, '') };
 }
 
+interface Draft {
+  title: string;
+  /** What the editor holds: for a snapshot, the annotations only. */
+  body: string;
+}
+
+/**
+ * What editing starts from, and what it leaves alone: a snapshot keeps its frozen text and the
+ * title it was taken under.
+ */
+function editingOf({ frontmatter, body }: EntryResponseDto): { original: Draft; frozen: string; titleFixed: boolean } {
+  const { frozen, editable } = splitEditable(frontmatter.type, body);
+  // A hand-written file may give no title, or a number for one.
+  const original = { title: String(frontmatter.title ?? ''), body: editable };
+  return { original, frozen, titleFixed: frontmatter.type === 'snapshot' };
+}
+
 /** A date that starts YYYY-MM-DD, with whatever time follows. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
 
@@ -33,36 +50,45 @@ function detailsOf({ type, date, service }: Partial<Pick<EntryFrontmatter, 'type
   return [type ?? '', day, [service].flat().filter(Boolean).join(', ')];
 }
 
-/** The reading zone: no search chrome, only the entry. Editing swaps the rendered body for Monaco in place. */
+/** The reading zone: no search chrome, only the entry. Editing swaps the title for a text box and the rendered body for Monaco, in place. */
 export function Document({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
   const drawer = useDrawer();
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
   // Quick capture lands here ready to write.
   const startEditing = useLocation({ select: (l) => l.state.edit === true });
-  const [draft, setDraft] = useState<string | null>(null);
-  // For a snapshot the editor holds the annotations only; the frozen part is put back on save.
-  const parts = entry.data ? splitEditable(entry.data.frontmatter.type, entry.data.body) : undefined;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const { original, frozen = '', titleFixed = false } = entry.data ? editingOf(entry.data) : {};
   const [started, setStarted] = useState(false);
   useEffect(() => {
     if (startEditing && !started && entry.data) {
       setStarted(true);
-      setDraft(splitEditable(entry.data.frontmatter.type, entry.data.body).editable);
+      setDraft(editingOf(entry.data).original);
     }
   }, [startEditing, started, entry.data]);
   const save = useMutation({
-    mutationFn: (text: string) =>
-      saveEntryBody(slug, parts && parts.frozen ? `${parts.frozen}\n\n${text}` : text),
+    mutationFn: ({ title, body }: Draft) =>
+      saveEntry(
+        slug,
+        frozen ? `${frozen}\n\n${body}` : body,
+        // An untouched title is not sent, so a hand-written one stays as it is in the file.
+        title === original?.title ? {} : { title: title.trim() },
+      ),
     onSuccess: (saved) => {
       queryClient.setQueryData(['entry', slug], saved);
-      void queryClient.invalidateQueries({ queryKey: ['library'] });
+      // Everywhere else that may be showing the old title, or an old search match.
+      for (const key of ['library', 'entry-links', 'link-picker']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       setDraft(null);
     },
   });
 
   const editing = draft !== null;
+  const editingTitle = editing && !titleFixed;
+  const untitled = editingTitle && draft.title.trim() === '';
   // Leaving mid-edit (a drawer link, the library, back) would throw the draft away.
-  const unsaved = editing && parts !== undefined && draft !== parts.editable;
+  const unsaved = editing && original !== undefined && (draft.title !== original.title || draft.body !== original.body);
   const leaving = useBlocker({
     shouldBlockFn: () => unsaved,
     enableBeforeUnload: () => unsaved,
@@ -81,14 +107,14 @@ export function Document({ slug }: { slug: string }) {
             Context
           </button>
         ) : null}
-        {parts && !editing && !confirming ? (
-          <button type="button" onClick={() => setDraft(parts.editable)}>
-            {parts.frozen ? 'Edit annotations' : 'Edit'}
+        {original && !editing && !confirming ? (
+          <button type="button" onClick={() => setDraft(original)}>
+            {frozen ? 'Edit annotations' : 'Edit'}
           </button>
         ) : null}
         {editing && !confirming ? (
           <>
-            <button type="button" data-primary disabled={save.isPending} onClick={() => save.mutate(draft)}>
+            <button type="button" data-primary disabled={save.isPending || untitled} onClick={() => save.mutate(draft)}>
               Save
             </button>
             <button type="button" disabled={save.isPending} onClick={() => setDraft(null)}>
@@ -113,15 +139,19 @@ export function Document({ slug }: { slug: string }) {
       {save.isError ? <p role="alert">Could not save your changes.</p> : null}
       {entry.data ? (
         <>
-          <PageTitle title={entry.data.frontmatter.title} details={detailsOf(entry.data.frontmatter)} />
+          <PageTitle
+            title={editingTitle ? draft.title : entry.data.frontmatter.title}
+            details={detailsOf(entry.data.frontmatter)}
+            onChange={editingTitle ? (title) => setDraft({ ...draft, title }) : undefined}
+          />
           {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
-          {editing && parts?.frozen ? (
-            <MarkdownBody>{parts.frozen}</MarkdownBody>
+          {editing && frozen ? (
+            <MarkdownBody>{frozen}</MarkdownBody>
           ) : null}
           {editing ? (
             <div className="document-editor">
               <Suspense fallback={<p>Loading editor…</p>}>
-                <BodyEditor value={draft} onChange={setDraft} />
+                <BodyEditor value={draft.body} onChange={(body) => setDraft((d) => d && { ...d, body })} />
               </Suspense>
             </div>
           ) : (

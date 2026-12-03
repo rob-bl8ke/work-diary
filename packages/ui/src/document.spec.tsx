@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -25,7 +25,7 @@ const server = setupServer(
   http.put('*/entries/:slug', async ({ request }) => {
     const dto = (await request.json()) as UpdateEntryDto;
     puts.push(dto);
-    stored = { ...stored, body: dto.body };
+    stored = { ...stored, frontmatter: { ...stored.frontmatter, ...dto.frontmatter } as typeof stored.frontmatter, body: dto.body };
     return HttpResponse.json(stored);
   }),
 );
@@ -58,6 +58,14 @@ async function renderAt(path: string) {
   return { router, history };
 }
 
+/** Adds " again" to the open document's title and saves it. */
+async function retitle() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' again');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('heading', { level: 1, name: 'Decided on React again' });
+}
+
 describe('document view', () => {
   it('renders the body as Markdown with no search chrome', async () => {
     await renderAt(`/entries/${SLUG}`);
@@ -81,6 +89,105 @@ describe('document view', () => {
     expect(await screen.findByText('Solid', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
     expect(puts).toEqual([{ frontmatter: {}, body: 'Now **Solid**' }]);
+  });
+
+  it('saves a new title and body together, at the same URL', async () => {
+    const { router } = await renderAt(`/entries/${SLUG}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    expect(title).toHaveValue('Decided on React');
+
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Decided on Solid');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Editor' }), '!!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Decided on Solid' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument();
+    expect(puts).toEqual([{ frontmatter: { title: 'Decided on Solid' }, body: 'We chose **React** for the UI.!!' }]);
+    expect(router.state.location.pathname).toBe(`/entries/${SLUG}`);
+  });
+
+  it('keeps the title to one line', async () => {
+    await renderAt(`/entries/${SLUG}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    await userEvent.type(title, '{Enter}again');
+    expect(title).toHaveValue('Decided on Reactagain');
+    await userEvent.clear(title);
+    await userEvent.click(title);
+    await userEvent.paste('Two\nlines');
+    expect(title).toHaveValue('Two lines');
+  });
+
+  it('discards a title change on cancel', async () => {
+    await renderAt(`/entries/${SLUG}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' again');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Decided on React' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Decided on React');
+    expect(puts).toEqual([]);
+  });
+
+  it('asks before leaving with only the title changed', async () => {
+    const { router } = await renderAt(`/entries/${SLUG}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' again');
+
+    void router.navigate({ to: '/' });
+    expect(await screen.findByText('Discard your unsaved changes?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Decided on React again');
+  });
+
+  it.each(['', '   '])('cannot save while the title is "%s"', async (blank) => {
+    await renderAt(`/entries/${SLUG}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    await userEvent.clear(title);
+    if (blank) await userEvent.type(title, blank);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('shows the new title in the Library without a reload', async () => {
+    server.use(
+      http.get('*/entries', () =>
+        HttpResponse.json([{ slug: SLUG, date: '2026-10-02T14:30', type: 'note', title: stored.frontmatter.title, tags: [], service: '', author: '' }]),
+      ),
+    );
+    const { router } = await renderAt('/');
+    expect(await screen.findByText('Decided on React')).toBeInTheDocument();
+    await router.navigate({ to: '/entries/$slug', params: { slug: SLUG } });
+    await retitle();
+
+    await router.navigate({ to: '/' });
+    expect(await screen.findByText('Decided on React again')).toBeInTheDocument();
+  });
+
+  it('shows the new title in the context drawer without a reload', async () => {
+    const other = '2026-10-03T1100-follow-up';
+    server.use(
+      http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
+      http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
+      http.get('*/entries/:slug/links', ({ params }) =>
+        HttpResponse.json({
+          sourceEvents: params.slug === other ? [{ found: true, slug: SLUG, title: stored.frontmatter.title, date: '2026-10-02T14:30' }] : [],
+          referencedIn: [],
+        }),
+      ),
+      http.get('*/entries/:slug', ({ params }) =>
+        HttpResponse.json(params.slug === other ? { ...stored, slug: other, frontmatter: { ...stored.frontmatter, id: other, title: 'Follow-up' } } : stored),
+      ),
+    );
+    const { router } = await renderAt(`/entries/${other}`);
+    const drawer = within(await screen.findByRole('complementary', { name: 'Context drawer' }));
+    await userEvent.click(await drawer.findByRole('link', { name: 'Decided on React' }));
+    await retitle();
+
+    await router.navigate({ to: '/entries/$slug', params: { slug: other } });
+    expect(await drawer.findByRole('link', { name: 'Decided on React again' })).toBeInTheDocument();
   });
 
   it('discards edits on cancel', async () => {
