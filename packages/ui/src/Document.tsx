@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import Markdown from 'react-markdown';
 import { useDrawer } from './ContextDrawer';
+import { MarkdownBody } from './MarkdownBody';
 import { fetchEntry, saveEntryBody } from './api';
 
 // Monaco is large: it loads only when someone edits.
@@ -107,9 +107,7 @@ export function Document({ slug }: { slug: string }) {
           <h1>{entry.data.frontmatter.title}</h1>
           {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
           {editing && parts?.frozen ? (
-            <article className="document-body">
-              <Markdown>{parts.frozen}</Markdown>
-            </article>
+            <MarkdownBody>{parts.frozen}</MarkdownBody>
           ) : null}
           {editing ? (
             <div className="document-editor">
@@ -118,9 +116,7 @@ export function Document({ slug }: { slug: string }) {
               </Suspense>
             </div>
           ) : (
-            <article className="document-body">
-              <Markdown>{entry.data.body}</Markdown>
-            </article>
+            <MarkdownBody>{entry.data.body}</MarkdownBody>
           )}
         </>
       ) : null}

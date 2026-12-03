@@ -9,6 +9,7 @@
   --nav-width: 260px;
   --drawer-width: 320px;
   --ui-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono-font: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
 }
 
 * {
@@ -372,8 +373,76 @@ body {
   overflow-wrap: anywhere;
 }
 
-.document-body pre {
+/* Code (uix.md §7, §18): its own quiet box, smaller than the prose around it. */
+.document-body code {
+  font-family: var(--mono-font);
+}
+
+.document-body :not(pre) > code {
+  background: var(--surface);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-size: 0.875em;
+}
+
+.code-block {
+  position: relative;
+  margin: 1em 0;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.code-block pre {
+  margin: 0;
+  /* The top strip holds the label and copy control, so they never sit over the code. */
+  padding: 36px 14px 12px;
   overflow-x: auto;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.code-block pre code {
+  font-size: inherit;
+}
+
+.code-block-controls {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.code-language {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* Faint rather than hidden at rest: touch screens have no hover to reveal it. */
+.code-copy {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.code-block:hover .code-copy,
+.code-copy:focus-visible {
+  opacity: 1;
+}
+
+.code-copy:hover {
+  background: var(--surface-hover);
 }
 
 .document-editor {
