@@ -133,8 +133,7 @@ export async function* streamEnhance(slug: string, signal: AbortSignal): AsyncGe
       let data = '';
       for (const line of block.split('\n')) {
         if (line.startsWith('event: ')) event = line.slice(7);
-        else if (line.startsWith('data: ')) data += (data ? '
-' : '') + line.slice(6);
+        else if (line.startsWith('data: ')) data += (data ? '\n' : '') + line.slice(6);
       }
       if (event === 'done') return;
       if (event === 'error') throw new Error('The AI provider failed partway');
