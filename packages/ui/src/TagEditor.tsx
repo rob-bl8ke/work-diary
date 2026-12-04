@@ -1,6 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { normaliseTag, reconcileTags } from '@work-diary/shared';
 import { fetchFacets } from './api';
 
@@ -116,6 +125,8 @@ function TagBox({ inputRef, tags, addOnBlur, creatable, onAdd, onClose }: TagBox
   const options: { tag: string; count?: number }[] = focused
     ? [...suggestions, ...(isNew ? [{ tag: typed }] : [])]
     : [];
+  const listRef = useRef<HTMLUListElement>(null);
+  const listPlace = useFloatingPlace(inputRef, listRef, options.length);
 
   /**
    * Adds what was entered, saying whether anything was. Not checked against the tags shown: a
@@ -195,10 +206,12 @@ function TagBox({ inputRef, tags, addOnBlur, creatable, onAdd, onClose }: TagBox
         onBlur={onBlur}
       />
       <ul
+        ref={listRef}
         id={listId}
         role="listbox"
         aria-label="Tag suggestions"
         className="tag-options"
+        style={listPlace}
         hidden={options.length === 0}
         // Keeps focus in the box, which stays open through a pick or a drag of the scrollbar.
         onMouseDown={(e) => e.preventDefault()}
@@ -225,4 +238,45 @@ function TagBox({ inputRef, tags, addOnBlur, creatable, onAdd, onClose }: TagBox
       </ul>
     </span>
   );
+}
+
+/** Space kept between the box and its list. */
+const LIST_GAP = 4;
+
+/**
+ * Where a list opened from a box sits in the window: under the box, or over it when there is more
+ * room above. Fixed to the window, the list is never cut off by a panel that scrolls around the box.
+ * Kept in place while anything scrolls or the window is resized; `shown` is how many items it holds.
+ */
+function useFloatingPlace(
+  anchor: RefObject<HTMLElement>,
+  list: RefObject<HTMLElement>,
+  shown: number,
+): CSSProperties | undefined {
+  const [place, setPlace] = useState<CSSProperties>();
+
+  useLayoutEffect(() => {
+    if (shown === 0) return;
+    const update = () => {
+      if (!anchor.current || !list.current) return;
+      const box = anchor.current.getBoundingClientRect();
+      const below = window.innerHeight - box.bottom;
+      const above = list.current.offsetHeight + LIST_GAP > below && box.top > below;
+      setPlace({
+        left: box.left,
+        minWidth: box.width,
+        ...(above ? { bottom: window.innerHeight - box.top + LIST_GAP } : { top: box.bottom + LIST_GAP }),
+      });
+    };
+    update();
+    // Capturing, to hear a scroll of any panel the box is in.
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [anchor, list, shown]);
+
+  return place;
 }

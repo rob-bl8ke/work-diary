@@ -1110,11 +1110,9 @@ body {
 }
 
 .tag-options {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+  /* Placed against the window by the box, so a panel that scrolls cannot cut it off. */
+  position: fixed;
   z-index: 3;
-  min-width: 100%;
   width: max-content;
   max-width: min(20rem, 80vw);
   max-height: 14rem;
