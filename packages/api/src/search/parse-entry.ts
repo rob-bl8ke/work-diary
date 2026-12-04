@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { toTagList, type EntrySummaryDto } from '@work-diary/shared';
+import { isArchived, toTagList, type EntrySummaryDto } from '@work-diary/shared';
 import { parseMarkdown } from '../content-root/frontmatter';
 
 export interface ParsedEntry extends EntrySummaryDto {
@@ -49,6 +49,7 @@ export function parseEntry(filePath: string, raw: string): ParsedEntry {
     title: toText(data['title']) || slug,
     tags: toTagList(data['tags']),
     author: toText(data['author']),
+    archived: isArchived(data),
     body: content.trim(),
     sourceEvents: toList(data['source-events']),
     snapshotOf: toText(data['snapshot-of']),

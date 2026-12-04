@@ -37,6 +37,7 @@ afterEach(() => {
     slug: SLUG,
     frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'Decided on React', tags: [], author: '' },
     body: 'We chose **React** for the UI.',
+    archived: false,
   };
 });
 afterAll(() => server.close());
@@ -44,6 +45,7 @@ stored = {
   slug: SLUG,
   frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'Decided on React', tags: [], author: '' },
   body: 'We chose **React** for the UI.',
+  archived: false,
 };
 
 async function renderAt(path: string) {

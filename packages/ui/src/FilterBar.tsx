@@ -1,5 +1,5 @@
 import type { FacetsDto } from '@work-diary/shared';
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useId, useRef, type ReactNode, type RefObject } from 'react';
 import {
   activeFilterCount,
   clearFilters,
@@ -7,12 +7,14 @@ import {
   presetRange,
   replaceDates,
   replaceValues,
+  toggleArchived,
   toggleValue,
   typeOptions,
   type DateRange,
   type LibraryFilters,
 } from './filters';
 import { TagEditor, type TagEditorHandle } from './TagEditor';
+import { useDropdown } from './useDropdown';
 
 interface FilterBarProps {
   id: string;
@@ -63,6 +65,18 @@ export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
           dates={filters}
           onChange={(change) => onChange((current) => replaceDates(current, change(current)))}
         />
+        <button
+          type="button"
+          className="filter-trigger"
+          data-active={filters.archived ?? false}
+          aria-pressed={filters.archived ?? false}
+          onClick={() => onChange(toggleArchived)}
+        >
+          <span className="filter-check" aria-hidden="true">
+            ✓
+          </span>
+          Show archived
+        </button>
         {activeFilterCount(filters) > 0 ? (
           <button
             type="button"
@@ -218,45 +232,4 @@ function FilterDropdown({ text, active, triggerRef, takeEscape, children }: Filt
       {open ? children(menuId) : null}
     </div>
   );
-}
-
-/**
- * Whether a dropdown is open. While it is, a pointer press or focus landing outside `root` closes it,
- * so only one is ever open, and Escape closes it and returns focus to its trigger, unless `takeEscape`
- * says something inside the menu took it.
- */
-function useDropdown(root: RefObject<HTMLElement>, trigger: RefObject<HTMLElement>, takeEscape?: () => boolean) {
-  const [open, setOpen] = useState(false);
-  // Read through a ref, so a fresh closure each render does not re-attach the listeners.
-  const innerEscape = useRef(takeEscape);
-  innerEscape.current = takeEscape;
-
-  useEffect(() => {
-    if (!open) return;
-    const onOutside = (e: Event) => {
-      if (!(e.target instanceof Node && root.current?.contains(e.target))) setOpen(false);
-    };
-    // Heard on the document, as focus is on the body once a picked value that had it is gone.
-    const onKeyDown = (e: KeyboardEvent) => {
-      // An Escape that cancels composing a character is the input method's.
-      if (e.key !== 'Escape' || e.isComposing) return;
-      // Closes the menu, or what is open in it, only: not a dialog or navigation around it.
-      e.preventDefault();
-      e.stopPropagation();
-      if (innerEscape.current?.()) return;
-      setOpen(false);
-      trigger.current?.focus();
-    };
-    // Capturing: nothing outside can keep a press to itself, and Escape is taken before other listeners hear it.
-    document.addEventListener('pointerdown', onOutside, true);
-    document.addEventListener('focusin', onOutside);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', onOutside, true);
-      document.removeEventListener('focusin', onOutside);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [open, root, trigger]);
-
-  return [open, setOpen] as const;
 }

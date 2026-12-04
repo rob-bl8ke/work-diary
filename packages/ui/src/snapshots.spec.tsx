@@ -17,7 +17,7 @@ vi.mock('./BodyEditor', () => ({
 const ADR = '2026-10-03T1100-decided';
 const SNAP = '2026-11-01T0900-baseline';
 const summary = (slug: string, title: string, type: string, date: string): EntrySummaryDto => ({
-  slug, title, type, date, tags: [], author: '',
+  slug, title, type, date, tags: [], author: '', archived: false,
 });
 const snapFm = () => ({
   id: SNAP, date: '2026-11-01T09:00', type: 'snapshot', title: 'Baseline',

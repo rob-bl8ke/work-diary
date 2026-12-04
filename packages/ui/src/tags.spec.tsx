@@ -35,9 +35,10 @@ const entry = (type: string, tags: unknown) =>
     slug: SLUG,
     frontmatter: { id: SLUG, date: '2026-10-02T14:30', type, title: 'Decided on React', tags, author: '' },
     body: 'We chose React.',
+    archived: false,
   }) as EntryResponseDto;
 
-const summary = (slug: string, tags: string[]) => ({ slug, date: '2026-10-01T09:00', type: 'note', title: slug, tags, author: '' });
+const summary = (slug: string, tags: string[]) => ({ slug, date: '2026-10-01T09:00', type: 'note', title: slug, tags, author: '', archived: false });
 const OTHERS = [summary('one', ['frontend', 'testing']), summary('two', ['testing']), summary('three', ['Front End'])];
 const library = () => [...OTHERS, { ...summary(SLUG, stored.frontmatter.tags), title: 'Decided on React' }];
 /** What GET /api/facets reports for the library: only tags matter to these tests. */

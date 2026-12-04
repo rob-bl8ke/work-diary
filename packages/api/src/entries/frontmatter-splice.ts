@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'util';
 import { toTagList } from '@work-diary/shared';
 import { parseMarkdown } from '../content-root/frontmatter';
 
-// Edits to one list field of a file's raw frontmatter, so that comments, quoting and the body
+// Edits to one field of a file's raw frontmatter, so that comments, quoting and the body
 // stay byte-for-byte. Each returns null when the field has a shape it cannot edit that way.
 
 const FRONTMATTER = /^---[ \t]*(\r?\n)([\s\S]*?)(\r?\n)---/;
@@ -96,14 +96,40 @@ export function spliceTags(raw: string, current: string[], next: string[]): stri
     lines.splice(start, end - start, ...(kept.length > 0 ? [lines[start], ...kept] : ['tags: []']));
     return lines;
   });
-  if (spliced === null) return null;
+  return changingOnly(raw, spliced, 'tags', (tags) => Array.isArray(tags) && isDeepStrictEqual(toTagList(tags), next));
+}
 
+/**
+ * Writes `archived: true`, or removes the field. Handles a field on a line of its own and a
+ * missing one.
+ */
+export function spliceArchived(raw: string, archived: boolean): string | null {
+  const spliced = editLines(raw, (lines) => {
+    const start = lines.findIndex((l) => /^archived:/.test(l));
+    if (archived) {
+      if (start === -1) lines.push('archived: true');
+      else lines[start] = 'archived: true';
+    } else {
+      if (start === -1) return null;
+      lines.splice(start, 1);
+    }
+    return lines;
+  });
+  return changingOnly(raw, spliced, 'archived', (value) => value === (archived ? true : undefined));
+}
+
+/** `spliced`, if it parses back with `field` as intended and every other field as it was in `raw`. */
+function changingOnly(
+  raw: string,
+  spliced: string | null,
+  field: string,
+  intended: (value: unknown) => boolean,
+): string | null {
+  if (spliced === null) return null;
   try {
-    const { tags, ...others } = parseMarkdown(spliced).data;
-    const { tags: _old, ...before } = parseMarkdown(raw).data;
-    return Array.isArray(tags) && isDeepStrictEqual(toTagList(tags), next) && isDeepStrictEqual(others, before)
-      ? spliced
-      : null;
+    const { [field]: value, ...others } = parseMarkdown(spliced).data;
+    const { [field]: _old, ...before } = parseMarkdown(raw).data;
+    return intended(value) && isDeepStrictEqual(others, before) ? spliced : null;
   } catch {
     return null;
   }

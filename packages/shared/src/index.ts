@@ -11,11 +11,17 @@ export interface BaseFrontmatter {
   author: string;
 }
 
+/** What every type of artifact may carry. Events and snapshots are no artifacts that can be archived. */
+interface ArchivableFrontmatter extends BaseFrontmatter {
+  /** Present only while the artifact is archived; independent of any lifecycle status. */
+  archived?: boolean;
+}
+
 export interface EventFrontmatter extends BaseFrontmatter {
   type: 'event';
 }
 
-export interface AdrFrontmatter extends BaseFrontmatter {
+export interface AdrFrontmatter extends ArchivableFrontmatter {
   type: 'adr';
   status?: string;
   'decision-date'?: string;
@@ -23,20 +29,20 @@ export interface AdrFrontmatter extends BaseFrontmatter {
   'source-events'?: string[];
 }
 
-export interface PlanFrontmatter extends BaseFrontmatter {
+export interface PlanFrontmatter extends ArchivableFrontmatter {
   type: 'plan';
   status?: string;
   'related-adrs'?: string[];
   'source-events'?: string[];
 }
 
-export interface NoteFrontmatter extends BaseFrontmatter {
+export interface NoteFrontmatter extends ArchivableFrontmatter {
   type: 'note';
   status?: string;
   'source-events'?: string[];
 }
 
-export interface TemplateFrontmatter extends BaseFrontmatter, DelimiterFields {
+export interface TemplateFrontmatter extends ArchivableFrontmatter, DelimiterFields {
   type: 'template';
   status?: string;
   'source-events'?: string[];
@@ -84,6 +90,8 @@ export interface EntryResponseDto {
   slug: string;
   frontmatter: EntryFrontmatter;
   body: string;
+  /** See `isArchived`. */
+  archived: boolean;
 }
 
 /** One item of GET /api/entries: an entry's indexed frontmatter, without its body. */
@@ -96,6 +104,8 @@ export interface EntrySummaryDto {
   title: string;
   tags: string[];
   author: string;
+  /** See `isArchived`. */
+  archived: boolean;
 }
 
 /** One slug cited in an artifact's `source-events`. `found` is false when no file has that slug any more. */
@@ -186,6 +196,16 @@ export interface FacetsDto {
 /** PUT /api/entries/:slug/tags request body: every tag the entry should now have. */
 export interface UpdateTagsDto {
   tags: string[];
+}
+
+/** Whether an entry of this type can be archived: events and snapshots cannot. */
+export function isArchivable(type: unknown): boolean {
+  return type !== 'event' && type !== 'snapshot';
+}
+
+/** Whether the frontmatter, as written, makes its entry an archived artifact. */
+export function isArchived({ type, archived }: { type?: unknown; archived?: unknown }): boolean {
+  return archived === true && isArchivable(type);
 }
 
 /** A newly entered tag as it is saved: lowercase, with hyphens for spaces. '' if nothing is left. */

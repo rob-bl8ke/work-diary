@@ -444,6 +444,7 @@ body {
   color: var(--accent);
   visibility: hidden;
 }
+.filter-row > [aria-pressed='true'] .filter-check,
 .filter-options [aria-pressed='true'] .filter-check {
   visibility: visible;
 }
@@ -491,6 +492,29 @@ body {
   justify-content: flex-end;
   gap: 8px;
   margin-bottom: 12px;
+}
+
+.document-actions {
+  position: relative;
+}
+
+/* The menu hangs from the end of the bar, so it opens leftwards. */
+.document-actions .filter-popup {
+  left: auto;
+  right: 0;
+  min-width: 10rem;
+}
+
+.document-actions .filter-options button {
+  background: none;
+  color: var(--text-primary);
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 8px;
+}
+
+.document-actions .filter-options button:hover {
+  background: var(--surface-hover);
 }
 
 .document-bar button {
@@ -1148,6 +1172,23 @@ body {
   font-style: italic;
 }
 
+.document-archived {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.document-archived p {
+  margin: 0;
+}
+
 .document-confirm {
   display: flex;
   align-items: center;
@@ -1160,7 +1201,8 @@ body {
   margin: 0 auto 0 0;
 }
 
-.document-confirm button {
+.document-confirm button,
+.document-archived button {
   background: var(--surface);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);

@@ -9,12 +9,12 @@ import type {
   EntryFrontmatter,
   BaseFrontmatter,
 } from '@work-diary/shared';
-import { DELIMITER_FIELDS, delimiterProblem, isUnsetDelimiter, reconcileTags, tagText, toTagList } from '@work-diary/shared';
+import { DELIMITER_FIELDS, delimiterProblem, isArchivable, isArchived, isUnsetDelimiter, reconcileTags, tagText, toTagList } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { parseMarkdown, stringifyMarkdown } from '../content-root/frontmatter';
 import { EntryIndexService } from '../search/entry-index.service';
 import { toList } from '../search/parse-entry';
-import { spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
+import { spliceArchived, spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
 
 function padded(n: number): string {
   return String(n).padStart(2, '0');
@@ -90,6 +90,11 @@ const DELIMITED_TYPES: readonly unknown[] = ['template', 'snapshot'];
 /** Frontmatter read as written: a hand-written file may hold anything in any field. */
 type Fields = Record<string, unknown>;
 
+function withoutField(fields: object, field: string): Fields {
+  const { [field]: _dropped, ...rest } = fields as Fields;
+  return rest;
+}
+
 const setsDelimiters = (fields: Fields) => DELIMITER_FIELDS.some((field) => !isUnsetDelimiter(fields[field]));
 
 /** `frontmatter` without those of the delimiter fields in `fields` that hold nothing. */
@@ -141,6 +146,10 @@ function assertSnapshotStaysFrozen(existing: EntryResponseDto, dto: UpdateEntryD
   }
 }
 
+function toResponse(slug: string, frontmatter: EntryFrontmatter, body: string): EntryResponseDto {
+  return { slug, frontmatter, body, archived: isArchived(frontmatter) };
+}
+
 /** Server-side overrides, not reachable through the HTTP API. */
 export interface CreateOptions {
   /** Creation time; defaults to the current time. */
@@ -186,7 +195,7 @@ export class EntriesService {
       (id) => ({ id, ...base, ...extra }) as EntryFrontmatter,
     );
 
-    return { slug, frontmatter, body };
+    return toResponse(slug, frontmatter, body);
   }
 
   /**
@@ -212,7 +221,8 @@ export class EntriesService {
       body,
       (id) =>
         ({
-          ...live.frontmatter,
+          // A snapshot cannot be archived, even one of an archived artifact.
+          ...withoutField(live.frontmatter, 'archived'),
           id,
           date: isoDate(now),
           type: 'snapshot',
@@ -222,7 +232,7 @@ export class EntriesService {
         }) as EntryFrontmatter,
     );
 
-    return { slug: snapshotSlug, frontmatter, body: body.trim() };
+    return toResponse(snapshotSlug, frontmatter, body.trim());
   }
 
   /**
@@ -268,7 +278,7 @@ export class EntriesService {
   async findOne(slug: string): Promise<EntryResponseDto> {
     const parsed = parseMarkdown(await this.readRaw(slug));
     const body = parsed.content.trim();
-    return { slug, frontmatter: parsed.data as EntryFrontmatter, body };
+    return toResponse(slug, parsed.data as EntryFrontmatter, body);
   }
 
   async update(slug: string, dto: UpdateEntryDto): Promise<EntryResponseDto> {
@@ -312,13 +322,31 @@ export class EntriesService {
       // A tag that stays keeps the value it had, so one that is not text does not become text.
       const had = new Map(values.map((value) => [tagText(value), value]));
       const data = { ...parsed.data, tags: next.map((tag) => had.get(tag) ?? tag) };
-      const filePath = this.slugToPath(slug);
-      const written = spliceTags(raw, current, next) ?? stringifyMarkdown(parsed.content, data);
-      await fs.writeFile(filePath, written, 'utf-8');
-      this.index.syncFile(filePath);
+      await this.writeFileText(slug, spliceTags(raw, current, next) ?? stringifyMarkdown(parsed.content, data));
       parsed.data = data;
     }
-    return { slug, frontmatter: parsed.data as EntryFrontmatter, body: parsed.content.trim() };
+    return toResponse(slug, parsed.data as EntryFrontmatter, parsed.content.trim());
+  }
+
+  /**
+   * Archives the artifact, or unarchives it by removing the field; already so is a no-op. Where
+   * possible only the `archived` line of the file changes; any other YAML shape is rewritten by
+   * the serializer. Its snapshots are left alone.
+   */
+  async setArchived(slug: string, archived: boolean): Promise<EntryResponseDto> {
+    const raw = await this.readRaw(slug);
+    const parsed = parseMarkdown(raw);
+    if (!isArchivable(parsed.data['type'])) {
+      throw new BadRequestException(`A ${parsed.data['type']} cannot be archived`);
+    }
+
+    const alreadyThere = archived ? parsed.data['archived'] === true : !('archived' in parsed.data);
+    if (!alreadyThere) {
+      const data = archived ? { ...parsed.data, archived } : withoutField(parsed.data, 'archived');
+      await this.writeFileText(slug, spliceArchived(raw, archived) ?? stringifyMarkdown(parsed.content, data));
+      parsed.data = data;
+    }
+    return toResponse(slug, parsed.data as EntryFrontmatter, parsed.content.trim());
   }
 
   /**
@@ -362,15 +390,15 @@ export class EntriesService {
     const after = next(before);
 
     if (after.length !== before.length) {
-      const { 'source-events': _old, ...rest } = parsed.data;
-      const data = after.length > 0 ? { ...parsed.data, 'source-events': after } : rest;
-      const filePath = this.slugToPath(slug);
-      const written = spliceSourceEvents(raw, current, change) ?? stringifyMarkdown(parsed.content, data);
-      await fs.writeFile(filePath, written, 'utf-8');
-      this.index.syncFile(filePath);
+      const data =
+        after.length > 0 ? { ...parsed.data, 'source-events': after } : withoutField(parsed.data, 'source-events');
+      await this.writeFileText(
+        slug,
+        spliceSourceEvents(raw, current, change) ?? stringifyMarkdown(parsed.content, data),
+      );
       parsed.data = data;
     }
-    return { slug, frontmatter: parsed.data as EntryFrontmatter, body: parsed.content.trim() };
+    return toResponse(slug, parsed.data as EntryFrontmatter, parsed.content.trim());
   }
 
   async remove(slug: string): Promise<void> {
@@ -389,10 +417,15 @@ export class EntriesService {
 
   /** Replaces an entry's file. */
   private async write(slug: string, frontmatter: EntryFrontmatter, body: string): Promise<EntryResponseDto> {
+    await this.writeFileText(slug, stringifyMarkdown(body, frontmatter));
+    return toResponse(slug, frontmatter, body);
+  }
+
+  /** Replaces an entry's file with this text, and indexes it. */
+  private async writeFileText(slug: string, text: string): Promise<void> {
     const filePath = this.slugToPath(slug);
-    await fs.writeFile(filePath, stringifyMarkdown(body, frontmatter), 'utf-8');
+    await fs.writeFile(filePath, text, 'utf-8');
     this.index.syncFile(filePath);
-    return { slug, frontmatter, body };
   }
 
   /**

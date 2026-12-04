@@ -59,7 +59,7 @@ afterEach(() => {
 
 async function open(body: string, type = 'template', fields: object = {}) {
   const frontmatter = { id: SLUG, date: '2026-10-02T14:30', type, title: 'Deploy', tags: [], author: '', ...fields };
-  stored = { slug: SLUG, frontmatter: frontmatter as unknown as EntryResponseDto['frontmatter'], body };
+  stored = { slug: SLUG, frontmatter: frontmatter as unknown as EntryResponseDto['frontmatter'], body, archived: false };
   const user = userEvent.setup();
   const router = createAppRouter(createMemoryHistory({ initialEntries: [`/entries/${SLUG}`] }));
   render(

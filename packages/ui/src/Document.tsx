@@ -4,6 +4,7 @@ import {
   delimiterProblem,
   delimitersInForce,
   extractVariables,
+  isArchivable,
   toTagList,
   writtenDelimiters,
   type Delimiters,
@@ -11,15 +12,16 @@ import {
   type EntryResponseDto,
 } from '@work-diary/shared';
 import { useBlocker } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useDrawer, useEntryLinks } from './ContextDrawer';
+import { DocumentActions } from './DocumentActions';
 import { useEditRequest } from './editRequest';
 import { MarkdownBody } from './MarkdownBody';
 import { PageTitle } from './PageTitle';
 import { Tabs } from './Tabs';
 import { TagEditor, type TagChange } from './TagEditor';
 import { TemplateVariables } from './TemplateVariables';
-import { fetchEntry, saveEntry, saveTags } from './api';
+import { fetchEntry, saveEntry, saveTags, setArchived } from './api';
 
 // Monaco is large: it loads only when someone edits.
 const BodyEditor = lazy(() => import('./BodyEditor'));
@@ -98,7 +100,7 @@ export function Document({ slug }: { slug: string }) {
   }, [editRequest.pending, editRequest.done, entry.data]);
   // Writes to one entry run one at a time, so none is made from a file another is about to replace.
   const writeScope = { id: `entry-write:${slug}` };
-  /** Everywhere else that may be showing the old title or tags, or an old search match or tag count. */
+  /** Everywhere else that may be showing the old title or tags, or an old search match, listing or count. */
   const refreshElsewhere = () => {
     for (const key of ['library', 'entry-links', 'link-picker', 'facets']) {
       void queryClient.invalidateQueries({ queryKey: [key] });
@@ -147,6 +149,16 @@ export function Document({ slug }: { slug: string }) {
       setDraft(null);
     },
   });
+
+  const archiving = useMutation({
+    scope: writeScope,
+    mutationFn: (archived: boolean) => setArchived(slug, archived),
+    onSuccess: (saved) => queryClient.setQueryData(['entry', slug], saved),
+    // Even a request that failed may have changed the file.
+    onError: () => queryClient.invalidateQueries({ queryKey: ['entry', slug] }),
+    onSettled: refreshElsewhere,
+  });
+  const actionsTrigger = useRef<HTMLButtonElement>(null);
 
   const [view, setView] = useState('document');
   const startEditing = (from: Draft) => {
@@ -208,7 +220,35 @@ export function Document({ slug }: { slug: string }) {
             </button>
           </>
         ) : null}
+        {entry.data && isArchivable(entry.data.frontmatter.type) && !editing && !confirming ? (
+          <DocumentActions
+            triggerRef={actionsTrigger}
+            actions={[
+              {
+                label: entry.data.archived ? 'Unarchive' : 'Archive',
+                disabled: archiving.isPending,
+                run: () => archiving.mutate(!entry.data.archived),
+              },
+            ]}
+          />
+        ) : null}
       </div>
+      {entry.data?.archived ? (
+        <div className="document-archived" role="status" aria-label="Archived">
+          <p>Archived</p>
+          <button
+            type="button"
+            disabled={archiving.isPending}
+            onClick={() => {
+              // The banner is about to go; while editing there is no menu to go to.
+              actionsTrigger.current?.focus();
+              archiving.mutate(false);
+            }}
+          >
+            Unarchive
+          </button>
+        </div>
+      ) : null}
       {confirming ? (
         <div className="document-confirm" role="alert">
           <p>Discard your unsaved changes?</p>
@@ -224,6 +264,9 @@ export function Document({ slug }: { slug: string }) {
       {entry.isError ? <p role="alert">Could not load this entry.</p> : null}
       {save.isError ? <p role="alert">Could not save your changes.</p> : null}
       {tagsFailed ? <p role="alert">Could not save your tags.</p> : null}
+      {archiving.isError ? (
+        <p role="alert">{`Could not ${archiving.variables ? 'archive' : 'unarchive'} this entry.`}</p>
+      ) : null}
       {entry.data ? (
         <>
           <PageTitle

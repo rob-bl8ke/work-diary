@@ -22,6 +22,7 @@ const hit = (slug: string, title: string) => ({
   title,
   tags: [],
   author: '',
+  archived: false,
   snippet: '',
 });
 

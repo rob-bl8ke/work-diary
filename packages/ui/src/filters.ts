@@ -9,6 +9,8 @@ export interface LibraryFilters {
   to?: string;
   /** Free-text search. */
   q?: string;
+  /** Brings archived artifacts in; left out when off. */
+  archived?: true;
 }
 
 /** The router JSON-parses param values, so a typed `?q=123` arrives as a number: read it back as text. */
@@ -37,6 +39,7 @@ export function parseFilters(raw: Record<string, unknown>): LibraryFilters {
   if (from) filters.from = from;
   if (to) filters.to = to;
   if (q) filters.q = q;
+  if (raw.archived === true) filters.archived = true;
   return filters;
 }
 
@@ -53,12 +56,18 @@ export function searchParams(filters: LibraryFilters): URLSearchParams {
   }
   if (filters.from) params.set('from', filters.from);
   if (filters.to) params.set('to', filters.to);
+  if (filters.archived) params.set('archived', 'include');
   return params;
 }
 
-/** How many filters are set; a date range counts as one. Search text is not a filter. */
-export function activeFilterCount(filters: LibraryFilters): number {
+/** How many filters narrow the entries to those they ask for; a date range counts as one. */
+function narrowingCount(filters: LibraryFilters): number {
   return LIST_KEYS.reduce((n, key) => n + (filters[key]?.length ?? 0), filters.from || filters.to ? 1 : 0);
+}
+
+/** How many filters are set, "Show archived" among them. Search text is not a filter. */
+export function activeFilterCount(filters: LibraryFilters): number {
+  return narrowingCount(filters) + (filters.archived ? 1 : 0);
 }
 
 /** Drops every filter. The search text stays. */
@@ -66,9 +75,12 @@ export function clearFilters({ q }: LibraryFilters): LibraryFilters {
   return q === undefined ? {} : { q };
 }
 
-/** Whether the filters ask for anything: search text, or any filter. With neither, the library shows nothing. */
+/**
+ * Whether the filters ask for anything: search text, or a filter that narrows. With neither, the
+ * library shows nothing; showing archived artifacts asks for none by itself.
+ */
 export function isSearching(filters: LibraryFilters): boolean {
-  return Boolean(filters.q?.trim()) || activeFilterCount(filters) > 0;
+  return Boolean(filters.q?.trim()) || narrowingCount(filters) > 0;
 }
 
 /**
@@ -115,6 +127,11 @@ export function toggleValue(filters: LibraryFilters, key: ListKey, value: string
 export function replaceValues(filters: LibraryFilters, key: ListKey, values: string[]): LibraryFilters {
   const { [key]: _old, ...rest } = filters;
   return values.length > 0 ? { ...rest, [key]: values } : rest;
+}
+
+/** Turns "Show archived" on or off, dropping the key when off. */
+export function toggleArchived({ archived, ...rest }: LibraryFilters): LibraryFilters {
+  return archived ? rest : { ...rest, archived: true };
 }
 
 /** Replaces both date bounds, dropping the keys of the open ones. */

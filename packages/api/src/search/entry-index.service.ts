@@ -42,6 +42,7 @@ const SCHEMA = `
     tags    TEXT NOT NULL, -- JSON array
     tag_keys TEXT NOT NULL, -- JSON array of the tags' normalised names, for filtering
     author  TEXT NOT NULL,
+    archived INTEGER NOT NULL, -- 1 for an archived artifact
     snapshot_of TEXT NOT NULL DEFAULT '' -- slug of the artifact a snapshot freezes
   );
   CREATE INDEX entries_snapshot_of ON entries (snapshot_of);
@@ -79,6 +80,7 @@ const SUMMARY_FIELDS = [
   'title',
   'tags',
   'author',
+  'archived',
 ] as const satisfies readonly (keyof EntrySummaryDto)[];
 const SUMMARY_COLUMNS = SUMMARY_FIELDS.map((field) => `entries.${field}`).join(', ');
 
@@ -102,6 +104,8 @@ export interface SearchQuery {
   type?: string[];
   /** Compared under their normalised names. */
   tags?: string[];
+  /** Brings in archived artifacts, which are otherwise left out. */
+  includeArchived?: boolean;
   /** Leaves out events, whatever else is asked for. */
   artifactsOnly?: boolean;
   /** Inclusive bounds on the entry's day, YYYY-MM-DD. An undated entry is outside any range. */
@@ -109,11 +113,13 @@ export interface SearchQuery {
   to?: string;
 }
 
-type SummaryRow = Omit<EntrySummaryDto, 'tags'> & { tags: string };
+type SummaryRow = Omit<EntrySummaryDto, 'tags' | 'archived'> & { tags: string; archived: number };
 
 function toSummary(row: SummaryRow): EntrySummaryDto {
-  return { ...row, tags: JSON.parse(row.tags) };
+  return { ...row, tags: JSON.parse(row.tags), archived: row.archived === 1 };
 }
+
+const NOT_ARCHIVED = 'entries.archived = 0';
 
 function mostUsedFirst(counts: Map<string, number>): FacetCountDto[] {
   return [...counts]
@@ -226,22 +232,28 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  /** All entries but snapshots, which belong to their artifact alone, newest first. */
-  list(): EntrySummaryDto[] {
+  /**
+   * All entries but snapshots, which belong to their artifact alone, newest first. Archived
+   * artifacts are among them only if asked for.
+   */
+  list(includeArchived = false): EntrySummaryDto[] {
     const rows = this.db
       .prepare(
         `SELECT ${SUMMARY_COLUMNS} FROM entries
-         WHERE entries.type != 'snapshot'
+         WHERE entries.type != 'snapshot' ${includeArchived ? '' : `AND ${NOT_ARCHIVED}`}
          ORDER BY date DESC, slug DESC`,
       )
       .all() as SummaryRow[];
     return rows.map(toSummary);
   }
 
-  /** Every tag and type in use outside snapshots, with how many entries carry it, most used first. */
+  /**
+   * Every tag and type in use outside snapshots and archived artifacts, with how many entries carry
+   * it, most used first.
+   */
   facets(): FacetsDto {
     const rows = this.db
-      .prepare(`SELECT type, tags FROM entries WHERE type != 'snapshot'`)
+      .prepare(`SELECT type, tags FROM entries WHERE type != 'snapshot' AND ${NOT_ARCHIVED}`)
       .all() as Pick<SummaryRow, 'type' | 'tags'>[];
     const tags = new Map<string, number>();
     const types = new Map<string, number>();
@@ -272,13 +284,15 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   /**
    * Entries matching the search text and every filter, at most SEARCH_RESULT_CAP of them, with how
    * many matched in all: ranked by BM25 when there is text, newest first when there are only
-   * filters. With neither, nothing matches. Snapshots never match.
+   * filters. With neither, nothing matches. Snapshots never match, and archived artifacts only if
+   * asked for.
    */
   search(query: SearchQuery): SearchResponseDto {
     const match = query.q === undefined ? undefined : toMatchQuery(query.q);
     const conditions: string[] = [`entries.type != 'snapshot'`];
     const params: Record<string, unknown> = {};
 
+    if (!query.includeArchived) conditions.push(NOT_ARCHIVED);
     if (query.type?.length) {
       conditions.push(`entries.type IN (SELECT value FROM json_each(@type))`);
       params.type = JSON.stringify(query.type);
@@ -418,6 +432,7 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
         ...entry,
         path: indexPath,
         tags: JSON.stringify(tags),
+        archived: Number(entry.archived),
         tagKeys: JSON.stringify(tags.map(normaliseTag)),
       });
 

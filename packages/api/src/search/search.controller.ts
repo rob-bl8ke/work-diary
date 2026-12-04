@@ -1,5 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import type { SearchResponseDto } from '@work-diary/shared';
+import { asksForArchived } from './archived-param';
 import { EntryIndexService } from './entry-index.service';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,6 +30,7 @@ export class SearchController {
       from: dayBound(params.from),
       to: dayBound(params.to),
       artifactsOnly: params.only === 'artifacts',
+      includeArchived: asksForArchived(params.archived),
     });
   }
 }

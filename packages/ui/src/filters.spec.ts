@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseFilters, presetRange, toggleValue } from './filters';
+import { activeFilterCount, clearFilters, isSearching, parseFilters, presetRange, searchParams, toggleValue } from './filters';
 
 describe('date presets', () => {
   const now = new Date(2026, 9, 14); // Wed 14 Oct 2026, local time
@@ -60,5 +60,23 @@ describe('library filters from URL search params', () => {
   it('reads numeric-looking values from a hand-typed URL as text', () => {
     // The router JSON-parses `?q=123&tags=7` into numbers before we see them.
     expect(parseFilters({ q: 123, tags: 7 })).toEqual({ q: '123', tags: ['7'] });
+  });
+});
+
+describe('showing archived artifacts', () => {
+  it('is read from the URL only when on', () => {
+    expect(parseFilters({ archived: true })).toEqual({ archived: true });
+    expect(parseFilters({ archived: false })).toEqual({});
+    expect(parseFilters({ archived: 'yes' })).toEqual({});
+  });
+
+  it('asks the API to include them', () => {
+    expect(searchParams({ q: 'x', archived: true }).toString()).toBe('q=x&archived=include');
+  });
+
+  it('counts as a filter set, but is nothing to search for', () => {
+    expect(activeFilterCount({ archived: true })).toBe(1);
+    expect(isSearching({ archived: true })).toBe(false);
+    expect(clearFilters({ q: 'x', archived: true })).toEqual({ q: 'x' });
   });
 });

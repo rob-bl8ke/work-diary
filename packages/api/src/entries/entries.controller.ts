@@ -8,10 +8,12 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import type { CreateEntryDto, UpdateEntryDto, UpdateTagsDto } from '@work-diary/shared';
 import { EntriesService } from './entries.service';
 import { EntryIndexService } from '../search/entry-index.service';
+import { asksForArchived } from '../search/archived-param';
 
 @Controller('entries')
 export class EntriesController {
@@ -20,9 +22,10 @@ export class EntriesController {
     private readonly index: EntryIndexService,
   ) {}
 
+  /** Archived artifacts are listed only with ?archived=include. */
   @Get()
-  findAll() {
-    return this.index.list();
+  findAll(@Query('archived') archived?: unknown) {
+    return this.index.list(asksForArchived(archived));
   }
 
   @Post()
@@ -72,6 +75,19 @@ export class EntriesController {
   @Delete(':slug/source-events/:eventSlug')
   removeSourceEvent(@Param('slug') slug: string, @Param('eventSlug') eventSlug: string) {
     return this.entries.removeSourceEvent(slug, eventSlug);
+  }
+
+  /** Marks the artifact as finished with but kept. Events and snapshots refuse. */
+  @Post(':slug/archive')
+  @HttpCode(200)
+  archive(@Param('slug') slug: string) {
+    return this.entries.setArchived(slug, true);
+  }
+
+  @Post(':slug/unarchive')
+  @HttpCode(200)
+  unarchive(@Param('slug') slug: string) {
+    return this.entries.setArchived(slug, false);
   }
 
   /** Changes the entry's tags without rewriting its body. Snapshots refuse. */

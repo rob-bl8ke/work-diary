@@ -28,6 +28,7 @@ const server = setupServer(
       slug: SLUG,
       frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: dto.type, title: dto.title, tags: dto.tags ?? [], author: '' } as EntryResponseDto['frontmatter'],
       body: '',
+      archived: false,
     };
     return HttpResponse.json(created, { status: 201 });
   }),
@@ -78,7 +79,7 @@ describe('quick capture', () => {
   });
 
   it('opens from the document view', async () => {
-    created = { slug: SLUG, frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'T', tags: [], author: '' }, body: '' };
+    created = { slug: SLUG, frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'T', tags: [], author: '' }, body: '', archived: false };
     await renderAt(`/entries/${SLUG}`);
     await screen.findByRole('region', { name: 'Document' });
     expect(await openModal()).toBeInTheDocument();
@@ -162,7 +163,7 @@ describe('quick capture', () => {
   });
 
   it('lands in the editor when capturing from another document', async () => {
-    created = { slug: 'other', frontmatter: { id: 'other', date: '2026-10-02T14:30', type: 'note', title: 'Other', tags: [], author: '' }, body: 'Other body' };
+    created = { slug: 'other', frontmatter: { id: 'other', date: '2026-10-02T14:30', type: 'note', title: 'Other', tags: [], author: '' }, body: 'Other body', archived: false };
     await renderAt('/entries/other');
     await screen.findByText('Other body');
 

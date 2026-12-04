@@ -22,6 +22,7 @@ const entry = (over: Partial<SearchResultDto> = {}): SearchResultDto => ({
   title: 'Decided on React',
   tags: ['frontend', 'auth'],
   author: '',
+  archived: false,
   snippet: '',
   ...over,
 });

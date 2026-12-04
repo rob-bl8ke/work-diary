@@ -4,7 +4,7 @@ import { searchParams, type LibraryFilters } from './filters';
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
 
-/** Every entry but snapshots, newest first: for suggestions, not for the library. */
+/** Every entry but snapshots and archived artifacts, newest first: for suggestions, not for the library. */
 export async function fetchEntries(): Promise<EntrySummaryDto[]> {
   const res = await fetch('/api/entries');
   if (!res.ok) throw new Error(`/api/entries responded ${res.status}`);
@@ -13,7 +13,8 @@ export async function fetchEntries(): Promise<EntrySummaryDto[]> {
 
 /**
  * The entries matching the search text and filters, best match first for text and newest first
- * otherwise, capped by the API, with how many matched in all. Snapshots are never among them.
+ * otherwise, capped by the API, with how many matched in all. Snapshots are never among them, and
+ * archived artifacts only if the filters ask for them.
  * `only: 'artifacts'` leaves out events too.
  */
 export async function searchEntries(filters: LibraryFilters, only?: 'artifacts'): Promise<SearchResponseDto> {
@@ -25,7 +26,7 @@ export async function searchEntries(filters: LibraryFilters, only?: 'artifacts')
   return (await res.json()) as SearchResponseDto;
 }
 
-/** Every tag and type in use, with entry counts, most used first. Snapshots are not counted. */
+/** Every tag and type in use, with entry counts, most used first. Snapshots and archived artifacts are not counted. */
 export async function fetchFacets(): Promise<FacetsDto> {
   const res = await fetch('/api/facets');
   if (!res.ok) throw new Error(`/api/facets responded ${res.status}`);
@@ -62,6 +63,14 @@ export async function saveTags(slug: string, tags: string[]): Promise<EntryRespo
     body: JSON.stringify({ tags } satisfies UpdateTagsDto),
   });
   if (!res.ok) throw new Error(`PUT ${url} responded ${res.status}`);
+  return (await res.json()) as EntryResponseDto;
+}
+
+/** Archives the artifact, or unarchives it. */
+export async function setArchived(slug: string, archived: boolean): Promise<EntryResponseDto> {
+  const url = `${entryUrl(slug)}/${archived ? 'archive' : 'unarchive'}`;
+  const res = await fetch(url, { method: 'POST' });
+  if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
 }
 

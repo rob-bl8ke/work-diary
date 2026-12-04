@@ -48,7 +48,7 @@ afterAll(() => server.close());
 
 function entryOf(type: string, body: string): EntryResponseDto {
   const frontmatter = { id: SLUG, date: '2026-10-02T14:30', type, title: 'Deploy', tags: [], author: '' };
-  return { slug: SLUG, frontmatter: frontmatter as unknown as EntryResponseDto['frontmatter'], body };
+  return { slug: SLUG, frontmatter: frontmatter as unknown as EntryResponseDto['frontmatter'], body, archived: false };
 }
 
 let router: ReturnType<typeof createAppRouter>;

@@ -9,6 +9,7 @@ const entry = (slug: string, title: string, type = 'event'): EntrySummaryDto => 
   date: `${slug.slice(0, 10)}T09:00`,
   tags: [],
   author: '',
+  archived: false,
 });
 
 const OPEN = '2026-11-04T1200-a-note';

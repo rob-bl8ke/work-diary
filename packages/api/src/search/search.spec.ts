@@ -512,6 +512,7 @@ describe('Search index (HTTP)', () => {
           title: 'Adopt Kafka',
           tags: ['architecture', 'kafka'],
           author: 'rob',
+          archived: false,
         },
       ]);
     });
@@ -542,6 +543,7 @@ describe('Search index (HTTP)', () => {
           title: '2025-06-07T0815-bare-file',
           tags: [],
           author: '',
+          archived: false,
         },
       ]);
     });
