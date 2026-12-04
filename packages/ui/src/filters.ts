@@ -91,6 +91,9 @@ export function filterOptions(facets: FacetsDto, filters: LibraryFilters): Filte
   return { type: withSelected('type'), service: withSelected('service') };
 }
 
+/** The bounds of the date filter; either may be open. */
+export type DateRange = Pick<LibraryFilters, 'from' | 'to'>;
+
 export type DatePreset = 'today' | 'week' | 'month' | '30d' | '90d';
 
 export const DATE_PRESETS: { id: DatePreset; label: string }[] = [
@@ -124,4 +127,10 @@ export function toggleValue(filters: LibraryFilters, key: ListKey, value: string
 export function replaceValues(filters: LibraryFilters, key: ListKey, values: string[]): LibraryFilters {
   const { [key]: _old, ...rest } = filters;
   return values.length > 0 ? { ...rest, [key]: values } : rest;
+}
+
+/** Replaces both date bounds, dropping the keys of the open ones. */
+export function replaceDates(filters: LibraryFilters, { from, to }: DateRange): LibraryFilters {
+  const { from: _from, to: _to, ...rest } = filters;
+  return { ...rest, ...(from ? { from } : {}), ...(to ? { to } : {}) };
 }

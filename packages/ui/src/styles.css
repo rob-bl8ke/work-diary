@@ -347,9 +347,6 @@ body {
 
 .filters {
   flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
   margin-bottom: 16px;
 }
 /* The dropdown triggers in one quiet line. */
@@ -418,6 +415,12 @@ body {
   min-width: max(100%, 14rem);
   padding: 8px;
 }
+/* The date menu has a fixed set of controls: tall enough to show them all, and wide enough that
+   a scrollbar on a short screen takes nothing from the date inputs. */
+.filter-date-menu {
+  min-width: max(100%, 14rem);
+  max-height: min(24rem, 70vh);
+}
 .filter-options button {
   /* A long list scrolls rather than squashing its rows. */
   flex: none;
@@ -459,60 +462,25 @@ body {
     margin-top: 4px;
   }
 }
-/* The controls below the row. On a short screen they scroll rather than pushing the list out of view. */
-.filter-extras {
+/* The custom range, under the date presets. */
+.filter-date-range {
+  /* Not squashed when the menu scrolls. */
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-height: 30vh;
-  overflow-y: auto;
-  /* Room inside the scrolling box for a focus outline, taken back outside it. */
-  margin: -4px;
-  padding: 4px;
-}
-.filter-extras > * {
-  flex: none;
-}
-.filter-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.chip {
-  padding: 2px 10px;
-  font: inherit;
-  color: var(--text-secondary);
-  background: var(--canvas);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  cursor: pointer;
-}
-.chip[aria-pressed='true'] {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.date-range {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--border-subtle);
 }
-.date-range label {
+.filter-date-range label {
   display: flex;
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
   color: var(--text-secondary);
 }
-.date-range .field {
+.filter-date-range .field {
   width: 100%;
   font-size: 14px;
 }

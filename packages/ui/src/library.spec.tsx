@@ -3,7 +3,7 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   SNIPPET_MATCH_END as END,
   SNIPPET_MATCH_START as START,
@@ -67,6 +67,7 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   server.resetHandlers();
+  vi.useRealTimers();
   searches = [];
   entryListCalls = 0;
 });
@@ -253,10 +254,19 @@ describe('library filters', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Filters/ }));
     await screen.findByRole('button', { name: /^Type/ });
   };
-  type MenuName = 'Type' | 'Service' | 'Tags';
+  type MenuName = 'Type' | 'Service' | 'Tags' | 'Date';
   /** The dropdown trigger of a filter, whatever it currently reads. */
-  const trigger = (name: MenuName) => screen.getByRole('button', { name: new RegExp(`^${name}(:|$)`) });
+  const trigger = (name: MenuName) =>
+    screen.getByRole('button', {
+      // A set date filter reads as its preset or range instead of its name.
+      name: name === 'Date' ? /^(Date$|Today|This |Last |From |Until |\d{4}-)/ : new RegExp(`^${name}(:|$)`),
+    });
   const openMenu = async (name: MenuName) => userEvent.click(trigger(name));
+  /** Pins today's date, which the presets count back from; timers keep running. */
+  const todayIs = (day: string) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${day}T12:00`));
+  };
   const menu = (name: MenuName) => screen.queryByRole('group', { name });
   const groupButton = (group: string, name: string) =>
     within(screen.getByRole('group', { name: group })).getByRole('button', { name });
@@ -304,6 +314,25 @@ describe('library filters', () => {
     expect(await screen.findByRole('button', { name: type })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: service })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: tags })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/?type=note', 'Date'],
+    ['/?from=2026-12-04&to=2026-12-04', 'Today'],
+    ['/?from=2026-11-30&to=2026-12-04', 'This week'],
+    ['/?from=2026-12-01&to=2026-12-04', 'This month'],
+    ['/?from=2026-11-05&to=2026-12-04', 'Last 30 days'],
+    ['/?from=2026-09-06&to=2026-12-04', 'Last 90 days'],
+    ['/?from=2026-08-15&to=2026-09-30', '2026-08-15 – 2026-09-30'],
+    ['/?from=2026-08-15', 'From 2026-08-15'],
+    ['/?to=2026-09-30', 'Until 2026-09-30'],
+  ])('at %s the date trigger reads %s', async (path, reads) => {
+    todayIs('2026-12-04');
+    await renderAt(path);
+    const date = await screen.findByRole('button', { name: reads });
+    expect(date).toHaveAttribute('aria-expanded', 'false');
+    expect(date).toHaveAttribute('data-active', String(reads !== 'Date'));
+    expect(screen.queryByRole('group', { name: 'Date' })).toBeNull();
   });
 
   it('marks a trigger as active only when its filter has a value', async () => {
@@ -501,21 +530,53 @@ describe('library filters', () => {
   it('sends a custom from/to range', async () => {
     await renderAt('/');
     await openFilters();
+    await openMenu('Date');
     await userEvent.type(screen.getByLabelText('From'), '2026-08-15');
     await userEvent.type(screen.getByLabelText('To'), '2026-09-30');
     await waitFor(() => expect(lastSearch()).toEqual({ from: ['2026-08-15'], to: ['2026-09-30'] }));
+    // Entering the dates leaves the menu open.
+    expect(menu('Date')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2026-08-15 – 2026-09-30' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('applies a date preset and marks it pressed', async () => {
+  it('lists the date presets as toggles in the Date menu, followed by From and To', async () => {
     await renderAt('/');
     await openFilters();
-    await userEvent.click(groupButton('Date', 'Today'));
-    expect(groupButton('Date', 'Today')).toHaveAttribute('aria-pressed', 'true');
-    await waitFor(() => expect(searches).toHaveLength(1));
-    const { from, to } = lastSearch();
-    expect(from).toEqual(to);
-    await userEvent.click(groupButton('Date', 'Today'));
+    await openMenu('Date');
+    expect(optionNames('Date')).toEqual(['Today', 'This week', 'This month', 'Last 30 days', 'Last 90 days']);
+    const lastPreset = groupButton('Date', 'Last 90 days');
+    expect(lastPreset).toHaveAttribute('aria-pressed', 'false');
+    expect(lastPreset.compareDocumentPosition(screen.getByLabelText('From'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('applies a date preset, and clears the dates when it is picked again', async () => {
+    todayIs('2026-12-04');
+    await renderAt('/');
+    await openFilters();
+    await openMenu('Date');
+    await userEvent.click(groupButton('Date', 'Last 30 days'));
+    expect(groupButton('Date', 'Last 30 days')).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(lastSearch()).toEqual({ from: ['2026-11-05'], to: ['2026-12-04'] }));
+    // The menu stays open, and its trigger now reads the preset.
+    expect(screen.getByRole('button', { name: 'Last 30 days', expanded: true })).toBeInTheDocument();
+    await userEvent.click(groupButton('Date', 'Last 30 days'));
     expect(await screen.findByText('Search or pick a filter')).toBeInTheDocument();
+    expect(groupButton('Date', 'Last 30 days')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('clears a preset that spans the same days as an earlier one when it is picked again', async () => {
+    // On a Monday, This week is just today.
+    todayIs('2026-11-30');
+    const { router } = await renderAt('/');
+    await openFilters();
+    await openMenu('Date');
+    await userEvent.click(groupButton('Date', 'This week'));
+    expect(groupButton('Date', 'This week')).toHaveAttribute('aria-pressed', 'true');
+    // Both are checked, as the dates cannot say which was picked; the trigger reads the first.
+    expect(groupButton('Date', 'Today')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Today', expanded: true })).toBeInTheDocument();
+    await userEvent.click(groupButton('Date', 'This week'));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
   });
 
   it('restores every filter from the URL on reload', async () => {
@@ -525,6 +586,7 @@ describe('library filters', () => {
     expect(groupButton('Type', 'adr')).toHaveAttribute('aria-pressed', 'true');
     await openMenu('Tags');
     expect(groupButton('Tags', 'Remove tag auth')).toBeInTheDocument();
+    await openMenu('Date');
     expect(screen.getByLabelText('From')).toHaveValue('2026-09-15');
   });
 
@@ -560,6 +622,9 @@ describe('library filters', () => {
     await openMenu('Tags');
     expect(menu('Service')).toBeNull();
     expect(menu('Tags')).toBeInTheDocument();
+    await openMenu('Date');
+    expect(menu('Tags')).toBeNull();
+    expect(menu('Date')).toBeInTheDocument();
   });
 
   it.each([
@@ -584,6 +649,16 @@ describe('library filters', () => {
     await userEvent.keyboard('{Escape}');
     expect(menu('Service')).toBeNull();
     expect(trigger('Service')).toHaveFocus();
+  });
+
+  it('closes the Date menu on Escape from one of its date inputs, returning focus to the trigger', async () => {
+    await renderAt('/');
+    await openFilters();
+    await openMenu('Date');
+    screen.getByLabelText('To').focus();
+    await userEvent.keyboard('{Escape}');
+    expect(menu('Date')).toBeNull();
+    expect(trigger('Date')).toHaveFocus();
   });
 
   it('closes only the menu on Escape, leaving the navigation open', async () => {

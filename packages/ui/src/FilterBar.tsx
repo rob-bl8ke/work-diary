@@ -6,8 +6,10 @@ import {
   DATE_PRESETS,
   filterOptions,
   presetRange,
+  replaceDates,
   replaceValues,
   toggleValue,
+  type DateRange,
   type LibraryFilters,
 } from './filters';
 import { TagEditor, type TagEditorHandle } from './TagEditor';
@@ -19,21 +21,9 @@ interface FilterBarProps {
   onChange: (update: (current: LibraryFilters) => LibraryFilters) => void;
 }
 
-/** The library's filters: a row of dropdown menus, with the controls that are not yet menus below it. */
+/** The library's filters: a row of dropdown menus. */
 export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
   const options = filterOptions(facets, filters);
-  const now = new Date();
-  const setDates = (from: string | undefined, to: string | undefined) =>
-    onChange(({ from: _f, to: _t, ...rest }) => ({
-      ...rest,
-      ...(from ? { from } : {}),
-      ...(to ? { to } : {}),
-    }));
-  const activePreset = DATE_PRESETS.find((p) => {
-    const r = presetRange(p.id, now);
-    return r.from === filters.from && r.to === filters.to;
-  })?.id;
-
   const selectedTags = filters.tags ?? [];
   const tagEditor = useRef<TagEditorHandle>(null);
   // The Type trigger is always there, so the keyboard has somewhere to go when Clear removes itself.
@@ -58,7 +48,11 @@ export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
           />
         ) : null}
         {facets.tags.length > 0 || selectedTags.length > 0 ? (
-          <FilterDropdown label="Tags" selected={selectedTags} takeEscape={() => tagEditor.current?.closeBox() ?? false}>
+          <FilterDropdown
+            text={summarise('Tags', selectedTags)}
+            active={selectedTags.length > 0}
+            takeEscape={() => tagEditor.current?.closeBox() ?? false}
+          >
             {(menuId) => (
               // The tag box is itself the group named Tags.
               <div id={menuId} className="filter-popup filter-tags">
@@ -74,6 +68,10 @@ export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
             )}
           </FilterDropdown>
         ) : null}
+        <DateMenu
+          dates={filters}
+          onChange={(change) => onChange((current) => replaceDates(current, change(current)))}
+        />
         {activeFilterCount(filters) > 0 ? (
           <button
             type="button"
@@ -86,52 +84,6 @@ export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
             Clear
           </button>
         ) : null}
-      </div>
-      <div className="filter-extras">
-        <div role="group" aria-label="Date">
-          <span className="filter-label" aria-hidden="true">
-            Date
-          </span>
-          <div className="chips">
-            {DATE_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="chip"
-                aria-pressed={activePreset === p.id}
-                onClick={() => {
-                  if (activePreset === p.id) setDates(undefined, undefined);
-                  else {
-                    const r = presetRange(p.id, now);
-                    setDates(r.from, r.to);
-                  }
-                }}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <div className="date-range">
-            <label>
-              From
-              <input
-                type="date"
-                className="field"
-                value={filters.from ?? ''}
-                onChange={(e) => setDates(e.target.value || undefined, filters.to)}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                className="field"
-                value={filters.to ?? ''}
-                onChange={(e) => setDates(filters.from, e.target.value || undefined)}
-              />
-            </label>
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -148,16 +100,13 @@ interface FilterMenuProps {
 /** A list filter as a dropdown over a menu of toggles. */
 function FilterMenu({ label, values, selected = [], onToggle, triggerRef }: FilterMenuProps) {
   return (
-    <FilterDropdown label={label} selected={selected} triggerRef={triggerRef}>
+    <FilterDropdown text={summarise(label, selected)} active={selected.length > 0} triggerRef={triggerRef}>
       {(menuId) => (
         <div id={menuId} role="group" aria-label={label} className="filter-popup filter-options">
           {values.map((value) => (
-            <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => onToggle(value)}>
-              <span className="filter-check" aria-hidden="true">
-                ✓
-              </span>
+            <FilterOption key={value} pressed={selected.includes(value)} onClick={() => onToggle(value)}>
               {value}
-            </button>
+            </FilterOption>
           ))}
         </div>
       )}
@@ -165,9 +114,87 @@ function FilterMenu({ label, values, selected = [], onToggle, triggerRef }: Filt
   );
 }
 
-interface FilterDropdownProps {
+/** What a list filter's trigger reads: its name, with the one value picked or how many there are. */
+function summarise(label: string, selected: string[]): string {
+  if (selected.length === 0) return label;
+  return `${label}: ${selected.length > 1 ? selected.length : selected[0]}`;
+}
+
+/** A toggle in a filter's menu, checked while pressed. */
+function FilterOption({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={pressed} onClick={onClick}>
+      <span className="filter-check" aria-hidden="true">
+        ✓
+      </span>
+      {children}
+    </button>
+  );
+}
+
+interface DateMenuProps {
+  dates: DateRange;
+  onChange: (change: (current: DateRange) => DateRange) => void;
+}
+
+/** The date filter as a dropdown over a menu of presets and the two bounds of a custom range. */
+function DateMenu({ dates: { from, to }, onChange }: DateMenuProps) {
+  const now = new Date();
+  // More than one preset can span the same days: This week is just Today on a Monday.
+  const presets = DATE_PRESETS.map((preset) => {
+    const range = presetRange(preset.id, now);
+    return { ...preset, range, pressed: range.from === from && range.to === to };
+  });
+  const text = presets.find((p) => p.pressed)?.label ?? rangeText({ from, to });
+
+  return (
+    <FilterDropdown text={text} active={Boolean(from || to)}>
+      {(menuId) => (
+        <div id={menuId} role="group" aria-label="Date" className="filter-popup filter-options filter-date-menu">
+          {presets.map((p) => (
+            <FilterOption key={p.id} pressed={p.pressed} onClick={() => onChange(() => (p.pressed ? {} : p.range))}>
+              {p.label}
+            </FilterOption>
+          ))}
+          <div className="filter-date-range">
+            <DateBound label="From" value={from} onChange={(value) => onChange((current) => ({ ...current, from: value }))} />
+            <DateBound label="To" value={to} onChange={(value) => onChange((current) => ({ ...current, to: value }))} />
+          </div>
+        </div>
+      )}
+    </FilterDropdown>
+  );
+}
+
+interface DateBoundProps {
   label: string;
-  selected: string[];
+  value: string | undefined;
+  /** Given nothing once the input is emptied. */
+  onChange: (value: string | undefined) => void;
+}
+
+/** One end of a custom date range. */
+function DateBound({ label, value, onChange }: DateBoundProps) {
+  return (
+    <label>
+      {label}
+      <input type="date" className="field" value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)} />
+    </label>
+  );
+}
+
+/** What the date trigger reads when the dates are no preset's. */
+function rangeText({ from, to }: DateRange): string {
+  if (from && to) return `${from} – ${to}`;
+  if (from) return `From ${from}`;
+  return to ? `Until ${to}` : 'Date';
+}
+
+interface FilterDropdownProps {
+  /** What the trigger reads. */
+  text: string;
+  /** Whether the filter has a value. */
+  active: boolean;
   triggerRef?: RefObject<HTMLButtonElement>;
   /** Lets something open inside the menu take an Escape for itself, by returning true. */
   takeEscape?: () => boolean;
@@ -176,14 +203,12 @@ interface FilterDropdownProps {
 }
 
 /** A filter's trigger, which reads what is picked, and the menu it opens. */
-function FilterDropdown({ label, selected, triggerRef, takeEscape, children }: FilterDropdownProps) {
+function FilterDropdown({ text, active, triggerRef, takeEscape, children }: FilterDropdownProps) {
   const menuId = useId();
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useDropdown(root, trigger, takeEscape);
-
-  const summary = selected.length > 1 ? selected.length : selected[0];
 
   return (
     <div ref={root} className="filter-menu">
@@ -191,12 +216,12 @@ function FilterDropdown({ label, selected, triggerRef, takeEscape, children }: F
         ref={trigger}
         type="button"
         className="filter-trigger"
-        data-active={selected.length > 0}
+        data-active={active}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen(!open)}
       >
-        {summary === undefined ? label : `${label}: ${summary}`}
+        {text}
         <span aria-hidden="true">▾</span>
       </button>
       {open ? children(menuId) : null}
