@@ -11,12 +11,13 @@ import * as path from 'path';
 import {
   SNIPPET_MATCH_END,
   SNIPPET_MATCH_START,
+  SEARCH_RESULT_CAP,
   normaliseTag,
   type EntryLinksDto,
   type FacetCountDto,
   type FacetsDto,
   type EntrySummaryDto,
-  type SearchResultDto,
+  type SearchResponseDto,
   type SourceEventDto,
 } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
@@ -38,6 +39,7 @@ const SCHEMA = `
     type    TEXT NOT NULL,
     title   TEXT NOT NULL,
     tags    TEXT NOT NULL, -- JSON array
+    tag_keys TEXT NOT NULL, -- JSON array of the tags' normalised names, for filtering
     service TEXT NOT NULL, -- JSON string or array
     author  TEXT NOT NULL,
     snapshot_of TEXT NOT NULL DEFAULT '' -- slug of the artifact a snapshot freezes
@@ -92,6 +94,20 @@ const SNIPPET_TOKENS = 24;
 
 export interface ListOptions {
   includeSnapshots?: boolean;
+}
+
+/** What GET /search looks for. */
+export interface SearchQuery extends ListOptions {
+  /** Search text: every word must match. */
+  q?: string;
+  /** Each filter matches an entry carrying any of its values; an entry must match every filter given. */
+  type?: string[];
+  /** Compared under their normalised names. */
+  tags?: string[];
+  service?: string[];
+  /** Inclusive bounds on the entry's day, YYYY-MM-DD. An undated entry is outside any range. */
+  from?: string;
+  to?: string;
 }
 
 type SummaryRow = Omit<EntrySummaryDto, 'tags' | 'service'> & { tags: string; service: string };
@@ -236,23 +252,72 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     return rows.map(toSummary);
   }
 
-  /** Entries matching every word of `query`, ranked by BM25. Snapshots are left out unless asked for. */
-  search(query: string, options: ListOptions = {}): SearchResultDto[] {
-    const match = toMatchQuery(query);
-    if (match === undefined) return [];
+  /**
+   * Entries matching the search text and every filter, at most SEARCH_RESULT_CAP of them, with how
+   * many matched in all: ranked by BM25 when there is text, newest first when there are only
+   * filters. With neither, nothing matches. Snapshots are left out unless asked for, by
+   * `includeSnapshots` or by naming their type.
+   */
+  search(query: SearchQuery): SearchResponseDto {
+    const match = query.q === undefined ? undefined : toMatchQuery(query.q);
+    const conditions: string[] = [];
+    const params: Record<string, unknown> = {};
 
+    if (query.type?.length) {
+      conditions.push(`entries.type IN (SELECT value FROM json_each(@type))`);
+      params.type = JSON.stringify(query.type);
+    } else if (!query.includeSnapshots) {
+      conditions.push(`entries.type != 'snapshot'`);
+    }
+    if (query.tags?.length) {
+      conditions.push(
+        `EXISTS (SELECT 1 FROM json_each(entries.tag_keys) WHERE value IN (SELECT value FROM json_each(@tags)))`,
+      );
+      params.tags = JSON.stringify(query.tags.map(normaliseTag));
+    }
+    if (query.service?.length) {
+      // json_each over a lone string yields that string, so one service and a list read alike.
+      conditions.push(
+        `EXISTS (SELECT 1 FROM json_each(entries.service) WHERE value IN (SELECT value FROM json_each(@service)))`,
+      );
+      params.service = JSON.stringify(query.service);
+    }
+    if (query.from || query.to) conditions.push(`entries.date != ''`);
+    if (query.from) {
+      conditions.push(`substr(entries.date, 1, 10) >= @from`);
+      params.from = query.from;
+    }
+    if (query.to) {
+      conditions.push(`substr(entries.date, 1, 10) <= @to`);
+      params.to = query.to;
+    }
+    const filtered = Boolean(query.type?.length || query.tags?.length || query.service?.length || query.from || query.to);
+    if (match === undefined && !filtered) return { items: [], total: 0 };
+
+    let from: string;
+    let select: string;
+    let order: string;
+    if (match === undefined) {
+      from = 'FROM entries';
+      select = `${SUMMARY_COLUMNS}, '' AS snippet`;
+      order = 'entries.date DESC, entries.slug DESC';
+    } else {
+      from = 'FROM entries_fts JOIN entries ON entries.id = entries_fts.rowid';
+      conditions.unshift('entries_fts MATCH @match');
+      params.match = match;
+      select = `${SUMMARY_COLUMNS},
+        snippet(entries_fts, ${BODY_COLUMN}, @start, @end, '…', ${SNIPPET_TOKENS}) AS snippet`;
+      order = 'bm25(entries_fts), entries.date DESC';
+    }
+    const where = `${from} WHERE ${conditions.join(' AND ')}`;
+
+    // FTS5's bm25() and snippet() cannot share a query with a window function, so the count is its own.
+    const total = this.db.prepare(`SELECT COUNT(*) ${where}`).pluck().get(params) as number;
+    if (match !== undefined) Object.assign(params, { start: SNIPPET_MATCH_START, end: SNIPPET_MATCH_END });
     const rows = this.db
-      .prepare(
-        `SELECT ${SUMMARY_COLUMNS},
-           snippet(entries_fts, ${BODY_COLUMN}, ?, ?, '…', ${SNIPPET_TOKENS}) AS snippet
-         FROM entries_fts
-         JOIN entries ON entries.id = entries_fts.rowid
-         WHERE entries_fts MATCH ?
-         ${options.includeSnapshots ? '' : `AND entries.type != 'snapshot'`}
-         ORDER BY bm25(entries_fts), entries.date DESC`,
-      )
-      .all(SNIPPET_MATCH_START, SNIPPET_MATCH_END, match) as (SummaryRow & { snippet: string })[];
-    return rows.map((row) => ({ ...toSummary(row), snippet: row.snippet }));
+      .prepare(`SELECT ${select} ${where} ORDER BY ${order} LIMIT ${SEARCH_RESULT_CAP}`)
+      .all(params) as (SummaryRow & { snippet: string })[];
+    return { items: rows.map((row) => ({ ...toSummary(row), snippet: row.snippet })), total };
   }
 
   /**
@@ -330,13 +395,14 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   private insertRows(indexPath: string, entry: ParsedEntry): void {
     const { lastInsertRowid } = this.db
       .prepare(
-        `INSERT INTO entries (path, ${SUMMARY_FIELDS.join(', ')}, snapshot_of)
-         VALUES (@path, ${SUMMARY_FIELDS.map((field) => `@${field}`).join(', ')}, @snapshotOf)`,
+        `INSERT INTO entries (path, ${SUMMARY_FIELDS.join(', ')}, tag_keys, snapshot_of)
+         VALUES (@path, ${SUMMARY_FIELDS.map((field) => `@${field}`).join(', ')}, @tagKeys, @snapshotOf)`,
       )
       .run({
         ...entry,
         path: indexPath,
         tags: JSON.stringify(entry.tags),
+        tagKeys: JSON.stringify(entry.tags.map(normaliseTag)),
         service: JSON.stringify(entry.service),
       });
 

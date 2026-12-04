@@ -44,7 +44,7 @@ describe('File watcher live sync (HTTP)', () => {
 
   async function searchSlugs(q: string): Promise<string[]> {
     const res = await supertest(app.getHttpServer()).get('/search').query({ q }).expect(200);
-    return res.body.map((r: { slug: string }) => r.slug);
+    return res.body.items.map((r: { slug: string }) => r.slug);
   }
 
   async function listSlugs(): Promise<string[]> {

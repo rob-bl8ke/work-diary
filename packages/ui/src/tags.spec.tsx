@@ -11,6 +11,7 @@ import {
   type EntryResponseDto,
   type FacetsDto,
   type UpdateEntryDto,
+  type SearchResponseDto,
   type UpdateTagsDto,
 } from '@work-diary/shared';
 import { createAppRouter } from './router';
@@ -57,6 +58,10 @@ const server = setupServer(
     return HttpResponse.json(library());
   }),
   http.get('*/facets', () => HttpResponse.json(facets())),
+  http.get('*/search', () => {
+    const items = library().map((summary) => ({ ...summary, snippet: '' }));
+    return HttpResponse.json({ items, total: items.length } satisfies SearchResponseDto);
+  }),
   http.get('*/entries/:slug', () => HttpResponse.json(stored)),
   http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
@@ -304,8 +309,18 @@ describe('tags on a document', () => {
     expect(router.state.location.search).toEqual({ tags: ['frontend'] });
   });
 
+  it('links a tag written by hand under its normalised name, so the library shows one chip for it', async () => {
+    stored = entry('note', ['Front End']);
+    const router = await renderAt();
+    await userEvent.click(within(await tagList()).getByRole('link', { name: 'Front End' }));
+    expect(router.state.location.search).toEqual({ tags: ['front-end'] });
+    const chips = await screen.findByRole('group', { name: 'Tags' });
+    expect(within(chips).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['front-end', 'testing', 'frontend']);
+    expect(within(chips).getByRole('button', { name: 'front-end' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('shows the change in the library and its filters without a reload', async () => {
-    const router = await renderAt('/');
+    const router = await renderAt('/?q=react');
     await screen.findByRole('link', { name: /Decided on React/ });
     await router.navigate({ to: '/entries/$slug', params: { slug: SLUG } });
     await userEvent.type(await openBox(), 'brand-new{Enter}');

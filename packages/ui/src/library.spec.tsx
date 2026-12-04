@@ -3,17 +3,19 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   SNIPPET_MATCH_END as END,
   SNIPPET_MATCH_START as START,
   type EntrySummaryDto,
+  type FacetsDto,
+  type SearchResponseDto,
   type SearchResultDto,
 } from '@work-diary/shared';
 import { createAppRouter } from './router';
 import { createAppQueryClient, Providers } from './providers';
 
-const entry = (over: Partial<EntrySummaryDto> = {}): EntrySummaryDto => ({
+const entry = (over: Partial<SearchResultDto> = {}): SearchResultDto => ({
   slug: '2026-10-02T1430-decided-on-react',
   date: '2026-10-02T14:30',
   type: 'adr',
@@ -21,29 +23,52 @@ const entry = (over: Partial<EntrySummaryDto> = {}): EntrySummaryDto => ({
   tags: ['frontend', 'auth'],
   service: 'my-api',
   author: '',
+  snippet: '',
   ...over,
 });
+const older = entry({ slug: 'older', title: 'Older note', type: 'note', date: '2026-09-01T09:00', tags: [] });
+const response = (items: SearchResultDto[], total = items.length): SearchResponseDto => ({ items, total });
 
-let searchCalls: string[] = [];
+const facets: FacetsDto = {
+  types: [
+    { value: 'adr', count: 2 },
+    { value: 'note', count: 1 },
+  ],
+  tags: [
+    { value: 'auth', count: 2 },
+    { value: 'perf', count: 1 },
+  ],
+  services: [
+    { value: 'api', count: 2 },
+    { value: 'web', count: 1 },
+  ],
+};
+
+/** The query string of every search the library made. */
+let searches: URLSearchParams[] = [];
+let entryListCalls = 0;
 const server = setupServer(
-  http.get('*/entries', () =>
-    HttpResponse.json([
-      entry(),
-      entry({ slug: 'older', title: 'Older note', type: 'note', date: '2026-09-01T09:00', tags: [] }),
-    ]),
-  ),
+  http.get('*/entries', () => {
+    entryListCalls++;
+    return HttpResponse.json([] satisfies EntrySummaryDto[]);
+  }),
   http.get('*/entries/:slug', () => new HttpResponse(null, { status: 404 })),
+  http.get('*/facets', () => HttpResponse.json(facets)),
   http.get('*/search', ({ request }) => {
-    const q = new URL(request.url).searchParams.get('q') ?? '';
-    searchCalls.push(q);
-    const hit: SearchResultDto = { ...entry(), snippet: `we chose ${START}React${END} for the UI` };
-    return HttpResponse.json([hit]);
+    const params = new URL(request.url).searchParams;
+    searches.push(params);
+    return HttpResponse.json(
+      params.get('q')
+        ? response([entry({ snippet: `we chose ${START}React${END} for the UI` })])
+        : response([entry(), older]),
+    );
   }),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   server.resetHandlers();
-  searchCalls = [];
+  searches = [];
+  entryListCalls = 0;
 });
 afterAll(() => server.close());
 
@@ -59,9 +84,20 @@ async function renderAt(path: string) {
   return { router, history };
 }
 
+const titles = () => screen.getAllByRole('listitem').map((c) => within(c).getByRole('heading').textContent);
+
 describe('library entry list', () => {
-  it('lists entries newest-first with title, date, type badge and tag chips', async () => {
+  it('shows a prompt and requests no entries until a search or filter is set', async () => {
     await renderAt('/');
+    expect(await screen.findByText('Search or pick a filter')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(searches).toEqual([]);
+    expect(entryListCalls).toBe(0);
+    expect(screen.queryByRole('listitem')).toBeNull();
+  });
+
+  it('lists the entries the API returns, with title, date, type badge and tag chips', async () => {
+    await renderAt('/?type=adr');
     const cards = await screen.findAllByRole('listitem');
     expect(cards.map((c) => within(c).getByRole('heading').textContent)).toEqual([
       'Decided on React',
@@ -76,10 +112,10 @@ describe('library entry list', () => {
 
   it('searches via the search bar and shows the matched snippet', async () => {
     await renderAt('/');
-    await screen.findAllByRole('listitem');
-    await userEvent.type(screen.getByRole('searchbox'), 'react');
+    await userEvent.type(await screen.findByRole('searchbox'), 'react');
     expect(await screen.findByText('React', { selector: 'mark' })).toBeInTheDocument();
-    expect(searchCalls).toEqual(['react']); // one request for the whole word, not one per keystroke
+    // One request for the whole word, not one per keystroke.
+    expect(searches.map((params) => params.get('q'))).toEqual(['react']);
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
@@ -103,7 +139,7 @@ describe('library entry list', () => {
 
     await router.navigate({ to: '/', search: {} });
     await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue(''));
-    expect(await screen.findAllByRole('listitem')).toHaveLength(2);
+    expect(await screen.findByText('Search or pick a filter')).toBeInTheDocument();
 
     await router.navigate({ to: '/', search: { q: 'react' } });
     await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue('react'));
@@ -115,13 +151,13 @@ describe('library entry list', () => {
     await screen.findByText('React', { selector: 'mark' });
     await userEvent.click(await screen.findByRole('link', { name: /Decided on React/ }));
     await screen.findByRole('region', { name: 'Document' });
-    const before = searchCalls.length;
+    const before = searches.length;
 
     history.back();
     expect(await screen.findByRole('searchbox')).toHaveValue('react');
     await new Promise((r) => setTimeout(r, 600));
-    expect(searchCalls.length).toBe(before);
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(searches.length).toBe(before);
+    expect(screen.queryByText('Loadingâ€¦')).not.toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
 
     history.forward();
@@ -129,7 +165,7 @@ describe('library entry list', () => {
     history.back();
     await screen.findByRole('searchbox');
     await new Promise((r) => setTimeout(r, 600));
-    expect(searchCalls.length).toBe(before);
+    expect(searches.length).toBe(before);
   });
 
   it('does not keep showing the old results while navigation loads a different search', async () => {
@@ -138,7 +174,7 @@ describe('library entry list', () => {
     server.use(
       http.get('*/search', async () => {
         await delay(300);
-        return HttpResponse.json([{ ...entry({ title: 'Other hit' }), snippet: 'other' }]);
+        return HttpResponse.json(response([entry({ title: 'Other hit', snippet: 'other' })]));
       }),
     );
 
@@ -148,12 +184,12 @@ describe('library entry list', () => {
   });
 
   it('keeps the old results visible while typing loads the next ones', async () => {
-    await renderAt('/');
+    await renderAt('/?type=adr');
     await screen.findAllByRole('listitem');
     server.use(
       http.get('*/search', async () => {
         await delay(300);
-        return HttpResponse.json([{ ...entry(), snippet: 'fresh' }]);
+        return HttpResponse.json(response([entry({ snippet: 'fresh' })]));
       }),
     );
     await userEvent.type(screen.getByRole('searchbox'), 'x');
@@ -177,71 +213,125 @@ describe('library entry list', () => {
   });
 
   it('opens an entry at /entries/:slug when its card is clicked', async () => {
-    const { router } = await renderAt('/');
+    const { router } = await renderAt('/?q=react');
     await userEvent.click(await screen.findByRole('link', { name: /Decided on React/ }));
     expect(await screen.findByRole('region', { name: 'Document' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/entries/2026-10-02T1430-decided-on-react');
   });
 
-  it('renders only a window of a 1,000-entry list', async () => {
-    server.use(
-      http.get('*/entries', () =>
-        HttpResponse.json(
-          Array.from({ length: 1000 }, (_, i) => entry({ slug: `e${i}`, title: `Entry ${i}` })),
-        ),
-      ),
+  const capped = (total: number) =>
+    response(
+      Array.from({ length: 200 }, (_, i) => entry({ slug: `e${i}`, title: `Entry ${i}` })),
+      total,
     );
-    await renderAt('/');
+
+  it('renders only a window of a 200-entry list', async () => {
+    server.use(http.get('*/search', () => HttpResponse.json(capped(200))));
+    await renderAt('/?type=adr');
     await screen.findByText('Entry 0');
     const rendered = screen.getAllByRole('listitem').length;
     expect(rendered).toBeGreaterThan(0);
     expect(rendered).toBeLessThan(100);
+    expect(screen.queryByText(/narrow your search/)).toBeNull();
+  });
+
+  it('says when the results were cut off, and out of how many', async () => {
+    server.use(http.get('*/search', () => HttpResponse.json(capped(1432))));
+    await renderAt('/?q=entry');
+    expect(await screen.findByText(/^Showing 200 of 1\D?432, so narrow your search$/)).toBeInTheDocument();
+  });
+
+  it('says when nothing matches', async () => {
+    server.use(http.get('*/search', () => HttpResponse.json(response([]))));
+    await renderAt('/?q=zzz');
+    expect(await screen.findByText('No entries match.')).toBeInTheDocument();
   });
 });
 
 describe('library filters', () => {
-  const entries = [
-    entry({ slug: 'a', title: 'ADR auth', type: 'adr', tags: ['auth'], service: 'api', date: '2026-10-02T10:00' }),
-    entry({ slug: 'b', title: 'ADR perf', type: 'adr', tags: ['perf'], service: 'web', date: '2026-09-01T10:00' }),
-    entry({ slug: 'c', title: 'Note auth', type: 'note', tags: ['auth', 'ui'], service: 'api', date: '2026-08-01T10:00' }),
-  ];
-  beforeEach(() => server.use(http.get('*/entries', () => HttpResponse.json(entries))));
-
-  const titles = () => screen.getAllByRole('listitem').map((c) => within(c).getByRole('heading').textContent);
   const openFilters = async () => {
-    await screen.findAllByRole('listitem');
-    await userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Filters/ }));
+    await screen.findByRole('group', { name: 'Type' });
   };
   const chip = (group: string, name: string) =>
     within(screen.getByRole('group', { name: group })).getByRole('button', { name });
+  const chipNames = (group: string) =>
+    within(screen.getByRole('group', { name: group }))
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+  /** The params of the last search, each with all its values. */
+  const lastSearch = () => {
+    const params = searches.at(-1)!;
+    return Object.fromEntries([...new Set(params.keys())].map((key) => [key, params.getAll(key)]));
+  };
 
-  it('filters by type chip and shrinks tag and service chips to the result', async () => {
+  it('offers every type, tag and service in use before anything is searched', async () => {
+    await renderAt('/');
+    await openFilters();
+    expect(chipNames('Type')).toEqual(['adr', 'note', 'snapshot']);
+    expect(chipNames('Tags')).toEqual(['auth', 'perf']);
+    expect(chipNames('Service')).toEqual(['api', 'web']);
+    expect(searches).toEqual([]);
+  });
+
+  it('asks the API for the entries of a picked type and shows what it returns', async () => {
+    server.use(
+      http.get('*/search', ({ request }) => {
+        searches.push(new URL(request.url).searchParams);
+        return HttpResponse.json(response([older]));
+      }),
+    );
     const { router } = await renderAt('/');
     await openFilters();
     await userEvent.click(chip('Type', 'note'));
-    await waitFor(() => expect(titles()).toEqual(['Note auth']));
+    await waitFor(() => expect(titles()).toEqual(['Older note']));
+    expect(lastSearch()).toEqual({ type: ['note'] });
     expect(chip('Type', 'note')).toHaveAttribute('aria-pressed', 'true');
-    expect(within(screen.getByRole('group', { name: 'Tags' })).queryByRole('button', { name: 'perf' })).toBeNull();
-    expect(within(screen.getByRole('group', { name: 'Service' })).queryByRole('button', { name: 'web' })).toBeNull();
     expect(router.state.location.search).toEqual({ type: ['note'] });
   });
 
-  it('ORs tags and ANDs them with the type', async () => {
-    await renderAt('/');
-    await openFilters();
-    await userEvent.click(chip('Tags', 'auth'));
-    await userEvent.click(chip('Tags', 'perf'));
-    await waitFor(() => expect(titles()).toEqual(['ADR auth', 'ADR perf', 'Note auth']));
-    await userEvent.click(chip('Type', 'adr'));
-    await waitFor(() => expect(titles()).toEqual(['ADR auth', 'ADR perf']));
+  it('sends the search text and every filter together', async () => {
+    await renderAt('/?q=react&type=adr&tags=auth&tags=perf&service=api&from=2026-09-15&to=2026-12-31');
+    await screen.findByText('React', { selector: 'mark' });
+    expect(searches).toHaveLength(1);
+    expect(lastSearch()).toEqual({
+      q: ['react'],
+      type: ['adr'],
+      tags: ['auth', 'perf'],
+      service: ['api'],
+      from: ['2026-09-15'],
+      to: ['2026-12-31'],
+    });
   });
 
-  it('applies a custom from/to range', async () => {
+  it('shows the results of a tag link from a document, which carries no search text', async () => {
+    await renderAt('/?tags=auth');
+    await waitFor(() => expect(titles()).toEqual(['Decided on React', 'Older note']));
+    expect(lastSearch()).toEqual({ tags: ['auth'] });
+  });
+
+  it('always lists the selected values, even ones no longer in use', async () => {
+    await renderAt('/?tags=gone&service=old-api');
+    await screen.findByRole('group', { name: 'Tags' });
+    expect(chipNames('Tags')).toEqual(['auth', 'perf', 'gone']);
+    expect(chip('Tags', 'gone')).toHaveAttribute('aria-pressed', 'true');
+    expect(chipNames('Service')).toEqual(['api', 'web', 'old-api']);
+  });
+
+  it('includes snapshots by picking the snapshot type', async () => {
+    await renderAt('/');
+    await openFilters();
+    await userEvent.click(chip('Type', 'snapshot'));
+    await waitFor(() => expect(searches).toHaveLength(1));
+    expect(lastSearch()).toEqual({ type: ['snapshot'] });
+  });
+
+  it('sends a custom from/to range', async () => {
     await renderAt('/');
     await openFilters();
     await userEvent.type(screen.getByLabelText('From'), '2026-08-15');
     await userEvent.type(screen.getByLabelText('To'), '2026-09-30');
-    await waitFor(() => expect(titles()).toEqual(['ADR perf']));
+    await waitFor(() => expect(lastSearch()).toEqual({ from: ['2026-08-15'], to: ['2026-09-30'] }));
   });
 
   it('applies a date preset and marks it pressed', async () => {
@@ -249,14 +339,16 @@ describe('library filters', () => {
     await openFilters();
     await userEvent.click(chip('Date', 'Today'));
     expect(chip('Date', 'Today')).toHaveAttribute('aria-pressed', 'true');
-    expect(await screen.findByText('No entries match.')).toBeInTheDocument();
+    await waitFor(() => expect(searches).toHaveLength(1));
+    const { from, to } = lastSearch();
+    expect(from).toEqual(to);
     await userEvent.click(chip('Date', 'Today'));
-    await waitFor(() => expect(titles()).toHaveLength(3));
+    expect(await screen.findByText('Search or pick a filter')).toBeInTheDocument();
   });
 
   it('restores every filter from the URL on reload', async () => {
     await renderAt('/?type=adr&tags=auth&from=2026-09-15&to=2026-12-31');
-    await waitFor(() => expect(titles()).toEqual(['ADR auth']));
+    await waitFor(() => expect(titles()).toEqual(['Decided on React', 'Older note']));
     expect(chip('Type', 'adr')).toHaveAttribute('aria-pressed', 'true');
     expect(chip('Tags', 'auth')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('From')).toHaveValue('2026-09-15');
@@ -264,19 +356,20 @@ describe('library filters', () => {
 
   it('keeps filters when returning from an entry', async () => {
     const { history } = await renderAt('/?type=note');
-    await userEvent.click(await screen.findByRole('link', { name: /Note auth/ }));
+    await userEvent.click(await screen.findByRole('link', { name: /Older note/ }));
     await screen.findByRole('region', { name: 'Document' });
     history.back();
-    await waitFor(() => expect(titles()).toEqual(['Note auth']));
+    await waitFor(() => expect(titles()).toEqual(['Decided on React', 'Older note']));
+    expect(chip('Type', 'note')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('keeps the filter panel closed until asked, and shows how many filters are active', async () => {
     await renderAt('/');
-    await screen.findAllByRole('listitem');
+    await screen.findByText('Search or pick a filter');
     expect(screen.queryByRole('group', { name: 'Type' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await openFilters();
     await userEvent.click(chip('Type', 'adr'));
     await userEvent.click(chip('Tags', 'auth'));
-    expect(await screen.findByRole('button', { name: /^Filterss*2$/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Filters\s*2$/ })).toBeInTheDocument();
   });
 });

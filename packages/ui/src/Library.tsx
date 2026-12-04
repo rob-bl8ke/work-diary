@@ -2,13 +2,15 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { SNIPPET_MATCH_END, SNIPPET_MATCH_START } from '@work-diary/shared';
-import { fetchLibrary, type LibraryItem } from './api';
+import { SNIPPET_MATCH_END, SNIPPET_MATCH_START, type FacetsDto } from '@work-diary/shared';
+import { fetchFacets, searchEntries, type LibraryItem } from './api';
 import {
-  applyFilters,
+  activeFilterCount,
   DATE_PRESETS,
-  facetOptions,
+  filterOptions,
+  isSearching,
   presetRange,
+  searchParams,
   toggleValue,
   type LibraryFilters,
 } from './filters';
@@ -25,7 +27,15 @@ interface LibraryProps {
   onFiltersChange: (update: (current: LibraryFilters) => LibraryFilters) => void;
 }
 
-export function Library({ filters, onFiltersChange }: LibraryProps) {
+export function Library({ filters, onFiltersChange: changeUrl }: LibraryProps) {
+  // The search the user made here last: only a change they made may keep the old results on screen while loading.
+  const madeHere = useRef<string | undefined>(undefined);
+  const onFiltersChange: LibraryProps['onFiltersChange'] = (update) =>
+    changeUrl((current) => {
+      const next = update(current);
+      madeHere.current = searchParams(next).toString();
+      return next;
+    });
   const query = filters.q;
   const onQueryChange = (next: string) =>
     onFiltersChange((current) => ({ ...current, q: next || undefined }));
@@ -33,8 +43,6 @@ export function Library({ filters, onFiltersChange }: LibraryProps) {
   const [text, setText] = useState(query ?? '');
   // The last value this box and the URL agreed on; a `query` that differs came from elsewhere (back/forward).
   const committed = useRef(query ?? '');
-  // The query the user typed last: only a change they typed may keep the old results on screen while loading.
-  const typed = useRef<string | undefined>(undefined);
 
   // Layout effect: the box must change in the same frame as the list, not a frame later.
   useLayoutEffect(() => {
@@ -47,7 +55,6 @@ export function Library({ filters, onFiltersChange }: LibraryProps) {
     if (text === committed.current) return;
     const timer = setTimeout(() => {
       committed.current = text;
-      typed.current = text;
       onQueryChange(text);
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -55,22 +62,21 @@ export function Library({ filters, onFiltersChange }: LibraryProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
-  // Snapshots are versioning infrastructure: they only load when asked for by type.
-  const includeSnapshots = filters.type?.includes('snapshot') ?? false;
+  // Nothing is listed, or asked of the API, until there is something to look for.
+  const searching = isSearching(filters);
+  const params = searchParams(filters).toString();
   const { data, isPending, isError } = useQuery({
-    queryKey: ['library', query ?? '', includeSnapshots],
-    queryFn: () => fetchLibrary(query, includeSnapshots),
-    placeholderData: (previous) => ((query ?? '') === typed.current ? previous : undefined),
+    queryKey: ['library', params],
+    queryFn: () => searchEntries(filters),
+    enabled: searching,
+    placeholderData: (previous) => (params === madeHere.current ? previous : undefined),
   });
 
-  const visible = data ? applyFilters(data, filters) : undefined;
-  const activeCount = (['type', 'tags', 'service'] as const).reduce(
-    (n, key) => n + (filters[key]?.length ?? 0),
-    filters.from || filters.to ? 1 : 0,
-  );
+  const activeCount = activeFilterCount(filters);
   const hasFilters = activeCount > 0;
   // Starts open when the URL already carries filters, so a reloaded view isn't hiding why it is narrowed.
   const [panelOpen, setPanelOpen] = useState(hasFilters);
+  const facets = useQuery({ queryKey: ['facets'], queryFn: fetchFacets, enabled: panelOpen });
 
   return (
     <section className="zone library" aria-label="Library">
@@ -95,17 +101,27 @@ export function Library({ filters, onFiltersChange }: LibraryProps) {
           {activeCount > 0 ? <span className="filters-count">{activeCount}</span> : null}
         </button>
       </div>
-      {panelOpen && data ? (
-        <FilterPanel id="library-filters" items={data} filters={filters} onChange={onFiltersChange} />
+      {panelOpen && facets.data ? (
+        <FilterPanel id="library-filters" facets={facets.data} filters={filters} onChange={onFiltersChange} />
       ) : null}
-      {isError ? (
+      {panelOpen && facets.isError ? <p role="alert">Could not load the filters.</p> : null}
+      {!searching ? (
+        <p className="library-prompt">Search or pick a filter</p>
+      ) : isError ? (
         <p role="alert">Could not load entries.</p>
       ) : isPending ? (
         <p>Loading…</p>
-      ) : visible!.length === 0 ? (
-        <p>{query || hasFilters ? 'No entries match.' : 'No entries yet.'}</p>
+      ) : data.items.length === 0 ? (
+        <p>No entries match.</p>
       ) : (
-        <EntryList items={visible!} />
+        <>
+          {data.total > data.items.length ? (
+            <p className="library-notice">
+              {`Showing ${data.items.length.toLocaleString()} of ${data.total.toLocaleString()}, so narrow your search`}
+            </p>
+          ) : null}
+          <EntryList items={data.items} />
+        </>
       )}
     </section>
   );
@@ -119,15 +135,13 @@ const CHIP_GROUPS = [
 
 interface FilterPanelProps {
   id: string;
-  items: LibraryItem[];
+  facets: FacetsDto;
   filters: LibraryFilters;
   onChange: (update: (current: LibraryFilters) => LibraryFilters) => void;
 }
 
-function FilterPanel({ id, items, filters, onChange }: FilterPanelProps) {
-  const options = facetOptions(items, filters);
-  // Snapshots are not loaded until chosen, so no entry could offer the chip.
-  if (!options.type.includes('snapshot')) options.type = [...options.type, 'snapshot'].sort();
+function FilterPanel({ id, facets, filters, onChange }: FilterPanelProps) {
+  const options = filterOptions(facets, filters);
   const now = new Date();
   const setDates = (from: string | undefined, to: string | undefined) =>
     onChange(({ from: _f, to: _t, ...rest }) => ({

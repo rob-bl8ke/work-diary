@@ -1,4 +1,4 @@
-import type { LibraryItem } from './api';
+import type { FacetsDto } from '@work-diary/shared';
 
 /** Filter state of the library, carried in the URL's query params so views are linkable. */
 export interface LibraryFilters {
@@ -43,51 +43,46 @@ export function parseFilters(raw: Record<string, unknown>): LibraryFilters {
   return filters;
 }
 
-type ListKey = 'type' | 'tags' | 'service';
-const LIST_KEYS: ListKey[] = ['type', 'tags', 'service'];
+const LIST_KEYS = ['type', 'tags', 'service'] as const;
+type ListKey = (typeof LIST_KEYS)[number];
 
-function valuesOf(item: LibraryItem, key: ListKey): string[] {
-  if (key === 'type') return item.type ? [item.type] : [];
-  const v = key === 'tags' ? item.tags : item.service;
-  return Array.isArray(v) ? v : v ? [v] : [];
-}
-
-function matches(item: LibraryItem, filters: LibraryFilters, skip?: ListKey): boolean {
+/** The query string GET /search reads the search text and filters from. Blank search text is left out. */
+export function searchParams(filters: LibraryFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  const q = filters.q?.trim();
+  if (q) params.set('q', q);
   for (const key of LIST_KEYS) {
-    const wanted = filters[key];
-    if (key === skip || !wanted) continue;
-    if (!valuesOf(item, key).some((v) => wanted.includes(v))) return false;
+    for (const value of filters[key] ?? []) params.append(key, value);
   }
-  if (filters.from || filters.to) {
-    const day = item.date.slice(0, 10);
-    if (!day) return false;
-    if (filters.from && day < filters.from) return false;
-    if (filters.to && day > filters.to) return false;
-  }
-  return true;
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  return params;
 }
 
-/** Narrows entries to the filters: AND between dimensions, OR within one. The free-text `q` is the API's job. */
-export function applyFilters(items: LibraryItem[], filters: LibraryFilters): LibraryItem[] {
-  return items.filter((item) => matches(item, filters));
+/** How many filters are set; a date range counts as one. Search text is not a filter. */
+export function activeFilterCount(filters: LibraryFilters): number {
+  return LIST_KEYS.reduce((n, key) => n + (filters[key]?.length ?? 0), filters.from || filters.to ? 1 : 0);
 }
 
-export type FacetOptions = Record<ListKey, string[]>;
+/** Whether the filters ask for anything: search text, or any filter. With neither, the library shows nothing. */
+export function isSearching(filters: LibraryFilters): boolean {
+  return Boolean(filters.q?.trim()) || activeFilterCount(filters) > 0;
+}
+
+export type FilterOptions = Record<ListKey, string[]>;
 
 /**
- * Chip values for each list filter: those present among entries that pass every *other* filter,
- * so picking one tag still leaves its siblings available to OR in. Selected values always stay listed.
+ * Chip values for each list filter: every value in use, most used first, then any selected value
+ * no longer in use, so it can still be unpicked. Snapshots are not counted in use, yet can be picked.
  */
-export function facetOptions(items: LibraryItem[], filters: LibraryFilters): FacetOptions {
-  const out = {} as FacetOptions;
-  for (const key of LIST_KEYS) {
-    const values = new Set(filters[key] ?? []);
-    for (const item of items) {
-      if (matches(item, filters, key)) valuesOf(item, key).forEach((v) => values.add(v));
-    }
-    out[key] = [...values].sort();
-  }
-  return out;
+export function filterOptions(facets: FacetsDto, filters: LibraryFilters): FilterOptions {
+  const inUse: FilterOptions = {
+    type: [...facets.types.map((f) => f.value), 'snapshot'],
+    tags: facets.tags.map((f) => f.value),
+    service: facets.services.map((f) => f.value),
+  };
+  const withSelected = (key: ListKey) => [...new Set([...inUse[key], ...(filters[key] ?? [])])];
+  return { type: withSelected('type'), tags: withSelected('tags'), service: withSelected('service') };
 }
 
 export type DatePreset = 'today' | 'week' | 'month' | '30d' | '90d';

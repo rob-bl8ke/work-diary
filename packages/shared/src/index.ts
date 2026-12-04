@@ -111,13 +111,25 @@ export interface EntryLinksDto {
 export const SNIPPET_MATCH_START = '';
 export const SNIPPET_MATCH_END = '';
 
-/** One item of GET /search?q=, best match first. */
+/** One item of GET /search. */
 export interface SearchResultDto extends EntrySummaryDto {
   /**
    * Plain-text excerpt of the body around the match, or its opening if only other fields matched.
-   * Matched words are wrapped in SNIPPET_MATCH_START / SNIPPET_MATCH_END.
+   * Matched words are wrapped in SNIPPET_MATCH_START / SNIPPET_MATCH_END. '' without search text.
    */
   snippet: string;
+}
+
+/** The most entries GET /search returns at once. */
+export const SEARCH_RESULT_CAP = 200;
+
+/**
+ * Returned by GET /search: the matching entries, at most SEARCH_RESULT_CAP of them, and how many
+ * matched in all. Best match first for search text; newest first for filters alone.
+ */
+export interface SearchResponseDto {
+  items: SearchResultDto[];
+  total: number;
 }
 
 // POST /ai/enhance/:slug streams server-sent events: unnamed ones carrying the reply's text,

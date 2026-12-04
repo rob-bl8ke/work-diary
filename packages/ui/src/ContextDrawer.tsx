@@ -7,7 +7,7 @@ import {
   fetchAiStatus,
   fetchEntry,
   fetchEntryLinks,
-  fetchLibrary,
+  searchEntries,
   fetchSnapshots,
   removeSourceEvent,
   restoreSnapshot,
@@ -347,7 +347,7 @@ function LinkPicker({ slug, linked }: { slug: string; linked: string[] }) {
   const q = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const results = useQuery({
     queryKey: ['link-picker', q],
-    queryFn: () => fetchLibrary(q),
+    queryFn: () => searchEntries({ q, type: ['event'] }),
     enabled: q !== '',
   });
   const add = useMutation({
@@ -356,7 +356,7 @@ function LinkPicker({ slug, linked }: { slug: string; linked: string[] }) {
       void queryClient.invalidateQueries({ queryKey: ['entry-links'] });
     },
   });
-  const events = (results.data ?? []).filter((r) => r.type === 'event' && !linked.includes(r.slug));
+  const events = (results.data?.items ?? []).filter((r) => !linked.includes(r.slug));
 
   return (
     <div className="link-picker">

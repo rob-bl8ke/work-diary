@@ -6,7 +6,12 @@ import Database from 'better-sqlite3';
 import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { SNIPPET_MATCH_END, SNIPPET_MATCH_START, type SearchResultDto } from '@work-diary/shared';
+import {
+  SNIPPET_MATCH_END,
+  SNIPPET_MATCH_START,
+  type SearchResponseDto,
+  type SearchResultDto,
+} from '@work-diary/shared';
 import { AppModule } from '../app.module';
 
 describe('Search index (HTTP)', () => {
@@ -66,7 +71,7 @@ describe('Search index (HTTP)', () => {
 
   async function search(app: INestApplication, q: string): Promise<SearchResultDto[]> {
     const res = await supertest(app.getHttpServer()).get('/search').query({ q }).expect(200);
-    return res.body;
+    return res.body.items;
   }
 
   async function searchSlugs(app: INestApplication, q: string): Promise<string[]> {
@@ -181,16 +186,148 @@ describe('Search index (HTTP)', () => {
     });
 
     it.each(['/search', '/search?q=', '/search?q=%20%20', '/search?q=-%22*', '/search?q=a&q=b'])(
-      'returns no results for %s',
+      'returns no results for %s, which has neither search text nor filters',
       async (url) => {
         await writeEntry('2025-01-01T0800-a', '2025-01-01T08:00', { body: 'a b c' });
 
         const app = await startApp();
         const res = await supertest(app.getHttpServer()).get(url).expect(200);
 
-        expect(res.body).toEqual([]);
+        expect(res.body).toEqual({ items: [], total: 0 });
       },
     );
+  });
+
+  describe('GET /search with filters', () => {
+    async function find(app: INestApplication, query: Record<string, string | string[]>): Promise<SearchResponseDto> {
+      const res = await supertest(app.getHttpServer()).get('/search').query(query).expect(200);
+      return res.body;
+    }
+    const slugsOf = (response: SearchResponseDto) => response.items.map((item) => item.slug);
+
+    it('returns the entries of a type alone, newest first and without snippets', async () => {
+      await writeEntry('2025-01-01T0800-old-note', '2025-01-01T08:00', { frontmatter: ['type: note', 'title: Old'] });
+      await writeEntry('2025-03-01T0800-new-note', '2025-03-01T08:00', { frontmatter: ['type: note', 'title: New'] });
+      await writeEntry('2025-02-01T0800-event', '2025-02-01T08:00');
+
+      const app = await startApp();
+      const found = await find(app, { type: 'note' });
+
+      expect(slugsOf(found)).toEqual(['2025-03-01T0800-new-note', '2025-01-01T0800-old-note']);
+      expect(found.total).toBe(2);
+      expect(found.items[0]).toMatchObject({ title: 'New', type: 'note', snippet: '' });
+    });
+
+    it('matches any of the tags asked for, under their normalised name', async () => {
+      await writeEntry('2025-01-01T0800-written', '2025-01-01T08:00', { frontmatter: ['type: note', 'title: A', 'tags: [Front End]'] });
+      await writeEntry('2025-01-02T0800-ops', '2025-01-02T08:00', { frontmatter: ['type: note', 'title: B', 'tags: [ops, kafka]'] });
+      await writeEntry('2025-01-03T0800-none', '2025-01-03T08:00', { frontmatter: ['type: note', 'title: C', 'tags: [perf]'] });
+
+      const app = await startApp();
+
+      expect(slugsOf(await find(app, { tags: ['front-end', 'kafka'] }))).toEqual([
+        '2025-01-02T0800-ops',
+        '2025-01-01T0800-written',
+      ]);
+    });
+
+    it('matches a service held as a string or in a list', async () => {
+      await writeEntry('2025-01-01T0800-one', '2025-01-01T08:00', { frontmatter: ['type: note', 'title: A', 'service: billing'] });
+      await writeEntry('2025-01-02T0800-many', '2025-01-02T08:00', { frontmatter: ['type: note', 'title: B', 'service: [web, billing]'] });
+      await writeEntry('2025-01-03T0800-other', '2025-01-03T08:00', { frontmatter: ['type: note', 'title: C', 'service: web'] });
+
+      const app = await startApp();
+
+      expect(slugsOf(await find(app, { service: 'billing' }))).toEqual(['2025-01-02T0800-many', '2025-01-01T0800-one']);
+    });
+
+    it('keeps entries dated within the range, both days included', async () => {
+      await writeEntry('2025-01-31T2300-before', '2025-01-31T23:00');
+      await writeEntry('2025-02-01T0000-first', '2025-02-01T00:00');
+      await writeEntry('2025-02-28T2359-last', '2025-02-28T23:59');
+      await writeEntry('2025-03-01T0000-after', '2025-03-01T00:00');
+      await writeVaultFile('undated.md', markdown(['type: event', 'title: Undated']));
+
+      const app = await startApp();
+
+      expect(slugsOf(await find(app, { from: '2025-02-01', to: '2025-02-28' }))).toEqual([
+        '2025-02-28T2359-last',
+        '2025-02-01T0000-first',
+      ]);
+      expect(slugsOf(await find(app, { from: '2025-02-15' }))).toEqual(['2025-03-01T0000-after', '2025-02-28T2359-last']);
+    });
+
+    it('returns at most 200 entries, with how many matched in all', async () => {
+      for (let day = 1; day <= 250; day++) {
+        const date = new Date(Date.UTC(2025, 0, day));
+        const ymd = date.toISOString().slice(0, 10);
+        await writeEntry(`${ymd}T0800-entry`, `${ymd}T08:00`, { frontmatter: ['type: note', 'title: Capped'] });
+      }
+
+      const app = await startApp();
+      const byFilter = await find(app, { type: 'note' });
+      const byText = await find(app, { q: 'capped' });
+
+      expect(byFilter.items).toHaveLength(200);
+      expect(byFilter.total).toBe(250);
+      expect(byFilter.items[0]!.slug).toBe('2025-09-07T0800-entry');
+      expect(byText.items).toHaveLength(200);
+      expect(byText.total).toBe(250);
+    });
+
+    it('includes snapshots only when their type is asked for', async () => {
+      await writeEntry('2025-01-01T0800-adr', '2025-01-01T08:00', { frontmatter: ['type: adr', 'title: Live'] });
+      await writeEntry('2025-01-02T0800-snap', '2025-01-02T08:00', {
+        frontmatter: ['type: snapshot', 'title: Frozen', 'snapshot-of: 2025-01-01T0800-adr'],
+      });
+
+      const app = await startApp();
+
+      expect(slugsOf(await find(app, { from: '2025-01-01' }))).toEqual(['2025-01-01T0800-adr']);
+      expect(slugsOf(await find(app, { type: ['adr', 'snapshot'] }))).toEqual([
+        '2025-01-02T0800-snap',
+        '2025-01-01T0800-adr',
+      ]);
+    });
+
+    it('ignores a date bound that is not a YYYY-MM-DD day', async () => {
+      await writeEntry('2025-01-01T0800-note', '2025-01-01T08:00', { frontmatter: ['type: note', 'title: A'] });
+
+      const app = await startApp();
+
+      expect(await find(app, { from: 'last week' })).toEqual({ items: [], total: 0 });
+      expect(slugsOf(await find(app, { type: 'note', from: 'last week', to: '2024-13-99x' }))).toEqual([
+        '2025-01-01T0800-note',
+      ]);
+    });
+
+    it('combines search text with filters, ranked by relevance', async () => {
+      const filler = 'unrelated words about deployment pipelines and release trains '.repeat(20);
+      await writeEntry('2025-01-01T0800-strong', '2025-01-01T08:00', {
+        frontmatter: ['type: adr', 'title: A', 'tags: [ops]'],
+        body: 'retry retry retry',
+      });
+      await writeEntry('2025-06-01T0800-weak', '2025-06-01T08:00', {
+        frontmatter: ['type: adr', 'title: B', 'tags: [ops]'],
+        body: `${filler} retry ${filler}`,
+      });
+      await writeEntry('2025-07-01T0800-wrong-tag', '2025-07-01T08:00', {
+        frontmatter: ['type: adr', 'title: C', 'tags: [perf]'],
+        body: 'retry retry retry',
+      });
+      await writeEntry('2025-08-01T0800-wrong-type', '2025-08-01T08:00', {
+        frontmatter: ['type: note', 'title: D', 'tags: [ops]'],
+        body: 'retry retry retry',
+      });
+      await writeEntry('2025-09-01T0800-no-match', '2025-09-01T08:00', { frontmatter: ['type: adr', 'title: E', 'tags: [ops]'] });
+
+      const app = await startApp();
+      const found = await find(app, { q: 'retry', type: 'adr', tags: 'ops' });
+
+      expect(slugsOf(found)).toEqual(['2025-01-01T0800-strong', '2025-06-01T0800-weak']);
+      expect(found.total).toBe(2);
+      expect(found.items[0]!.snippet).toContain(`${SNIPPET_MATCH_START}retry${SNIPPET_MATCH_END}`);
+    });
   });
 
   /** Nothing serves links over HTTP yet, so these read the table from the database file. */

@@ -131,7 +131,7 @@ describe('EntriesController (HTTP)', () => {
       expect(await fs.readFile(path.join(folder, `${slug}.md`), 'utf-8')).toContain('title: Zebra crossing');
       expect((await fs.readdir(folder)).filter((f) => f.includes('zebra'))).toEqual([]);
       const found = await http().get('/search?q=zebra').expect(200);
-      expect(found.body).toMatchObject([{ slug, title: 'Zebra crossing' }]);
+      expect(found.body.items).toMatchObject([{ slug, title: 'Zebra crossing' }]);
       const listed = await http().get('/entries').expect(200);
       expect(listed.body).toContainEqual(expect.objectContaining({ slug, title: 'Zebra crossing' }));
     });

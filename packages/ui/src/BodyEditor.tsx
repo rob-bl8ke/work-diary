@@ -2,7 +2,7 @@ import Editor, { loader, type OnMount } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/editor/editor.worker?worker';
 import { useEffect, useRef } from 'react';
-import { fetchLibrary } from './api';
+import { fetchEntries } from './api';
 import { linkSuggestions, openLinkAt } from './linkMenu';
 
 // Bundle Monaco instead of fetching it from a CDN: the diary works offline.
@@ -26,7 +26,7 @@ function offerLinks(editor: Parameters<OnMount>[0], slug: string): monaco.IDispo
       if (!open) return { suggestions: [] };
       const range = new monaco.Range(position.lineNumber, open.startColumn, position.lineNumber, open.endColumn);
       return {
-        suggestions: linkSuggestions(await fetchLibrary(undefined), slug).map((suggestion, i) => ({
+        suggestions: linkSuggestions(await fetchEntries(), slug).map((suggestion, i) => ({
           label: { label: suggestion.title, description: suggestion.detail },
           kind: monaco.languages.CompletionItemKind.File,
           filterText: suggestion.filterText,

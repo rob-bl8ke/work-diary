@@ -263,6 +263,13 @@ body {
   border-radius: 9px;
 }
 
+.library-prompt,
+.library-notice {
+  flex: none;
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+}
+
 .library-scroll {
   flex: 1;
   min-height: 0;

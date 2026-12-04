@@ -57,10 +57,11 @@ const server = setupServer(
           body: 'Live body',
         }),
   ),
-  http.get('*/entries', ({ request }) => {
+  http.get('*/search', ({ request }) => {
     libraryRequests.push(new URL(request.url).search);
-    return HttpResponse.json([]);
+    return HttpResponse.json({ items: [], total: 0 });
   }),
+  http.get('*/facets', () => HttpResponse.json({ tags: [], types: [{ value: 'adr', count: 1 }], services: [] })),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -182,16 +183,14 @@ describe('viewing a snapshot', () => {
 
 describe('library', () => {
   it('leaves snapshots out by default, yet always offers the snapshot chip', async () => {
-    await renderAt('/');
-    await screen.findByText('No entries yet.');
-    expect(libraryRequests.at(-1)).toBe('');
-    await userEvent.click(screen.getByRole('button', { name: /Filters/ }));
-    expect(screen.getByRole('button', { name: 'snapshot', pressed: false })).toBeInTheDocument();
+    await renderAt('/?type=adr');
+    await vi.waitFor(() => expect(libraryRequests.at(-1)).toBe('?type=adr'));
+    expect(await screen.findByRole('button', { name: 'snapshot', pressed: false })).toBeInTheDocument();
   });
 
   it('includes snapshots, with the chip pressed, when filtered by type snapshot', async () => {
     await renderAt('/?type=snapshot');
-    await vi.waitFor(() => expect(libraryRequests.at(-1)).toBe('?include=snapshots'));
+    await vi.waitFor(() => expect(libraryRequests.at(-1)).toBe('?type=snapshot'));
     expect(await screen.findByRole('button', { name: 'snapshot', pressed: true })).toBeInTheDocument();
   });
 });

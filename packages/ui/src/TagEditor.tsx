@@ -38,7 +38,7 @@ export function TagEditor({ tags, onChange, linked = false, addOnBlur = false }:
       {tags.map((tag) => (
         <span key={tag} className="tag">
           {linked ? (
-            <Link to="/" search={{ tags: [tag] }}>
+            <Link to="/" search={{ tags: [normaliseTag(tag)] }}>
               {tag}
             </Link>
           ) : (

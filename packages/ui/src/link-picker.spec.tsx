@@ -28,14 +28,18 @@ const hit = (slug: string, title: string) => ({
 
 let sourceEvents: string[];
 let searchQueries: string[];
+let searchTypes: string[][];
 let posted: unknown[];
 let deleted: string[];
 
 const server = setupServer(
   http.get('*/entries', () => HttpResponse.json([])),
   http.get('*/search', ({ request }) => {
-    searchQueries.push(new URL(request.url).searchParams.get('q') ?? '');
-    return HttpResponse.json([hit('evt-a', 'First event'), hit('evt-b', 'Second event')]);
+    const params = new URL(request.url).searchParams;
+    searchQueries.push(params.get('q') ?? '');
+    searchTypes.push(params.getAll('type'));
+    const items = [hit('evt-a', 'First event'), hit('evt-b', 'Second event')];
+    return HttpResponse.json({ items, total: items.length });
   }),
   http.post('*/entries/:slug/source-events', async ({ request }) => {
     const body = (await request.json()) as { slug: string };
@@ -67,6 +71,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   sourceEvents = [];
   searchQueries = [];
+  searchTypes = [];
   posted = [];
   deleted = [];
 });
@@ -120,6 +125,7 @@ describe('link picker', () => {
 
     expect(posted).toEqual([{ slug: 'evt-a' }]);
     expect(searchQueries).toEqual(['event']);
+    expect(searchTypes).toEqual([['event']]); // the API leaves out what is not an event
     expect(await panel.findByRole('link', { name: 'Title of evt-a' })).toBeInTheDocument();
     expect(panel.queryByText('No source events.')).not.toBeInTheDocument();
   });

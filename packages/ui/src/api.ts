@@ -1,19 +1,25 @@
-import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResultDto, UpdateTagsDto } from '@work-diary/shared';
+import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResponseDto, SearchResultDto, UpdateTagsDto } from '@work-diary/shared';
+import { searchParams, type LibraryFilters } from './filters';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
 
+/** Every entry newest-first, snapshots left out: for suggestions, not for the library. */
+export async function fetchEntries(): Promise<EntrySummaryDto[]> {
+  const res = await fetch('/entries');
+  if (!res.ok) throw new Error(`/entries responded ${res.status}`);
+  return (await res.json()) as EntrySummaryDto[];
+}
+
 /**
- * All entries newest-first, or BM25-ranked matches for `q` (blank means no search).
- * Snapshots are left out unless `includeSnapshots`.
+ * The entries matching the search text and filters, best match first for text and newest first
+ * otherwise, capped by the API, with how many matched in all. Snapshots come only when their type is picked.
  */
-export async function fetchLibrary(raw: string | undefined, includeSnapshots = false): Promise<LibraryItem[]> {
-  const q = raw?.trim();
-  const include = includeSnapshots ? 'include=snapshots' : '';
-  const url = q ? `/search?q=${encodeURIComponent(q)}${include && `&${include}`}` : `/entries${include && `?${include}`}`;
+export async function searchEntries(filters: LibraryFilters): Promise<SearchResponseDto> {
+  const url = `/search?${searchParams(filters)}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
-  return (await res.json()) as LibraryItem[];
+  return (await res.json()) as SearchResponseDto;
 }
 
 /** Every tag, type and service in use, with entry counts, most used first. Snapshots are not counted. */

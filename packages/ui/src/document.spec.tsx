@@ -153,16 +153,19 @@ describe('document view', () => {
 
   it('shows the new title in the Library without a reload', async () => {
     server.use(
-      http.get('*/entries', () =>
-        HttpResponse.json([{ slug: SLUG, date: '2026-10-02T14:30', type: 'note', title: stored.frontmatter.title, tags: [], service: '', author: '' }]),
+      http.get('*/search', () =>
+        HttpResponse.json({
+          items: [{ slug: SLUG, date: '2026-10-02T14:30', type: 'note', title: stored.frontmatter.title, tags: [], service: '', author: '', snippet: '' }],
+          total: 1,
+        }),
       ),
     );
-    const { router } = await renderAt('/');
+    const { router } = await renderAt('/?q=react');
     expect(await screen.findByText('Decided on React')).toBeInTheDocument();
     await router.navigate({ to: '/entries/$slug', params: { slug: SLUG } });
     await retitle();
 
-    await router.navigate({ to: '/' });
+    await router.navigate({ to: '/', search: { q: 'react' } });
     expect(await screen.findByText('Decided on React again')).toBeInTheDocument();
   });
 

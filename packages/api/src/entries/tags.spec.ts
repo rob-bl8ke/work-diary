@@ -161,7 +161,7 @@ describe('Tags (HTTP)', () => {
     await putTags(NOTE, ['observability']).expect(200);
 
     expect((await http().get('/entries')).body[0].tags).toEqual(['observability']);
-    expect((await http().get('/search?q=observability')).body.map((r: { slug: string }) => r.slug)).toEqual([NOTE]);
+    expect((await http().get('/search?q=observability')).body.items.map((r: { slug: string }) => r.slug)).toEqual([NOTE]);
   });
 
   it('allows tagging an event', async () => {

@@ -116,12 +116,12 @@ describe('Snapshots (HTTP)', () => {
       expect(list.body.map((e: { slug: string }) => e.slug)).toContain(ADR);
       expect(list.body.map((e: { type: string }) => e.type)).not.toContain('snapshot');
       const search = await http().get('/search').query({ q: 'chose' }).expect(200);
-      expect(search.body.map((e: { slug: string }) => e.slug)).toEqual([ADR]);
+      expect(search.body.items.map((e: { slug: string }) => e.slug)).toEqual([ADR]);
 
       const withSnaps = await http().get('/entries').query({ include: 'snapshots' }).expect(200);
       expect(withSnaps.body.map((e: { slug: string }) => e.slug)).toContain(snap.body.slug);
       const searchWith = await http().get('/search').query({ q: 'chose', include: 'snapshots' }).expect(200);
-      expect(searchWith.body).toHaveLength(2);
+      expect(searchWith.body.items).toHaveLength(2);
     });
   });
 
