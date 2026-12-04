@@ -1,5 +1,5 @@
 /** The artifact types that can be enhanced. Events are immutable and snapshots are frozen. */
-export type EnhanceableType = 'adr' | 'plan' | 'note';
+export type EnhanceableType = 'adr' | 'plan' | 'note' | 'template';
 
 // Applying a reply replaces the artifact's body with it, so it must be the whole body.
 const SHARED_RULES = `You are improving one artifact in a developer's work diary.
@@ -12,6 +12,7 @@ const TYPE_RULES: Record<EnhanceableType, string> = {
   adr: `The artifact is an architecture decision record. Identify any of the required sections ## Context, ## Decision and ## Consequences that are missing, and add them. Write content for sections that are empty or thin. If there is no ## Alternatives Considered section and the evidence shows other options, add one.`,
   plan: `The artifact is an implementation plan. Identify unstated assumptions, missing steps, unclear ownership and unaddressed risks, and work them into a revised plan, expanding or restructuring it where that helps.`,
   note: `The artifact is a note. Improve the clarity and structure of its prose without changing what it says. Add a heading hierarchy if it has none. If the note is long, open it with a brief summary paragraph.`,
+  template: `The artifact is a template: a document with placeholders such as {{name}} that are filled in later. Improve the clarity and structure of its prose without changing what it says. Keep every placeholder exactly as written, including those inside code blocks: do not rename, remove, add or fill in any.`,
 };
 
 export function isEnhanceable(type: string): type is EnhanceableType {

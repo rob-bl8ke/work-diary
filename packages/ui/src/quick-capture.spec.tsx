@@ -84,10 +84,10 @@ describe('quick capture', () => {
     expect(await openModal()).toBeInTheDocument();
   });
 
-  it('E, A, P, N pre-select the entry type', async () => {
+  it('E, A, P, N, T pre-select the entry type', async () => {
     await renderAt('/');
     await openModal();
-    for (const [key, name] of [['e', 'Event'], ['a', 'ADR'], ['p', 'Plan'], ['n', 'Note']] as const) {
+    for (const [key, name] of [['e', 'Event'], ['a', 'ADR'], ['p', 'Plan'], ['n', 'Note'], ['t', 'Template']] as const) {
       await userEvent.keyboard(key);
       expect(screen.getByRole('radio', { name })).toBeChecked();
     }
@@ -116,6 +116,18 @@ describe('quick capture', () => {
     expect(await screen.findByRole('textbox', { name: 'Editor' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(posts).toEqual([{ type: 'event', title: 'Chose Postgres', tags: ['db', 'infra'], service: 'api' }]);
+    expect(router.state.location.pathname).toBe(`/entries/${SLUG}`);
+  });
+
+  it('creates a template and opens it ready to write', async () => {
+    const router = await renderAt('/');
+    await openModal();
+    await userEvent.click(screen.getByRole('radio', { name: 'Template' }));
+    await userEvent.type(screen.getByLabelText('Title'), 'Release steps');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('');
+    expect(posts).toEqual([{ type: 'template', title: 'Release steps' }]);
     expect(router.state.location.pathname).toBe(`/entries/${SLUG}`);
   });
 

@@ -230,6 +230,7 @@ describe('POST /ai/enhance/:slug', () => {
       ['adr', ['## Context', '## Decision', '## Consequences', '## Alternatives Considered']],
       ['plan', ['unstated assumptions', 'missing steps', 'ownership', 'risks']],
       ['note', ['prose', 'heading hierarchy', 'summary']],
+      ['template', ['prose', 'placeholder', 'exactly as written']],
     ])('instructs the model specifically for the %s type', async (type, topics) => {
       const { provider, requests } = stubProvider('ok');
       await startApp(provider);
@@ -244,11 +245,11 @@ describe('POST /ai/enhance/:slug', () => {
       await startApp(provider);
 
       const systems = new Set<string>();
-      for (const type of ['adr', 'plan', 'note']) {
+      for (const type of ['adr', 'plan', 'note', 'template']) {
         systems.add((await requestFor(await createEntry({ type }), requests)).system);
       }
 
-      expect(systems.size).toBe(3);
+      expect(systems.size).toBe(4);
     });
 
     it('returns 422 for an artifact whose frontmatter cannot be read', async () => {

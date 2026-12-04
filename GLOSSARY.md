@@ -10,7 +10,23 @@ A time-stamped, immutable log entry recording something that happened: a decisio
 
 A structured, living document purposefully composed and revisited over time. Examples: ADRs, implementation plans, architectural notes, decision histories. An artifact may have a lifecycle status and may reference the events it emerged from. Unlike events, artifacts evolve — they are edited, their status changes, and they may be snapshotted.
 
-**Frontmatter type values**: `adr`, `plan`, `note`, `snapshot`, or any custom string
+**Frontmatter type values**: `adr`, `plan`, `note`, `template`, `snapshot`, or any custom string
+
+## Template
+
+An artifact whose body holds placeholders, to be filled in on demand to produce rendered Markdown. Filling a template in never changes the template itself. It is a type of its own, not a kind of note.
+
+The research notes (`docs/research/bootstrap-content.md`) use "template" for the starter body of a new ADR. That is a different idea: it is copied into a new entry once, and is not a Template.
+
+**Frontmatter type value**: `template`
+
+## Placeholder
+
+A spot in a template's body, written `{{name}}` by default, that stands for a value supplied when the template is filled in. The same name may appear in several placeholders.
+
+## Variable
+
+A named value that a template asks for. Each distinct placeholder name is one variable, and its value goes into every placeholder of that name. Values are never saved.
 
 ## Snapshot
 

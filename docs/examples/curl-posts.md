@@ -17,7 +17,7 @@ The [checklist](#checklist) at the end maps each criterion to a section.
 | `GET` | `/entries/:slug` | Reads one entry | `200` |
 | `PUT` | `/entries/:slug` | Updates frontmatter and body | `200` |
 | `DELETE` | `/entries/:slug` | Deletes one entry | `204` |
-| `POST` | `/ai/enhance/:slug` | Streams an AI revision of an `adr`, `plan`, or `note`; changes no files | `200` |
+| `POST` | `/ai/enhance/:slug` | Streams an AI revision of an `adr`, `plan`, `note`, or `template`; changes no files | `200` |
 
 The examples assume PowerShell 7 and two terminals, both in the repo root:
 

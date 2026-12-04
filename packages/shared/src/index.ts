@@ -1,4 +1,4 @@
-export type EntryType = 'event' | 'adr' | 'plan' | 'note' | 'snapshot';
+export type EntryType = 'event' | 'adr' | 'plan' | 'note' | 'template' | 'snapshot';
 
 export interface BaseFrontmatter {
   id: string;
@@ -35,6 +35,12 @@ export interface NoteFrontmatter extends BaseFrontmatter {
   'source-events'?: string[];
 }
 
+export interface TemplateFrontmatter extends BaseFrontmatter {
+  type: 'template';
+  status?: string;
+  'source-events'?: string[];
+}
+
 export interface SnapshotFrontmatter extends BaseFrontmatter {
   type: 'snapshot';
   'snapshot-of': string;
@@ -46,6 +52,7 @@ export type EntryFrontmatter =
   | AdrFrontmatter
   | PlanFrontmatter
   | NoteFrontmatter
+  | TemplateFrontmatter
   | SnapshotFrontmatter;
 
 /** POST /entries request body */

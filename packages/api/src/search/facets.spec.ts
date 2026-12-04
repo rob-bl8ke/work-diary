@@ -80,6 +80,19 @@ describe('Facets (HTTP)', () => {
     expect((await getFacets()).tags.map((tag) => tag.value)).toEqual(['apple', 'mango', 'zebra']);
   });
 
+  it('counts a newly created template, and the type filter finds only templates', async () => {
+    await writeEntry('2026-10-01T0900-one', ['type: note']);
+    await startApp();
+    const http = () => supertest(app.getHttpServer());
+
+    const { body: created } = await http().post('/entries').send({ type: 'template', title: 'Release steps' }).expect(201);
+
+    expect(await fs.readFile(fileOf(created.slug), 'utf-8')).toContain('type: template');
+    expect((await getFacets()).types).toContainEqual({ value: 'template', count: 1 });
+    const { body: found } = await http().get('/search').query({ type: 'template' }).expect(200);
+    expect(found.items.map((item: { slug: string }) => item.slug)).toEqual([created.slug]);
+  });
+
   it('leaves snapshots out', async () => {
     await writeEntry('2026-10-01T0900-live', ['type: adr', 'tags: [frontend]', 'service: my-api']);
     await writeEntry('2026-10-02T0900-frozen', [

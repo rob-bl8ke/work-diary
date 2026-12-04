@@ -94,7 +94,7 @@ async function open() {
 }
 
 describe('Enhance button', () => {
-  it.each(['adr', 'plan', 'note'])('is offered on %s entries', async (t) => {
+  it.each(['adr', 'plan', 'note', 'template'])('is offered on %s entries', async (t) => {
     type = t;
     const panel = await open();
     expect(await panel.findByRole('button', { name: 'Enhance' })).toBeEnabled();

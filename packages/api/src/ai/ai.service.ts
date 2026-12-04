@@ -53,7 +53,7 @@ export class AiService {
     const raw = await this.entries.readRaw(slug);
     const { type, sourceEvents } = parseArtifact(slug, raw);
     if (!isEnhanceable(type)) {
-      throw new BadRequestException('Only adr, plan and note entries can be enhanced');
+      throw new BadRequestException('Only adr, plan, note and template entries can be enhanced');
     }
     const events = await Promise.all(sourceEvents.map((event) => this.readSourceEvent(event)));
     const provider = this.provider;
