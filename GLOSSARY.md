@@ -25,7 +25,7 @@ The primary service, project, or system a note is associated with. Stored as the
 
 ## Slug
 
-The stable filename identifier for a note, derived from its creation date, time, and title: `YYYY-MM-DDTHHMM-kebab-title`. Example: `2026-10-02T1430-decided-on-react`. Used as the note's `id` value and as the reference key in cross-linking fields (`source-events`, `related-adrs`, `superseded-by`, `snapshot-of`) and in the file path of a Markdown link from one document's body to another. Slugs should not be changed after creation — renaming a file breaks all references to it.
+The stable filename identifier for a note, derived from its creation date, time, and title: `YYYY-MM-DDTHHMM-kebab-title`. Example: `2026-10-02T1430-decided-on-react`. A long title is cut at a word boundary to at most 80 characters, a title with no Latin letters or digits becomes `untitled`, and a slug already taken gains `-2`, `-3`, …; the full title stays in the frontmatter. Used as the note's `id` value and as the reference key in cross-linking fields (`source-events`, `related-adrs`, `superseded-by`, `snapshot-of`) and in the file path of a Markdown link from one document's body to another. Slugs should not be changed after creation — renaming a file breaks all references to it.
 
 ---
 

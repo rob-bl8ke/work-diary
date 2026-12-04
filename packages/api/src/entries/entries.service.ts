@@ -30,11 +30,23 @@ function dateParts(now: Date) {
   };
 }
 
+/** Keeps file names well within file-system limits, including Windows' 260-character paths. */
+const MAX_SLUG_TITLE_LENGTH = 80;
+
+/**
+ * The title part of a slug: cut between words where the title is too long, and `untitled`
+ * where it has no Latin letters or digits.
+ */
 function toSlug(title: string): string {
-  return title
+  const kebab = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
+  if (kebab === '') return 'untitled';
+  if (kebab.length <= MAX_SLUG_TITLE_LENGTH) return kebab;
+  // One character past the limit, so a word that ends exactly on it is kept.
+  const lastBreak = kebab.slice(0, MAX_SLUG_TITLE_LENGTH + 1).lastIndexOf('-');
+  return kebab.slice(0, lastBreak > 0 ? lastBreak : MAX_SLUG_TITLE_LENGTH);
 }
 
 function generateSlug(title: string, now: Date): string {
@@ -108,13 +120,7 @@ export class EntriesService {
 
   async create(dto: CreateEntryDto, options: CreateOptions = {}): Promise<EntryResponseDto> {
     const now = options.now ?? new Date();
-    const slug = generateSlug(options.slugTitle ?? dto.title, now);
-    const filePath = this.slugToPath(slug);
-
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-
-    const base: BaseFrontmatter = {
-      id: slug,
+    const base: Omit<BaseFrontmatter, 'id'> = {
       date: isoDate(now),
       type: dto.type,
       title: dto.title,
@@ -132,12 +138,12 @@ export class EntriesService {
     if (dto['snapshot-of'] !== undefined) extra['snapshot-of'] = dto['snapshot-of'];
     if (dto['snapshot-date'] !== undefined) extra['snapshot-date'] = dto['snapshot-date'];
 
-    const frontmatter = { ...base, ...extra } as EntryFrontmatter;
     const body = dto.body ?? '';
-    const fileContent = stringifyMarkdown(body, frontmatter);
-
-    await fs.writeFile(filePath, fileContent, 'utf-8');
-    this.index.syncFile(filePath);
+    const { slug, frontmatter } = await this.writeNew(
+      generateSlug(options.slugTitle ?? dto.title, now),
+      body,
+      (id) => ({ id, ...base, ...extra }) as EntryFrontmatter,
+    );
 
     return { slug, frontmatter, body };
   }
@@ -156,36 +162,26 @@ export class EntriesService {
       throw new BadRequestException(`A ${liveType} cannot be snapshotted`);
     }
 
-    const base = generateSlug(title.trim(), now);
     const body = `${live.body}
 
 ## Annotations
 `;
-    await fs.mkdir(path.dirname(this.slugToPath(base)), { recursive: true });
+    const { slug: snapshotSlug, frontmatter } = await this.writeNew(
+      generateSlug(title.trim(), now),
+      body,
+      (id) =>
+        ({
+          ...live.frontmatter,
+          id,
+          date: isoDate(now),
+          type: 'snapshot',
+          title: title.trim(),
+          'snapshot-of': slug,
+          'snapshot-date': isoDate(now).slice(0, 10),
+        }) as EntryFrontmatter,
+    );
 
-    // Same title in the same minute (e.g. two quick restores) must not overwrite the first:
-    // 'wx' fails rather than replaces, so concurrent saves cannot clobber each other either.
-    for (let n = 1; ; n++) {
-      const snapshotSlug = n === 1 ? base : `${base}-${n}`;
-      const frontmatter = {
-        ...live.frontmatter,
-        id: snapshotSlug,
-        date: isoDate(now),
-        type: 'snapshot',
-        title: title.trim(),
-        'snapshot-of': slug,
-        'snapshot-date': isoDate(now).slice(0, 10),
-      } as EntryFrontmatter;
-      const filePath = this.slugToPath(snapshotSlug);
-      try {
-        await fs.writeFile(filePath, stringifyMarkdown(body, frontmatter), { encoding: 'utf-8', flag: 'wx' });
-      } catch (err: any) {
-        if (err.code === 'EEXIST') continue;
-        throw err;
-      }
-      this.index.syncFile(filePath);
-      return { slug: snapshotSlug, frontmatter, body: body.trim() };
-    }
+    return { slug: snapshotSlug, frontmatter, body: body.trim() };
   }
 
   /**
@@ -344,6 +340,33 @@ export class EntriesService {
       throw err;
     }
     this.index.syncFile(filePath);
+  }
+
+  /**
+   * Writes a new entry file under `baseSlug`, or with `-2`, `-3`, … appended where that slug is
+   * taken (same title, same minute). It never replaces a file, even when two writes race.
+   */
+  private async writeNew(
+    baseSlug: string,
+    body: string,
+    frontmatterFor: (slug: string) => EntryFrontmatter,
+  ): Promise<{ slug: string; frontmatter: EntryFrontmatter }> {
+    await fs.mkdir(path.dirname(this.slugToPath(baseSlug)), { recursive: true });
+
+    for (let n = 1; ; n++) {
+      const slug = n === 1 ? baseSlug : `${baseSlug}-${n}`;
+      const frontmatter = frontmatterFor(slug);
+      const filePath = this.slugToPath(slug);
+      try {
+        // 'wx' fails rather than replaces an existing file.
+        await fs.writeFile(filePath, stringifyMarkdown(body, frontmatter), { encoding: 'utf-8', flag: 'wx' });
+      } catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
+        throw err;
+      }
+      this.index.syncFile(filePath);
+      return { slug, frontmatter };
+    }
   }
 
   /** Every file access by slug goes through here. A slug that is not plain names no entry. */
