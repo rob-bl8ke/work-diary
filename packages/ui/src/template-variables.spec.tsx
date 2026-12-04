@@ -278,9 +278,49 @@ describe('the Delimiters section', () => {
 
     await unfold(user);
     expect(prefix()).toBeVisible();
-    expect(prefix()).toHaveValue('');
-    expect(prefix()).toHaveAttribute('placeholder', '{{');
-    expect(suffix()).toHaveAttribute('placeholder', '}}');
+    expect(prefix()).toHaveValue('{{');
+    expect(suffix()).toHaveValue('}}');
+  });
+
+  it('holds the defaults as text to edit, so one end can be changed on its own', async () => {
+    const user = await open('{{svc%}');
+    await edit(user);
+    await showVariables(user);
+    await unfold(user);
+    expect(prefix()).toHaveValue('{{');
+
+    await user.type(suffix(), '{Backspace}{Backspace}%}');
+
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+    expect(field('svc')).toBeInTheDocument();
+    await user.click(save());
+    await screen.findByRole('button', { name: 'Edit' });
+    expect(puts[0]!.frontmatter).toEqual({ 'delimiter-prefix': '{{', 'delimiter-suffix': '%}' });
+  });
+
+  it.each([
+    ['typed out', '{{', '}}'],
+    ['left blank', '', ''],
+  ])('counts the defaults %s as no change to a template that sets none', async (_, opening, closing) => {
+    const user = await open('{{svc}}');
+    await setDelimiters(user, opening, closing);
+    await user.click(tab(/^Document$/));
+    await user.type(screen.getByRole('textbox', { name: 'Editor' }), '!');
+
+    await user.click(save());
+    await screen.findByRole('button', { name: 'Edit' });
+
+    expect(puts).toEqual([{ frontmatter: {}, body: '{{svc}}!' }]);
+  });
+
+  it('removes a template’s own pair when the defaults are typed in its place', async () => {
+    const user = await open('{{svc}}', 'template', CUSTOM);
+    await setDelimiters(user, '{{', '}}');
+
+    await user.click(save());
+    await screen.findByRole('button', { name: 'Edit' });
+
+    expect(puts[0]!.frontmatter).toEqual({ 'delimiter-prefix': '', 'delimiter-suffix': '' });
   });
 
   it('shows a template’s own delimiters, which only editing can change', async () => {

@@ -1,8 +1,8 @@
-import { DEFAULT_DELIMITERS, delimiterProblem, delimitersInForce, type Delimiters } from '@work-diary/shared';
+import { delimiterProblem,delimitersInForce, type Delimiters } from '@work-diary/shared';
 import { useId } from 'react';
 
 interface DelimiterSettingsProps {
-  /** The pair as the frontmatter or the draft writes it, '' for one left out. */
+  /** The pair as its fields show it, from the frontmatter or the draft. */
   written: Delimiters;
   /** Absent unless the template is being edited. */
   onChange?: (written: Delimiters) => void;
@@ -33,7 +33,6 @@ export function DelimiterSettings({ written, onChange }: DelimiterSettingsProps)
                 className="field"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={DEFAULT_DELIMITERS[end]}
                 disabled={!onChange}
                 value={written[end]}
                 onChange={(e) => onChange?.({ ...written, [end]: e.target.value })}

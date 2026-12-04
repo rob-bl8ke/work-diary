@@ -9,7 +9,7 @@ interface TemplateVariablesProps {
   body: string;
   /** Whether its tab is the one on screen. */
   shown: boolean;
-  /** The template's delimiters as written, '' for one it leaves out. */
+  /** The template's delimiters as their fields show them. */
   delimiters: Delimiters;
   /** Absent unless the template is being edited. */
   onDelimitersChange?: (delimiters: Delimiters) => void;

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  DEFAULT_DELIMITERS,
   delimiterProblem,
   delimitersInForce,
   extractVariables,
@@ -40,11 +41,22 @@ interface Draft {
   title: string;
   /** What the editor holds: for a snapshot, the annotations only. */
   body: string;
-  /** As the frontmatter writes them, '' for one left out. Only a template's can be edited. */
+  /** As their fields show them. Only a template's can be edited. */
   delimiters: Delimiters;
 }
 
-const sameDelimiters = (a: Delimiters, b: Delimiters) => a.prefix === b.prefix && a.suffix === b.suffix;
+/** What the delimiter fields show: where a template sets none, the defaults, as text to edit. */
+const shownDelimiters = (written: Delimiters): Delimiters =>
+  written.prefix === '' && written.suffix === '' ? { ...DEFAULT_DELIMITERS } : written;
+
+/** What the frontmatter should write for what the fields show: nothing for the defaults. */
+const storedDelimiters = (shown: Delimiters): Delimiters =>
+  shown.prefix === DEFAULT_DELIMITERS.prefix && shown.suffix === DEFAULT_DELIMITERS.suffix ? { prefix: '', suffix: '' } : shown;
+
+function sameDelimiters(a: Delimiters, b: Delimiters): boolean {
+  const [stored, other] = [storedDelimiters(a), storedDelimiters(b)];
+  return stored.prefix === other.prefix && stored.suffix === other.suffix;
+}
 
 /**
  * What editing starts from, and what it leaves alone: a snapshot keeps its frozen text and the
@@ -53,7 +65,7 @@ const sameDelimiters = (a: Delimiters, b: Delimiters) => a.prefix === b.prefix &
 function editingOf({ frontmatter, body }: EntryResponseDto): { original: Draft; frozen: string; titleFixed: boolean } {
   const { frozen, editable } = splitEditable(frontmatter.type, body);
   // A hand-written file may give no title, or a number for one.
-  const original = { title: String(frontmatter.title ?? ''), body: editable, delimiters: writtenDelimiters(frontmatter) };
+  const original = { title: String(frontmatter.title ?? ''), body: editable, delimiters: shownDelimiters(writtenDelimiters(frontmatter)) };
   return { original, frozen, titleFixed: frontmatter.type === 'snapshot' };
 }
 
@@ -123,7 +135,10 @@ export function Document({ slug }: { slug: string }) {
           ...(title === original?.title ? {} : { title: title.trim() }),
           ...(original && sameDelimiters(delimiters, original.delimiters)
             ? {}
-            : { 'delimiter-prefix': delimiters.prefix, 'delimiter-suffix': delimiters.suffix }),
+            : {
+                'delimiter-prefix': storedDelimiters(delimiters).prefix,
+                'delimiter-suffix': storedDelimiters(delimiters).suffix,
+              }),
         },
       ),
     onSuccess: (saved) => {
