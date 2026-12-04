@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import type { EntrySummaryDto } from '@work-diary/shared';
 import {
   addSourceEvent,
+  checkDelete,
   createSnapshot,
   fetchAiStatus,
   fetchEntry,
@@ -14,6 +16,8 @@ import {
   saveEntry,
   streamEnhance,
 } from './api';
+import { DeleteDialog } from './DeleteDialog';
+import { refreshElsewhere } from './entryWrites';
 
 /** Pause after the last keystroke before the picker searches. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -70,7 +74,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
           ×
         </button>
       </div>
-      {liveArtifact ? <VersionHistory slug={slug} /> : null}
+      {liveArtifact ? <VersionHistory key={slug} slug={slug} /> : null}
       {liveArtifact ? <Enhance slug={slug} archived={archived} /> : null}
       {snapshotOf !== undefined ? <SnapshotActions slug={slug} source={snapshotOf} /> : null}
       {/* Until the entry's type is known, an event would flash a Source Events section. */}
@@ -179,7 +183,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
   );
 }
 
-/** Snapshots of the open artifact, and the inline prompt that takes a new one. */
+/** Snapshots of the open artifact, each of which can be deleted, and the inline prompt that takes a new one. */
 function VersionHistory({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState<string | null>(null);
@@ -194,9 +198,33 @@ function VersionHistory({ slug }: { slug: string }) {
   });
   const trimmed = (title ?? '').trim();
 
+  const heading = useRef<HTMLHeadingElement>(null);
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const rereadList = () => queryClient.invalidateQueries({ queryKey: ['snapshots', slug] });
+  // Asked each time, as an entry may have come to link to the snapshot. What it finds opens the dialog.
+  const deleteCheck = useMutation({
+    mutationFn: (snapshot: EntrySummaryDto) => checkDelete(snapshot.slug),
+    // The row may be of a file that has since gone.
+    onError: rereadList,
+  });
+  const closeDelete = () => {
+    deleteCheck.reset();
+    deleteTrigger.current?.focus();
+  };
+  const afterDelete = async (deleted: string) => {
+    await rereadList();
+    queryClient.removeQueries({ queryKey: ['entry', deleted] });
+    refreshElsewhere(queryClient);
+    deleteCheck.reset();
+    // The row, and the button that asked, are gone.
+    heading.current?.focus();
+  };
+
   return (
     <section aria-labelledby="drawer-version-history">
-      <h3 id="drawer-version-history">Version history</h3>
+      <h3 id="drawer-version-history" ref={heading} tabIndex={-1}>
+        Version history
+      </h3>
       {title === null ? (
         <button type="button" className="drawer-action" onClick={() => setTitle('')}>
           Save snapshot
@@ -238,9 +266,32 @@ function VersionHistory({ slug }: { slug: string }) {
               </Link>
               <span className="drawer-date">{snapshot.date.slice(0, 10)}</span>
             </div>
+            <button
+              type="button"
+              className="drawer-action"
+              aria-label={`Delete snapshot ${snapshot.title}`}
+              disabled={deleteCheck.isPending}
+              onClick={(e) => {
+                deleteTrigger.current = e.currentTarget;
+                deleteCheck.mutate(snapshot);
+              }}
+            >
+              Delete
+            </button>
           </li>
         ))}
       </ul>
+      {deleteCheck.isError ? <p role="alert">Could not check whether that snapshot can be deleted.</p> : null}
+      {deleteCheck.data ? (
+        <DeleteDialog
+          slug={deleteCheck.variables.slug}
+          title={deleteCheck.variables.title}
+          noun="snapshot"
+          check={deleteCheck.data}
+          onClose={closeDelete}
+          onDeleted={() => afterDelete(deleteCheck.variables.slug)}
+        />
+      ) : null}
     </section>
   );
 }

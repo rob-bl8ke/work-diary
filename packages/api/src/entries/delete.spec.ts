@@ -168,6 +168,37 @@ describe('Deleting an entry (HTTP)', () => {
     expect(await exists(OTHER_SNAP)).toBe(true);
   });
 
+  it('deletes a single snapshot, leaving its artifact and the other snapshots', async () => {
+    await writeEntry(ADR, 'adr', [], link(OTHER));
+    await snapshotOf(SNAP, ADR, [], link(OTHER));
+    await snapshotOf(SNAP_2, ADR, [], link(OTHER));
+    await writeEntry(OTHER, 'note');
+    await startApp();
+    expect(await check(SNAP)).toEqual({ referrers: [], snapshotCount: 0 });
+
+    await remove(SNAP).expect(204);
+
+    expect(await exists(SNAP)).toBe(false);
+    expect(indexedRows(SNAP)).toEqual([0, 0, 0]);
+    for (const slug of [ADR, SNAP_2]) {
+      expect(await exists(slug)).toBe(true);
+      expect(indexedRows(slug)).toEqual([1, 0, 1]);
+    }
+    const listed = (await http().get(`/api/entries/${ADR}/snapshots`).expect(200)).body as { slug: string }[];
+    expect(listed.map((snapshot) => snapshot.slug)).toEqual([SNAP_2]);
+  });
+
+  it('keeps a snapshot that a live entry links to', async () => {
+    await writeEntry(ADR, 'adr', [], link(SNAP));
+    await snapshotOf(SNAP, ADR);
+    await startApp();
+
+    const res = await remove(SNAP).expect(409);
+
+    expect(res.body.referrers).toMatchObject([{ slug: ADR }]);
+    expect(await exists(SNAP)).toBe(true);
+  });
+
   it('deletes an archived artifact', async () => {
     await writeEntry(ADR, 'adr', ['archived: true']);
     await startApp();

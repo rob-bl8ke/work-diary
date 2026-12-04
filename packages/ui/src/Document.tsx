@@ -11,7 +11,7 @@ import {
   type EntryFrontmatter,
   type EntryResponseDto,
 } from '@work-diary/shared';
-import { useBlocker } from '@tanstack/react-router';
+import { useBlocker, useNavigate } from '@tanstack/react-router';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDrawer, useEntryLinks } from './ContextDrawer';
 import { DeleteDialog } from './DeleteDialog';
@@ -86,6 +86,7 @@ function detailsOf({ type, date }: Partial<Pick<EntryFrontmatter, 'type' | 'date
 /** The reading zone: no search chrome, only the entry. Editing swaps the title for a text box and the rendered body for Monaco, in place. */
 export function Document({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const drawer = useDrawer();
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
   // Read-only until unarchived.
@@ -163,6 +164,14 @@ export function Document({ slug }: { slug: string }) {
     deleteCheck.reset();
     actionsTrigger.current?.focus();
   }, [deleteCheck.reset]);
+  const leaveDeleted = async () => {
+    // Leaves the document first: it would ask again for what is now gone.
+    await navigate({ to: '/', search: (filters) => filters, replace: true });
+    // The entry and its snapshots: nothing of theirs is on the page any more.
+    queryClient.removeQueries({ queryKey: ['entry'], type: 'inactive' });
+    refreshElsewhere(queryClient);
+    void queryClient.invalidateQueries({ queryKey: ['snapshots'] });
+  };
 
   const [view, setView] = useState('document');
   const startEditing = (from: Draft) => {
@@ -277,6 +286,7 @@ export function Document({ slug }: { slug: string }) {
           title={String(entry.data.frontmatter.title ?? slug)}
           check={deleteCheck.data}
           onClose={closeDelete}
+          onDeleted={leaveDeleted}
         />
       ) : null}
       {entry.isPending ? <p>Loading…</p> : null}

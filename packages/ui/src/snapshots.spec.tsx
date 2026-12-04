@@ -27,6 +27,8 @@ const snapFm = () => ({
 let snapshots: EntrySummaryDto[];
 let created: { slug: string; title: unknown }[];
 let restored: string[];
+let deleted: string[];
+let referrers: EntrySummaryDto[];
 let puts: { slug: string; body: string }[];
 let liveBody: string;
 
@@ -50,6 +52,12 @@ const server = setupServer(
     liveBody = 'Frozen text';
     return HttpResponse.json(liveEntry(ADR), { status: 201 });
   }),
+  http.get('/api/entries/:slug/delete-check', () => HttpResponse.json({ referrers, snapshotCount: 0 })),
+  http.delete('/api/entries/:slug', ({ params }) => {
+    deleted.push(params.slug as string);
+    snapshots = snapshots.filter((snapshot) => snapshot.slug !== params.slug);
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.put('/api/entries/:slug', async ({ params, request }) => {
     const { body } = (await request.json()) as { body: string };
     puts.push({ slug: params.slug as string, body });
@@ -72,6 +80,8 @@ beforeEach(() => {
   ];
   created = [];
   restored = [];
+  deleted = [];
+  referrers = [];
   puts = [];
   liveBody = 'Live body';
 });
@@ -145,6 +155,116 @@ describe('saving a snapshot', () => {
     await drawer();
     await screen.findByText('Not referenced anywhere.');
     expect(screen.queryByRole('button', { name: 'Save snapshot' })).not.toBeInTheDocument();
+  });
+});
+
+describe('deleting a snapshot', () => {
+  const rowButton = async (title: string) => (await drawer()).findByRole('button', { name: `Delete snapshot ${title}` });
+  const findDialog = () => screen.findByRole('alertdialog');
+  const press = async (name: string) => userEvent.click(within(await findDialog()).getByRole('button', { name }));
+
+  it('is offered on each row of the version history', async () => {
+    await renderAt(`/entries/${ADR}`);
+    expect(await rowButton('Newer')).toBeEnabled();
+    expect(await rowButton('Older')).toBeEnabled();
+  });
+
+  it('asks to confirm, saying it is permanent', async () => {
+    await renderAt(`/entries/${ADR}`);
+
+    await userEvent.click(await rowButton('Older'));
+
+    expect(await findDialog()).toHaveAccessibleName('Delete snapshot');
+    expect(await findDialog()).toHaveAccessibleDescription(
+      'Permanently delete the snapshot “Older”. This cannot be undone.',
+    );
+    expect(deleted).toEqual([]);
+  });
+
+  it('deletes only that snapshot once confirmed, and refreshes the list', async () => {
+    const router = await renderAt(`/entries/${ADR}`);
+    await userEvent.click(await rowButton('Older'));
+
+    await press('Delete');
+
+    const panel = await drawer();
+    await vi.waitFor(() => expect(panel.queryByRole('link', { name: 'Older' })).not.toBeInTheDocument());
+    expect(panel.getByRole('link', { name: 'Newer' })).toBeInTheDocument();
+    expect(deleted).toEqual(['snap-old']);
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe(`/entries/${ADR}`);
+    expect(panel.getByRole('heading', { name: 'Version history' })).toHaveFocus();
+  });
+
+  it('deletes nothing on Cancel, returning focus to the row', async () => {
+    await renderAt(`/entries/${ADR}`);
+    await userEvent.click(await rowButton('Older'));
+
+    await press('Cancel');
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(deleted).toEqual([]);
+    expect(await rowButton('Older')).toHaveFocus();
+  });
+
+  it('is offered on the snapshots of an archived artifact', async () => {
+    server.use(
+      http.get('/api/entries/:slug', ({ params }) => HttpResponse.json({ ...liveEntry(params.slug as string), archived: true })),
+    );
+    await renderAt(`/entries/${ADR}`);
+    await screen.findByRole('status', { name: 'Archived' });
+
+    expect(await rowButton('Older')).toBeEnabled();
+  });
+
+  it('explains why it is blocked, and closes on following a referrer', async () => {
+    referrers = [summary(ADR, 'Decided', 'adr', '2026-10-03T11:00')];
+    await renderAt(`/entries/${ADR}`);
+    await userEvent.click(await rowButton('Older'));
+
+    const blocked = await findDialog();
+    expect(blocked).toHaveAccessibleName('Cannot delete');
+    expect(within(blocked).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    // Opening it in another tab leaves the dialog where it is.
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}');
+    await user.click(within(blocked).getByRole('link', { name: 'Decided' }));
+    await user.keyboard('{/Control}');
+    expect(blocked).toBeInTheDocument();
+    // The referrer may be the artifact already open.
+    await userEvent.click(within(blocked).getByRole('link', { name: 'Decided' }));
+
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(deleted).toEqual([]);
+  });
+
+  it('says so when the delete fails, keeping the snapshot', async () => {
+    server.use(http.delete('/api/entries/:slug', () => new HttpResponse(null, { status: 500 })));
+    await renderAt(`/entries/${ADR}`);
+    await userEvent.click(await rowButton('Older'));
+
+    await press('Delete');
+
+    expect(await within(await findDialog()).findByRole('alert')).toHaveTextContent('Could not delete this snapshot.');
+    expect((await drawer()).getByRole('link', { name: 'Older' })).toBeInTheDocument();
+  });
+
+  it('says so when it cannot check, and reads the list again', async () => {
+    server.use(
+      http.get('/api/entries/:slug/delete-check', () => {
+        // Gone already, say deleted outside the app.
+        snapshots = snapshots.filter((snapshot) => snapshot.slug !== 'snap-old');
+        return new HttpResponse(null, { status: 404 });
+      }),
+    );
+    await renderAt(`/entries/${ADR}`);
+
+    await userEvent.click(await rowButton('Older'));
+
+    const panel = await drawer();
+    expect(await panel.findByRole('alert')).toHaveTextContent('Could not check whether that snapshot can be deleted.');
+    await vi.waitFor(() => expect(panel.queryByRole('link', { name: 'Older' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 });
 

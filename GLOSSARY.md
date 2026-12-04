@@ -51,7 +51,7 @@ A named value that a template asks for. Each distinct placeholder name is one va
 
 A frozen, point-in-time copy of an artifact at a meaningful milestone (e.g. "the state of this ADR when we shipped v2"). The live artifact continues evolving in its own file; the snapshot preserves the state at the moment it was taken. Git history provides automatic version tracking; explicit snapshots mark semantically significant points.
 
-A snapshot belongs to its artifact alone: it is reached only through that artifact, never listed in the library or search, and its tags are not counted among the tags in use. Deleting the artifact deletes its snapshots; archiving the artifact leaves them as they are. A reference written in a snapshot never stands in the way of deleting what it points at: it becomes a broken link.
+A snapshot belongs to its artifact alone: it is reached only through that artifact, never listed in the library or search, and its tags are not counted among the tags in use. A single snapshot can be deleted from its artifact, as long as no entry other than a snapshot refers to it. Deleting the artifact deletes its snapshots; archiving the artifact leaves them as they are. A reference written in a snapshot never stands in the way of deleting what it points at: it becomes a broken link.
 
 **Frontmatter type value**: `snapshot`  
 **Key field**: `snapshot-of` — the slug of the artifact being snapshotted
