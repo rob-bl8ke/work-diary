@@ -57,6 +57,9 @@ const TRANSFORMS: ReadonlyMap<string, Transform> = new Map<string, Transform>([
   ['pad_right', pad('padEnd')],
 ]);
 
+/** The names of the built-in transforms, those alike next to each other. */
+export const TRANSFORM_NAMES: readonly string[] = [...TRANSFORMS.keys()];
+
 /** One pipe and what follows it, up to the next pipe that is not inside quotes. */
 const SEGMENT = /\|((?:"[^"]*"|'[^']*'|[^|"'])*)/g;
 

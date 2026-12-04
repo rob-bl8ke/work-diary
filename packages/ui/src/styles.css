@@ -1293,3 +1293,9 @@ body {
 .tag-count {
   color: var(--text-secondary);
 }
+
+/* A placeholder in a template's editor. */
+.template-placeholder {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-radius: 2px;
+}

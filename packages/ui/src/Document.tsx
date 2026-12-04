@@ -259,7 +259,12 @@ export function Document({ slug }: { slug: string }) {
                     {editing ? (
                       <div className="document-editor">
                         <Suspense fallback={<p>Loading editor…</p>}>
-                          <BodyEditor slug={slug} value={draft.body} onChange={(body) => setDraft((d) => d && { ...d, body })} />
+                          <BodyEditor
+                            slug={slug}
+                            value={draft.body}
+                            onChange={(body) => setDraft((d) => d && { ...d, body })}
+                            delimiters={templateBody === undefined ? undefined : { prefix, suffix }}
+                          />
                         </Suspense>
                       </div>
                     ) : (

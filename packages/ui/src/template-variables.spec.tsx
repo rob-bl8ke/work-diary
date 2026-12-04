@@ -10,8 +10,8 @@ import { createAppQueryClient, Providers } from './providers';
 
 // Monaco needs a real browser; a textarea stands in for its value/onChange contract.
 vi.mock('./BodyEditor', () => ({
-  default: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-    <textarea aria-label="Editor" value={value} onChange={(e) => onChange(e.target.value)} />
+  default: ({ value, onChange, delimiters }: { value: string; onChange: (v: string) => void; delimiters?: object }) => (
+    <textarea aria-label="Editor" data-delimiters={JSON.stringify(delimiters)} value={value} onChange={(e) => onChange(e.target.value)} />
   ),
 }));
 // So does Mermaid.
@@ -420,5 +420,42 @@ describe('the Delimiters section', () => {
 
     expect(section()).toHaveTextContent('{{ }}');
     expect(field('svc')).toBeInTheDocument();
+  });
+});
+
+describe('editor help', () => {
+  /** The delimiters the editor is given to help with placeholders, if any. */
+  const helpedWith = async () => (await screen.findByRole('textbox', { name: 'Editor' })).getAttribute('data-delimiters');
+
+  it.each([
+    ['the defaults', {}, { prefix: '{{', suffix: '}}' }],
+    ['its own delimiters', { 'delimiter-prefix': '<<', 'delimiter-suffix': '>>' }, { prefix: '<<', suffix: '>>' }],
+  ])('is given to a template editor with %s', async (_name, fields, expected) => {
+    const user = await open('Body', 'template', fields);
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+    expect(JSON.parse((await helpedWith())!)).toEqual(expected);
+  });
+
+  it('follows the delimiters as they are changed', async () => {
+    const user = await open('Body');
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByRole('textbox', { name: 'Editor' });
+    await showVariables(user);
+    await user.click(within(panel()).getByText('Delimiters'));
+    for (const [name, text] of [['Prefix', '<<'], ['Suffix', '>>']] as const) {
+      await user.clear(field(name));
+      await user.type(field(name), text);
+    }
+    await user.click(tab(/^Document/));
+
+    expect(JSON.parse((await helpedWith())!)).toEqual({ prefix: '<<', suffix: '>>' });
+  });
+
+  it('is not given to the editor of a note', async () => {
+    const user = await open('Body {{svc}}', 'note');
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+    expect(await helpedWith()).toBeNull();
   });
 });
