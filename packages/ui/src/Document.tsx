@@ -121,10 +121,9 @@ export function Document({ slug }: { slug: string }) {
     setView('document');
     setDraft(from);
   };
-  const isTemplate = entry.data?.frontmatter.type === 'template';
-  // A template's variables are read from the draft while there is one.
-  const templateBody = isTemplate ? (draft?.body ?? entry.data!.body) : '';
-  const placeholderCount = useMemo(() => findPlaceholders(templateBody).length, [templateBody]);
+  // Only a template has variables. They are read from the draft while there is one.
+  const templateBody = entry.data?.frontmatter.type === 'template' ? (draft?.body ?? entry.data.body) : undefined;
+  const placeholderCount = useMemo(() => findPlaceholders(templateBody ?? '').length, [templateBody]);
 
   const editing = draft !== null;
   const editingTitle = editing && !titleFixed;
@@ -226,7 +225,7 @@ export function Document({ slug }: { slug: string }) {
                   </>
                 ),
               },
-              ...(isTemplate
+              ...(templateBody !== undefined
                 ? [
                     {
                       id: 'variables',

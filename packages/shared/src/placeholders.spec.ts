@@ -46,7 +46,8 @@ describe('Mermaid fences', () => {
     ['backticks', '```mermaid\ngraph TD\n  A{{hexagon}}\n```'],
     ['tildes', '~~~mermaid\ngraph TD\n  A{{hexagon}}\n~~~'],
     ['words after the language', '```mermaid title\n  A{{hexagon}}\n```'],
-    ['a list item', '- Flow:\n\n  - ```mermaid\n    A{{hexagon}}\n    ```'],
+    ['an encoded space after the language', '```mermaid&#x20;title\n  A{{hexagon}}\n```'],
+    ['a list item','- Flow:\n\n  - ```mermaid\n    A{{hexagon}}\n    ```'],
     ['a quote', '> ```mermaid\n> A{{hexagon}}\n> ```'],
     ['a footnote', 'Note[^1].\n\n[^1]: Flow:\n\n    ```mermaid\n    A{{hexagon}}\n    ```'],
     ['Windows line endings', '```mermaid\r\n  A{{hexagon}}\r\n```\r\n'],
@@ -54,6 +55,10 @@ describe('Mermaid fences', () => {
   ])('are skipped, written with %s', (_, body) => {
     expect(extractVariables(body)).toEqual([]);
     expect(render(body, { hexagon: 'x' })).toBe(body);
+  });
+
+  it('are looked for however deeply the body nests', () => {
+    expect(extractVariables(`${'> '.repeat(5000)}{{svc}}`)).toEqual(['svc']);
   });
 
   it('are the only thing skipped around them', () => {

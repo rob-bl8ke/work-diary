@@ -21,13 +21,15 @@ type MarkdownNode = ReturnType<typeof fromMarkdown> | ReturnType<typeof fromMark
  */
 function mermaidFences(body: string): { start: number; end: number }[] {
   const found: { start: number; end: number }[] = [];
-  const visit = (node: MarkdownNode) => {
-    if (node.type === 'code' && node.lang === 'mermaid') {
+  // A stack, not recursion: nesting in a body has no limit.
+  const unvisited: MarkdownNode[] = [fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })];
+  for (let node = unvisited.pop(); node; node = unvisited.pop()) {
+    // The language is the first word: a space written as an entity stays in `lang`.
+    if (node.type === 'code' && node.lang?.split(/\s+/)[0] === 'mermaid') {
       found.push({ start: node.position!.start.offset!, end: node.position!.end.offset! });
     }
-    if ('children' in node) node.children.forEach(visit);
-  };
-  visit(fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }));
+    if ('children' in node) for (const child of node.children) unvisited.push(child);
+  }
   return found;
 }
 

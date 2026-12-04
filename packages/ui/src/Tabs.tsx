@@ -30,10 +30,10 @@ const MOVES: Record<string, (at: number, count: number) => number> = {
  * Content split into tabs (the ARIA tabs pattern, selecting as focus moves). A lone tab is just
  * its content, with no strip. Every panel stays mounted while hidden, so it keeps its state.
  */
-export function Tabs({ label, tabs, selected: given, onSelect }: TabsProps) {
+export function Tabs({ label, tabs, selected: controlled, onSelect }: TabsProps) {
   const prefix = useId();
   const [own, setOwn] = useState<string>();
-  const chosen = given ?? own;
+  const chosen = controlled ?? own;
   const choose = (id: string) => {
     setOwn(id);
     onSelect?.(id);
