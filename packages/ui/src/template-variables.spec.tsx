@@ -97,10 +97,10 @@ describe('the tabs of a document', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
-  it('badges Variables with the number of placeholders', async () => {
+  it('badges Variables with the number of variables, however often each is placed', async () => {
     await open('{{svc}} {{env}} {{svc}}');
 
-    expect(tab(/^Variables/)).toHaveAccessibleName('Variables 3');
+    expect(tab(/^Variables/)).toHaveAccessibleName('Variables 2');
   });
 });
 

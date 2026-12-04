@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { findPlaceholders, toTagList, type EntryFrontmatter, type EntryResponseDto } from '@work-diary/shared';
+import { extractVariables, toTagList,type EntryFrontmatter, type EntryResponseDto } from '@work-diary/shared';
 import { useBlocker } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDrawer, useEntryLinks } from './ContextDrawer';
@@ -123,7 +123,7 @@ export function Document({ slug }: { slug: string }) {
   };
   // Only a template has variables. They are read from the draft while there is one.
   const templateBody = entry.data?.frontmatter.type === 'template' ? (draft?.body ?? entry.data.body) : undefined;
-  const placeholderCount = useMemo(() => findPlaceholders(templateBody ?? '').length, [templateBody]);
+  const variableCount = useMemo(() => extractVariables(templateBody ?? '').length, [templateBody]);
 
   const editing = draft !== null;
   const editingTitle = editing && !titleFixed;
@@ -230,7 +230,7 @@ export function Document({ slug }: { slug: string }) {
                     {
                       id: 'variables',
                       label: 'Variables',
-                      badge: placeholderCount,
+                      badge: variableCount,
                       content: (
                         <TemplateVariables
                           body={templateBody}
