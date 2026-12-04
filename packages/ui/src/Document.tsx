@@ -6,6 +6,7 @@ import { useDrawer, useEntryLinks } from './ContextDrawer';
 import { useEditRequest } from './editRequest';
 import { MarkdownBody } from './MarkdownBody';
 import { PageTitle } from './PageTitle';
+import { Tabs } from './Tabs';
 import { TagEditor, type TagChange } from './TagEditor';
 import { fetchEntry, saveEntry, saveTags } from './api';
 
@@ -187,19 +188,32 @@ export function Document({ slug }: { slug: string }) {
               }
             />
           </PageTitle>
-          {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
-          {editing && frozen ? (
-            <MarkdownBody brokenLinks={links.data?.brokenLinks}>{frozen}</MarkdownBody>
-          ) : null}
-          {editing ? (
-            <div className="document-editor">
-              <Suspense fallback={<p>Loading editor…</p>}>
-                <BodyEditor slug={slug} value={draft.body} onChange={(body) => setDraft((d) => d && { ...d, body })} />
-              </Suspense>
-            </div>
-          ) : (
-            <MarkdownBody brokenLinks={links.data?.brokenLinks}>{entry.data.body}</MarkdownBody>
-          )}
+          <Tabs
+            label="Document views"
+            tabs={[
+              {
+                id: 'document',
+                label: 'Document',
+                content: (
+                  <>
+                    {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
+                    {editing && frozen ? (
+                      <MarkdownBody brokenLinks={links.data?.brokenLinks}>{frozen}</MarkdownBody>
+                    ) : null}
+                    {editing ? (
+                      <div className="document-editor">
+                        <Suspense fallback={<p>Loading editor…</p>}>
+                          <BodyEditor slug={slug} value={draft.body} onChange={(body) => setDraft((d) => d && { ...d, body })} />
+                        </Suspense>
+                      </div>
+                    ) : (
+                      <MarkdownBody brokenLinks={links.data?.brokenLinks}>{entry.data.body}</MarkdownBody>
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
         </>
       ) : null}
     </section>

@@ -423,6 +423,35 @@ body {
   cursor: pointer;
 }
 
+/* Views of one document (see Tabs): quiet text over a rule, the selected one underlined. */
+.tab-strip {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tab-strip button {
+  /* The selected tab's underline sits on the strip's rule. */
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab-strip button:hover {
+  color: var(--text-primary);
+}
+
+.tab-strip button[aria-selected='true'] {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
 .document-body {
   font-size: 1.0625rem;
   line-height: 1.6;

@@ -194,6 +194,16 @@ describe('document view', () => {
     expect(await drawer.findByRole('link', { name: 'Decided on React again' })).toBeInTheDocument();
   });
 
+  it('draws no tab strip, reading or editing: only one view applies', async () => {
+    await renderAt(`/entries/${SLUG}`);
+    const edit = await screen.findByRole('button', { name: 'Edit' });
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+
+    await userEvent.click(edit);
+    await screen.findByRole('textbox', { name: 'Editor' });
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
   it('discards edits on cancel', async () => {
     await renderAt(`/entries/${SLUG}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
