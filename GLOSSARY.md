@@ -4,13 +4,22 @@
 
 A time-stamped, immutable log entry recording something that happened: a decision moment, an observation, a quick note, or a standup record. Events are written once and never updated. They are the raw material from which artifacts may be derived.
 
+Immutability covers what the event records, not how it is filed: its tags may change. An event that should never have been written can be deleted outright, as long as no other entry references it. Events are never archived.
+
 **Frontmatter type value**: `event`
 
 ## Artifact
 
-A structured, living document purposefully composed and revisited over time. Examples: ADRs, implementation plans, architectural notes, decision histories. An artifact may have a lifecycle status and may reference the events it emerged from. Unlike events, artifacts evolve — they are edited, their status changes, and they may be snapshotted.
+A structured, living document purposefully composed and revisited over time. Examples: ADRs, implementation plans, architectural notes, decision histories. An artifact may have a lifecycle status and may reference the events it emerged from. Unlike events, artifacts evolve — they are edited, their status changes, and they may be snapshotted. An artifact that is finished with may be archived. One that should never have existed may be deleted, along with its snapshots, as long as no other entry references it.
 
 **Frontmatter type values**: `adr`, `plan`, `note`, `template`, `snapshot`, or any custom string
+
+## Archived
+
+The state of an artifact that is finished with but kept. An archived artifact is hidden from the library and search unless asked for, is read-only, and can still be opened through any link to it. Archiving is undone by unarchiving. It is independent of the artifact's lifecycle status: an ADR keeps `status: accepted` while archived.
+
+**Key field**: `archived: true`  
+_Avoid_: deleted, retired, closed
 
 ## Template
 
@@ -42,12 +51,17 @@ A named value that a template asks for. Each distinct placeholder name is one va
 
 A frozen, point-in-time copy of an artifact at a meaningful milestone (e.g. "the state of this ADR when we shipped v2"). The live artifact continues evolving in its own file; the snapshot preserves the state at the moment it was taken. Git history provides automatic version tracking; explicit snapshots mark semantically significant points.
 
+A snapshot belongs to its artifact alone: it is reached only through that artifact, never listed in the library or search, and its tags are not counted among the tags in use. Deleting the artifact deletes its snapshots; archiving the artifact leaves them as they are.
+
 **Frontmatter type value**: `snapshot`  
 **Key field**: `snapshot-of` — the slug of the artifact being snapshotted
 
-## Service
+## Tag
 
-The primary service, project, or system a note is associated with. Stored as the `service` frontmatter field. May be a single string (`service: my-api`) or an array for notes that cross service boundaries (`service: [my-api, platform-team]`). Omitted entirely for generic or personal notes not tied to any specific service. First-class filter dimension in the search index.
+A free-form label on an entry, and the only way of classifying one, including by the service, project, or system it concerns. A tag exists only while some entry carries it: there is no list of tags apart from their uses.
+
+**Key field**: `tags`  
+_Avoid_: service, category, label
 
 ## Slug
 
