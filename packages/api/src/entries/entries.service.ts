@@ -8,6 +8,8 @@ import type {
   EntryResponseDto,
   EntryFrontmatter,
   BaseFrontmatter,
+  DeleteBlockedDto,
+  DeleteCheckDto,
 } from '@work-diary/shared';
 import { DELIMITER_FIELDS, delimiterProblem, isArchivable, isArchived, isUnsetDelimiter, reconcileTags, tagText, toTagList } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
@@ -413,18 +415,27 @@ export class EntriesService {
     return toResponse(slug, parsed.data as EntryFrontmatter, parsed.content.trim());
   }
 
-  async remove(slug: string): Promise<void> {
-    const filePath = this.slugToPath(slug);
+  /** What deleting the entry would take with it, and what stands in its way. */
+  async checkDelete(slug: string): Promise<DeleteCheckDto> {
+    // Only that the file is there: one that cannot be parsed can still be deleted.
+    await this.readRaw(slug);
+    return { referrers: this.index.referrersOf(slug), snapshotCount: this.index.snapshotFiles(slug).length };
+  }
 
-    try {
-      await fs.unlink(filePath);
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw entryNotFound(slug);
-      }
-      throw err;
+  /** Deletes the entry's file and its snapshots', unless another entry refers to it. */
+  async remove(slug: string): Promise<void> {
+    await this.readRaw(slug);
+    // Asked again here: a reference may have appeared since any check.
+    const referrers = this.index.referrersOf(slug);
+    if (referrers.length > 0) {
+      const blocked: DeleteBlockedDto = { referrers };
+      throw new ConflictException({ message: `"${slug}" cannot be deleted: other entries refer to it`, ...blocked });
     }
-    this.index.syncFile(filePath);
+    // The entry goes last, so that a delete that fails partway can be asked for again.
+    for (const file of [...this.index.snapshotFiles(slug), this.slugToPath(slug)]) {
+      await fs.rm(file, { force: true });
+      this.index.syncFile(file);
+    }
   }
 
   /** Replaces an entry's file. */

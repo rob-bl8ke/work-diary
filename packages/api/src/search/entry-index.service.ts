@@ -89,8 +89,12 @@ const SUMMARY_FIELDS = [
 ] as const satisfies readonly (keyof EntrySummaryDto)[];
 const SUMMARY_COLUMNS = SUMMARY_FIELDS.map((field) => `entries.${field}`).join(', ');
 
-/** What sort of reference an entry's frontmatter makes: one kind for each field that holds them. */
-type ReferenceKind = 'source-event' | 'related-adr' | 'superseded-by';
+/**
+ * What sort of reference an entry's frontmatter makes: one kind for each field that holds them,
+ * except that an event's `source-events` have their own. Events are what gets cited, so these are
+ * no citations and appear in no traceability view; they only stand in the way of a delete.
+ */
+type ReferenceKind = 'source-event' | 'source-event-of-event' | 'related-adr' | 'superseded-by';
 
 const IS_SOURCE_EVENT = `refs.kind = '${'source-event' satisfies ReferenceKind}'`;
 
@@ -99,13 +103,12 @@ const NON_ARTIFACT_TYPES = new Set(['event', 'snapshot']);
 
 /**
  * The references an entry's frontmatter makes. A snapshot makes none: it is a frozen copy whose
- * fields would repeat the live artifact's. An event's `source-events` are left out too: events are
- * what gets cited.
+ * fields would repeat the live artifact's.
  */
 function references(entry: ParsedEntry): [ReferenceKind, string[]][] {
   if (entry.type === 'snapshot') return [];
   return [
-    ['source-event', entry.type === 'event' ? [] : entry.sourceEvents],
+    [entry.type === 'event' ? 'source-event-of-event' : 'source-event', entry.sourceEvents],
     ['related-adr', entry.relatedAdrs],
     ['superseded-by', entry.supersededBy],
   ];
@@ -300,6 +303,35 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       )
       .all(slug) as SummaryRow[];
     return rows.map(toSummary);
+  }
+
+  /**
+   * The other entries that refer to the one with this slug, in frontmatter or by a body link,
+   * newest first. Snapshots are not among them: a frozen copy holds nothing back.
+   */
+  referrersOf(slug: string): EntrySummaryDto[] {
+    const rows = this.db
+      .prepare(
+        `SELECT ${SUMMARY_COLUMNS} FROM entries
+         WHERE entries.path IN (
+           SELECT source_path FROM refs WHERE target_slug = @slug AND source_slug != @slug
+           UNION
+           SELECT source_path FROM body_links WHERE target_slug = @slug AND source_slug != @slug
+         )
+         AND entries.type != 'snapshot'
+         ORDER BY entries.date DESC, entries.slug DESC`,
+      )
+      .all({ slug }) as SummaryRow[];
+    return rows.map(toSummary);
+  }
+
+  /** The files of the snapshots of the artifact with this slug, wherever they are. */
+  snapshotFiles(slug: string): string[] {
+    const paths = this.db
+      .prepare(`SELECT path FROM entries WHERE type = 'snapshot' AND snapshot_of = ? AND slug != ?`)
+      .pluck()
+      .all(slug, slug) as string[];
+    return paths.map((indexPath) => path.join(this.root, indexPath));
   }
 
   /**

@@ -101,6 +101,13 @@ export class EntriesController {
     return this.entries.update(slug, dto);
   }
 
+  /** What stands in the way of deleting the entry, and how many snapshots would go with it. */
+  @Get(':slug/delete-check')
+  checkDelete(@Param('slug') slug: string) {
+    return this.entries.checkDelete(slug);
+  }
+
+  /** Deletes the entry and its snapshots. Answers 409 with the referrers while there are any. */
   @Delete(':slug')
   @HttpCode(204)
   remove(@Param('slug') slug: string) {

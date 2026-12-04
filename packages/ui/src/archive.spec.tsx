@@ -111,7 +111,7 @@ describe('archiving from the document', () => {
     expect(archivePosts).toEqual(['archive']);
     expect(screen.queryByRole('group', { name: 'Actions' })).not.toBeInTheDocument();
     const menu = await openActions();
-    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Unarchive']);
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Unarchive', 'Delete']);
   });
 
   it('unarchives from the banner', async () => {
@@ -146,8 +146,17 @@ describe('archiving from the document', () => {
     expect(await actionsButton()).toHaveFocus();
   });
 
-  it.each(['event', 'snapshot'])('offers no actions on a %s', async (type) => {
-    stored = entry(type);
+  it('does not offer to archive an event', async () => {
+    stored = entry('event');
+    await renderAt();
+
+    const menu = await openActions();
+
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Delete']);
+  });
+
+  it('offers no actions on a snapshot', async () => {
+    stored = entry('snapshot');
     await renderAt();
     await within(await documentZone()).findByRole('heading', { name: 'Decided on React' });
 

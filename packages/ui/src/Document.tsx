@@ -12,16 +12,18 @@ import {
   type EntryResponseDto,
 } from '@work-diary/shared';
 import { useBlocker } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDrawer, useEntryLinks } from './ContextDrawer';
+import { DeleteDialog } from './DeleteDialog';
 import { DocumentActions } from './DocumentActions';
 import { useEditRequest } from './editRequest';
+import { refreshElsewhere, writeScope } from './entryWrites';
 import { MarkdownBody } from './MarkdownBody';
 import { PageTitle } from './PageTitle';
 import { Tabs } from './Tabs';
 import { TagEditor, type TagChange } from './TagEditor';
 import { TemplateVariables } from './TemplateVariables';
-import { fetchEntry, saveEntry, saveTags, setArchived } from './api';
+import { checkDelete, fetchEntry, saveEntry, saveTags, setArchived } from './api';
 
 // Monaco is large: it loads only when someone edits.
 const BodyEditor = lazy(() => import('./BodyEditor'));
@@ -100,17 +102,9 @@ export function Document({ slug }: { slug: string }) {
       setDraft(editingOf(entry.data).original);
     }
   }, [editRequest.pending, editRequest.done, entry.data]);
-  // Writes to one entry run one at a time, so none is made from a file another is about to replace.
-  const writeScope = { id: `entry-write:${slug}` };
-  /** Everywhere else that may be showing the old title or tags, or an old search match, listing or count. */
-  const refreshElsewhere = () => {
-    for (const key of ['library', 'entry-links', 'link-picker', 'facets']) {
-      void queryClient.invalidateQueries({ queryKey: [key] });
-    }
-  };
   const [tagsFailed, setTagsFailed] = useState(false);
   const retag = useMutation({
-    scope: writeScope,
+    scope: writeScope(slug),
     // The change is applied to the tags in the file now, which may hold more than the page shows:
     // an earlier change just saved, or an edit made elsewhere.
     mutationFn: async (change: TagChange) => {
@@ -126,10 +120,10 @@ export function Document({ slug }: { slug: string }) {
       // Shows whatever the file now holds.
       return queryClient.invalidateQueries({ queryKey: ['entry', slug] });
     },
-    onSettled: refreshElsewhere,
+    onSettled: () => refreshElsewhere(queryClient),
   });
   const save = useMutation({
-    scope: writeScope,
+    scope: writeScope(slug),
     mutationFn: ({ title, body, delimiters }: Draft) =>
       saveEntry(
         slug,
@@ -147,7 +141,7 @@ export function Document({ slug }: { slug: string }) {
       ),
     onSuccess: (saved) => {
       queryClient.setQueryData(['entry', slug], saved);
-      refreshElsewhere();
+      refreshElsewhere(queryClient);
       setDraft(null);
     },
     // It may have been refused because the entry has since been archived.
@@ -155,14 +149,20 @@ export function Document({ slug }: { slug: string }) {
   });
 
   const archiving = useMutation({
-    scope: writeScope,
+    scope: writeScope(slug),
     mutationFn: (archived: boolean) => setArchived(slug, archived),
     onSuccess: (saved) => queryClient.setQueryData(['entry', slug], saved),
     // Even a request that failed may have changed the file.
     onError: () => queryClient.invalidateQueries({ queryKey: ['entry', slug] }),
-    onSettled: refreshElsewhere,
+    onSettled: () => refreshElsewhere(queryClient),
   });
   const actionsTrigger = useRef<HTMLButtonElement>(null);
+  // Asked each time, as other entries may have come to refer to this one. What it finds opens the dialog.
+  const deleteCheck = useMutation({ mutationFn: () => checkDelete(slug) });
+  const closeDelete = useCallback(() => {
+    deleteCheck.reset();
+    actionsTrigger.current?.focus();
+  }, [deleteCheck.reset]);
 
   const [view, setView] = useState('document');
   const startEditing = (from: Draft) => {
@@ -224,15 +224,21 @@ export function Document({ slug }: { slug: string }) {
             </button>
           </>
         ) : null}
-        {entry.data && isArchivable(entry.data.frontmatter.type) && !editing && !confirming ? (
+        {/* A snapshot belongs to its artifact: it has no actions of its own. */}
+        {entry.data && entry.data.frontmatter.type !== 'snapshot' && !editing && !confirming ? (
           <DocumentActions
             triggerRef={actionsTrigger}
             actions={[
-              {
-                label: archived ? 'Unarchive' : 'Archive',
-                disabled: archiving.isPending,
-                run: () => archiving.mutate(!archived),
-              },
+              ...(isArchivable(entry.data.frontmatter.type)
+                ? [
+                    {
+                      label: archived ? 'Unarchive' : 'Archive',
+                      disabled: archiving.isPending,
+                      run: () => archiving.mutate(!archived),
+                    },
+                  ]
+                : []),
+              { label: 'Delete', disabled: deleteCheck.isPending, run: () => deleteCheck.mutate() },
             ]}
           />
         ) : null}
@@ -263,6 +269,15 @@ export function Document({ slug }: { slug: string }) {
             Keep editing
           </button>
         </div>
+      ) : null}
+      {deleteCheck.isError ? <p role="alert">Could not check whether this entry can be deleted.</p> : null}
+      {deleteCheck.data && entry.data ? (
+        <DeleteDialog
+          slug={slug}
+          title={String(entry.data.frontmatter.title ?? slug)}
+          check={deleteCheck.data}
+          onClose={closeDelete}
+        />
       ) : null}
       {entry.isPending ? <p>Loading…</p> : null}
       {entry.isError ? <p role="alert">Could not load this entry.</p> : null}

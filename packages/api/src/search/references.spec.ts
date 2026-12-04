@@ -119,7 +119,7 @@ describe('Indexing references between entries', () => {
     ]);
   });
 
-  it('records the related ADRs and superseded-by of an event, but not its source events', async () => {
+  it('records the source events of an event apart from citations', async () => {
     await writeEntry(EVENT, [
       'type: event',
       `source-events: [${EVENT}]`,
@@ -130,6 +130,7 @@ describe('Indexing references between entries', () => {
 
     expect(referencesFrom(EVENT)).toEqual([
       { kind: 'related-adr', target: OLD_ADR },
+      { kind: 'source-event-of-event', target: EVENT },
       { kind: 'superseded-by', target: NEW_ADR },
     ]);
   });
@@ -146,6 +147,15 @@ describe('Indexing references between entries', () => {
     await startApp();
 
     expect(referencesFrom(snapshot)).toEqual([]);
+  });
+
+  it("keeps an event's `source-events` out of both traceability views", async () => {
+    await writeEntry(OLD_ADR, ['type: adr']);
+    await writeEntry(EVENT, ['type: event', `source-events: [${OLD_ADR}]`]);
+    await startApp();
+
+    expect((await linksOf(EVENT)).sourceEvents).toEqual([]);
+    expect((await linksOf(OLD_ADR)).referencedIn).toEqual([]);
   });
 
   it('keeps related ADRs and superseded-by out of source events and backlinks', async () => {

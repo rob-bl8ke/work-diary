@@ -1,4 +1,4 @@
-import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResponseDto, SearchResultDto, UpdateTagsDto } from '@work-diary/shared';
+import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResponseDto, SearchResultDto, UpdateTagsDto } from '@work-diary/shared';
 import { searchParams, type LibraryFilters } from './filters';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
@@ -72,6 +72,23 @@ export async function setArchived(slug: string, archived: boolean): Promise<Entr
   const res = await fetch(url, { method: 'POST' });
   if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
+}
+
+/** What deleting the entry would take with it, and which entries stand in its way. */
+export async function checkDelete(slug: string): Promise<DeleteCheckDto> {
+  const url = `${entryUrl(slug)}/delete-check`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+  return (await res.json()) as DeleteCheckDto;
+}
+
+/** Deletes the entry and its snapshots. Refused while other entries refer to it: gives them instead. */
+export async function deleteEntry(slug: string): Promise<DeleteBlockedDto | null> {
+  const url = entryUrl(slug);
+  const res = await fetch(url, { method: 'DELETE' });
+  if (res.status === 409) return (await res.json()) as DeleteBlockedDto;
+  if (!res.ok) throw new Error(`DELETE ${url} responded ${res.status}`);
+  return null;
 }
 
 /** Creates the file straight away; the server derives the slug from date and title. */

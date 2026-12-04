@@ -5,6 +5,7 @@
   --text-secondary: #66635d;
   --border-subtle: #e2dfd8;
   --accent: #c76543;
+  --danger: #b5443c;
   --link: #a34c2f;
   --syntax-keyword: #8f4f3a;
   --syntax-string: #53693f;
@@ -1054,6 +1055,43 @@ body {
 .modal button[data-primary] {
   background: var(--text-secondary);
   color: var(--surface);
+}
+
+/* Danger colouring only where it is required (uix.md §46). */
+.modal button[data-danger] {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--surface);
+}
+
+.modal[role='alertdialog'] h2,
+.modal[role='alertdialog'] p {
+  margin: 0;
+}
+
+.modal[role='alertdialog'] h2 {
+  font-size: 1rem;
+}
+
+.delete-referrers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.delete-referrers li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.delete-referrers a {
+  color: var(--link);
 }
 
 .modal button:disabled {

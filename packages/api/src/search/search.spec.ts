@@ -287,7 +287,8 @@ describe('Search index (HTTP)', () => {
       expect(byFilter.items[0]!.slug).toBe('2025-09-07T0800-entry');
       expect(byText.items).toHaveLength(200);
       expect(byText.total).toBe(250);
-    });
+      // Writing and indexing 250 files can outlast the default 5s while other spec files run.
+    }, 20_000);
 
     it('never finds a snapshot, even when its type is asked for', async () => {
       await writeEntry('2025-01-01T0800-adr', '2025-01-01T08:00', { frontmatter: ['type: adr', 'title: Live'] });

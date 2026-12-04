@@ -73,6 +73,10 @@ describe('Entry slugs cannot reach outside the content root', () => {
       expect(res.status).toBe(404);
     });
 
+    it('delete-check returns 404', async () => {
+      await supertest(app.getHttpServer()).get(`${urlFor(slug)}/delete-check`).expect(404);
+    });
+
     it('readRaw reports the entry as not found', async () => {
       await expect(app.get(EntriesService).readRaw(slug)).rejects.toThrow(NotFoundException);
     });

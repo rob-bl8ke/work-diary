@@ -129,6 +129,20 @@ export interface EntryLinksDto {
   brokenLinks: string[];
 }
 
+/**
+ * Returned by GET /api/entries/:slug/delete-check: what a delete of the entry would take with it,
+ * and what stands in its way.
+ */
+export interface DeleteCheckDto {
+  /** The other entries that refer to this one, newest first, snapshots aside. Any of them blocks the delete. */
+  referrers: EntrySummaryDto[];
+  /** How many snapshots would be deleted along with it. */
+  snapshotCount: number;
+}
+
+/** Body of the 409 DELETE /api/entries/:slug answers while other entries refer to it. */
+export type DeleteBlockedDto = Pick<DeleteCheckDto, 'referrers'>;
+
 /** Wrap each matched word in a search snippet. Control characters: they never occur in a diary body. */
 export const SNIPPET_MATCH_START = '';
 export const SNIPPET_MATCH_END = '';
