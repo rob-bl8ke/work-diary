@@ -158,6 +158,8 @@ export function Document({ slug }: { slug: string }) {
   const templateBody = entry.data?.frontmatter.type === 'template' ? (draft?.body ?? entry.data.body) : undefined;
   const delimiters = draft?.delimiters ?? original?.delimiters ?? { prefix: '', suffix: '' };
   const { prefix, suffix } = delimitersInForce(delimiters);
+  // What marks placeholders, in the editor and the read view, is given these.
+  const templateDelimiters = templateBody === undefined ? undefined : { prefix, suffix };
   const variableCount = useMemo(
     () => extractVariables(templateBody ?? '', { prefix, suffix }).length,
     [templateBody, prefix, suffix],
@@ -263,12 +265,18 @@ export function Document({ slug }: { slug: string }) {
                             slug={slug}
                             value={draft.body}
                             onChange={(body) => setDraft((d) => d && { ...d, body })}
-                            delimiters={templateBody === undefined ? undefined : { prefix, suffix }}
+                            delimiters={templateDelimiters}
                           />
                         </Suspense>
                       </div>
                     ) : (
-                      <MarkdownBody brokenLinks={links.data?.brokenLinks}>{entry.data.body}</MarkdownBody>
+                      <MarkdownBody
+                        brokenLinks={links.data?.brokenLinks}
+                        // Not behind another tab, whose panel keeps this one mounted.
+                        tintPlaceholders={view === 'document' ? templateDelimiters : undefined}
+                      >
+                        {entry.data.body}
+                      </MarkdownBody>
                     )}
                   </>
                 ),

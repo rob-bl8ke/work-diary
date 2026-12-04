@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { linkedSlug } from '@work-diary/shared';
+import { linkedSlug, type Delimiters } from '@work-diary/shared';
 import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import powershell from 'highlight.js/lib/languages/powershell';
 import { common } from 'lowlight';
@@ -10,6 +10,7 @@ import remarkGfm from 'remark-gfm';
 import { CopyButton } from './CopyButton';
 import { DiagramBlock, type DrawDiagram } from './DiagramBlock';
 import { openMermaidFrame } from './openMermaidFrame';
+import { usePlaceholderTint } from './placeholderTint';
 
 // Naming any languages replaces the default set, so the common ones are listed alongside the extras.
 const highlightOptions: HighlightOptions = { languages: { ...common, dockerfile, powershell } };
@@ -18,10 +19,21 @@ const highlightOptions: HighlightOptions = { languages: { ...common, dockerfile,
 const BrokenLinks = createContext<readonly string[]>([]);
 
 /** Rendered Markdown in the reading view (uix.md §16). Every body there goes through here. */
-export function MarkdownBody({ children, brokenLinks = [] }: { children: string; brokenLinks?: readonly string[] }) {
+export function MarkdownBody({
+  children,
+  brokenLinks = [],
+  tintPlaceholders,
+}: {
+  children: string;
+  brokenLinks?: readonly string[];
+  /** Given a template's delimiters, its placeholders are tinted. */
+  tintPlaceholders?: Delimiters;
+}) {
+  const article = useRef<HTMLElement>(null);
+  usePlaceholderTint(article, children, tintPlaceholders);
   return (
     <BrokenLinks.Provider value={brokenLinks}>
-      <article className="document-body">
+      <article ref={article} className="document-body">
         {/* Colours only fences naming a language it knows; any other stays plain text. */}
         <Markdown
           components={components}

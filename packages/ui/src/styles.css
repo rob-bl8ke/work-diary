@@ -1299,3 +1299,8 @@ body {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: 2px;
 }
+
+/* The same tint on the placeholders of a template's read view. */
+::highlight(template-placeholder) {
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+}

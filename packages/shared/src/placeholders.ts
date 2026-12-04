@@ -14,7 +14,8 @@ export interface Placeholder {
   end: number;
 }
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The text as a pattern matching just itself. */
+export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * A name that looks like an identifier, then any piped transforms, with spaces or tabs allowed
