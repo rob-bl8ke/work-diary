@@ -22,13 +22,13 @@ let stored: EntryResponseDto;
 let puts: UpdateEntryDto[];
 
 const server = setupServer(
-  http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
-  http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/facets', () => HttpResponse.json({ tags: [], types: [], services: [] })),
-  http.get('*/entries/:slug', () => HttpResponse.json(stored)),
-  http.put('*/entries/:slug', async ({ request }) => {
+  http.get('/api/ai/status', () => HttpResponse.json({ configured: false })),
+  http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
+  http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/facets', () => HttpResponse.json({ tags: [], types: [], services: [] })),
+  http.get('/api/entries/:slug', () => HttpResponse.json(stored)),
+  http.put('/api/entries/:slug', async ({ request }) => {
     const dto = (await request.json()) as UpdateEntryDto;
     puts.push(dto);
     // As the API does: a field sent empty is removed.

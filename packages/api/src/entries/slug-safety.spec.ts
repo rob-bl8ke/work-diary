@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 import { EntriesService } from './entries.service';
 
 const SECRET = '---\ntitle: Secret\n---\nTOP SECRET\n';
@@ -34,7 +35,7 @@ describe('Entry slugs cannot reach outside the content root', () => {
     process.env.WORK_DIARY_ROOT = contentRoot;
 
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   });
 
@@ -45,7 +46,7 @@ describe('Entry slugs cannot reach outside the content root', () => {
     await fs.rm(sandbox, { recursive: true, force: true });
   });
 
-  const urlFor = (slug: string) => `/entries/${encodeURIComponent(slug)}`;
+  const urlFor = (slug: string) => `/api/entries/${encodeURIComponent(slug)}`;
   const outsideContent = () => fs.readFile(outsideFile, 'utf-8');
 
   describe.each(ESCAPING_SLUGS)('through %s', (_name, slug) => {
@@ -87,7 +88,7 @@ describe('Entry slugs cannot reach outside the content root', () => {
   });
 
   it('GET returns 404 for a slug containing NUL', async () => {
-    await supertest(app.getHttpServer()).get('/entries/2026-01-01T1200-a%00b').expect(404);
+    await supertest(app.getHttpServer()).get('/api/entries/2026-01-01T1200-a%00b').expect(404);
   });
 
   it.each([
@@ -99,7 +100,7 @@ describe('Entry slugs cannot reach outside the content root', () => {
     'nul\0byte',
   ])('POST writes inside the content root for the title %j', async (title) => {
     const res = await supertest(app.getHttpServer())
-      .post('/entries')
+      .post('/api/entries')
       // Slug and options are chosen by the server; extra fields must not change them.
       .send({ type: 'note', title, slug: '../escape', slugTitle: '../escape' })
       .expect(201);

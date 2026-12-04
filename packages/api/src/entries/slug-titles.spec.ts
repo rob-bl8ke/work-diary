@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 // Sixty words is far past any file-name limit; thirteen whole words fit in 80 characters.
 const LONG_TITLE = Array(60).fill('alpha').join(' ');
@@ -22,7 +23,7 @@ describe('Entry slugs are safe whatever the title (HTTP)', () => {
     originalRoot = process.env.WORK_DIARY_ROOT;
     process.env.WORK_DIARY_ROOT = contentRoot;
     const fixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = fixture.createNestApplication();
+    app = configureApp(fixture.createNestApplication());
     await app.init();
     // Only the clock, so that every entry in a test is made in the same minute.
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -38,9 +39,9 @@ describe('Entry slugs are safe whatever the title (HTTP)', () => {
   });
 
   const http = () => supertest(app.getHttpServer());
-  const create = (title: string, body = '') => http().post('/entries').send({ type: 'note', title, body }).expect(201);
-  const snapshot = (slug: string, title: string) => http().post(`/entries/${slug}/snapshots`).send({ title }).expect(201);
-  const read = (slug: string) => http().get(`/entries/${slug}`).expect(200);
+  const create = (title: string, body = '') => http().post('/api/entries').send({ type: 'note', title, body }).expect(201);
+  const snapshot = (slug: string, title: string) => http().post(`/api/entries/${slug}/snapshots`).send({ title }).expect(201);
+  const read = (slug: string) => http().get(`/api/entries/${slug}`).expect(200);
 
   describe('duplicate titles in the same minute', () => {
     it('numbers each later entry instead of overwriting the first', async () => {
@@ -75,7 +76,7 @@ describe('Entry slugs are safe whatever the title (HTTP)', () => {
       const a = await create('Standup');
       const b = await create('Standup');
 
-      const list = await http().get('/entries').expect(200);
+      const list = await http().get('/api/entries').expect(200);
       // Alongside the entries a new vault is seeded with.
       expect(list.body.map((e: { slug: string }) => e.slug)).toEqual(expect.arrayContaining([a.body.slug, b.body.slug]));
     });

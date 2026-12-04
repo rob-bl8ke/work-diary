@@ -21,7 +21,7 @@ let body: string;
 let calls: string[];
 let snapshotTitles: string[];
 let puts: string[];
-/** What each successive POST /ai/enhance call responds with: SSE chunks, then optionally a mid-stream failure. */
+/** What each successive POST /api/ai/enhance call responds with: SSE chunks, then optionally a mid-stream failure. */
 let streams: { chunks: string[]; fail?: boolean }[];
 
 function streamResponse({ chunks, fail }: { chunks: string[]; fail?: boolean }) {
@@ -37,18 +37,18 @@ function streamResponse({ chunks, fail }: { chunks: string[]; fail?: boolean }) 
 }
 
 const server = setupServer(
-  http.get('*/ai/status', () => HttpResponse.json({ configured })),
-  http.post('*/ai/enhance/:slug', ({ params }) => {
+  http.get('/api/ai/status', () => HttpResponse.json({ configured })),
+  http.post('/api/ai/enhance/:slug', ({ params }) => {
     calls.push(params.slug as string);
     return streamResponse(streams.shift() ?? { chunks: [DONE] });
   }),
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
-  http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
-  http.post('*/entries/:slug/snapshots', async ({ request }) => {
+  http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
+  http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
+  http.post('/api/entries/:slug/snapshots', async ({ request }) => {
     snapshotTitles.push(((await request.json()) as { title: string }).title);
     return HttpResponse.json({ slug: 'backup' }, { status: 201 });
   }),
-  http.put('*/entries/:slug', async ({ params, request }) => {
+  http.put('/api/entries/:slug', async ({ params, request }) => {
     // The backup must exist before the body is overwritten.
     expect(snapshotTitles).toEqual(['Pre-Enhance backup']);
     const next = ((await request.json()) as { body: string }).body;
@@ -56,10 +56,10 @@ const server = setupServer(
     body = next;
     return HttpResponse.json({ slug: params.slug, frontmatter: fm(), body });
   }),
-  http.get('*/entries/:slug', ({ params }) =>
+  http.get('/api/entries/:slug', ({ params }) =>
     HttpResponse.json({ slug: params.slug, frontmatter: fm(), body }),
   ),
-  http.get('*/entries', () => HttpResponse.json([])),
+  http.get('/api/entries', () => HttpResponse.json([])),
 );
 const fm = () => ({ id: SLUG, date: '2026-10-03T11:00', type, title: 'Decided', tags: [], service: '', author: '' });
 

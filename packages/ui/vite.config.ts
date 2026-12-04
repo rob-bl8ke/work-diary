@@ -11,23 +11,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/search': {
+      // The API. Every other path belongs to the UI.
+      '/api/': {
         target: 'http://127.0.0.1:3001',
         changeOrigin: true,
-      },
-      '/facets': {
-        target: 'http://127.0.0.1:3001',
-        changeOrigin: true,
-      },
-      '/ai': {
-        target: 'http://127.0.0.1:3001',
-        changeOrigin: true,
-      },
-      '/entries': {
-        target: 'http://127.0.0.1:3001',
-        changeOrigin: true,
-        // /entries/:slug is also a UI route: browser navigations get the app, not the API.
-        bypass: (req) => (req.headers.accept?.includes('text/html') ? '/index.html' : undefined),
       },
     },
   },

@@ -27,17 +27,17 @@ const BODY = [
 const bodies: Record<string, string> = { [SOURCE]: BODY, [TARGET]: 'Target body' };
 
 const server = setupServer(
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/entries/:slug/links', ({ params }) =>
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/entries/:slug/links', ({ params }) =>
     HttpResponse.json({
       sourceEvents: [],
       referencedIn: [],
       brokenLinks: params.slug === SOURCE ? [GONE] : [],
     } satisfies EntryLinksDto),
   ),
-  http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
-  http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
-  http.get('*/entries/:slug', ({ params }) => {
+  http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
+  http.get('/api/ai/status', () => HttpResponse.json({ configured: false })),
+  http.get('/api/entries/:slug', ({ params }) => {
     const slug = params.slug as string;
     return HttpResponse.json({
       slug,

@@ -10,10 +10,10 @@ import { createAppQueryClient, Providers } from './providers';
 import type { LibraryFilters } from './filters';
 
 const server = setupServer(
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/entries/:slug', () => new HttpResponse(null, { status: 404 })),
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/entries/:slug', () => new HttpResponse(null, { status: 404 })),
 );
-beforeAll(() => server.listen());
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 
 async function renderAt(path: string) {

@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 import { loadEnv } from './load-env';
 
 describe('Configured content root', () => {
@@ -35,11 +36,11 @@ describe('Configured content root', () => {
   /** Starts the app, creates an entry, and expects it and the index below `root`. */
   async function expectVaultAt(root: string): Promise<void> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    const app = moduleFixture.createNestApplication();
+    const app = configureApp(moduleFixture.createNestApplication());
     await app.init();
     try {
       const res = await supertest(app.getHttpServer())
-        .post('/entries')
+        .post('/api/entries')
         .send({ type: 'note', title: 'Where am I' })
         .expect(201);
 

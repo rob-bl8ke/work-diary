@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 import { AI_PROVIDER, type AiProvider, type AiRequest } from './ai-provider';
 
 /** A provider that records what it is asked and replies with `chunks`. */
@@ -42,7 +43,7 @@ function sseEvents(text: string) {
  */
 const ESCAPING_SLUG = 'xxxx-xx/../../../../secret';
 
-describe('POST /ai/enhance/:slug', () => {
+describe('POST /api/ai/enhance/:slug', () => {
   let contentRoot: string;
   let app: INestApplication | undefined;
   let originalEnv: NodeJS.ProcessEnv;
@@ -68,20 +69,20 @@ describe('POST /ai/enhance/:slug', () => {
   async function startApp(provider?: AiProvider): Promise<INestApplication> {
     const builder = Test.createTestingModule({ imports: [AppModule] });
     if (provider) builder.overrideProvider(AI_PROVIDER).useValue(provider);
-    app = (await builder.compile()).createNestApplication();
+    app = configureApp((await builder.compile()).createNestApplication());
     await app.init();
     return app;
   }
 
   async function createEntry(dto: Record<string, unknown>): Promise<string> {
     const res = await supertest(app!.getHttpServer())
-      .post('/entries')
+      .post('/api/entries')
       .send({ title: 'Untitled', ...dto })
       .expect(201);
     return res.body.slug;
   }
 
-  const enhance = (slug: string) => supertest(app!.getHttpServer()).post(`/ai/enhance/${slug}`);
+  const enhance = (slug: string) => supertest(app!.getHttpServer()).post(`/api/ai/enhance/${slug}`);
 
   describe('with a provider', () => {
     it('streams each token as a server-sent event, then reports completion', async () => {
@@ -370,7 +371,7 @@ describe('POST /ai/enhance/:slug', () => {
       await app!.listen(0, '127.0.0.1');
       const client = new AbortController();
 
-      const res = await fetch(`${await app!.getUrl()}/ai/enhance/${slug}`, {
+      const res = await fetch(`${await app!.getUrl()}/api/ai/enhance/${slug}`, {
         method: 'POST',
         signal: client.signal,
       });
@@ -409,13 +410,13 @@ describe('POST /ai/enhance/:slug', () => {
     });
   });
 
-  describe('GET /ai/status', () => {
+  describe('GET /api/ai/status', () => {
     it('reports whether a provider is configured', async () => {
       await startApp(stubProvider().provider);
-      await supertest(app!.getHttpServer()).get('/ai/status').expect(200, { configured: true });
+      await supertest(app!.getHttpServer()).get('/api/ai/status').expect(200, { configured: true });
       await app!.close();
       await startApp();
-      await supertest(app!.getHttpServer()).get('/ai/status').expect(200, { configured: false });
+      await supertest(app!.getHttpServer()).get('/api/ai/status').expect(200, { configured: false });
     });
   });
 

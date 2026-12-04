@@ -32,11 +32,11 @@ let type: string;
 let body: string;
 
 const server = setupServer(
-  http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
-  http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/entries/:slug', () =>
+  http.get('/api/ai/status', () => HttpResponse.json({ configured: false })),
+  http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
+  http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/entries/:slug', () =>
     HttpResponse.json({
       slug: SLUG,
       frontmatter: { id: SLUG, date: '2026-10-02T14:30', type, title: 'Notes', tags: [], service: '', author: '' },

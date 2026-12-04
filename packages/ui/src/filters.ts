@@ -46,7 +46,7 @@ export function parseFilters(raw: Record<string, unknown>): LibraryFilters {
 const LIST_KEYS = ['type', 'tags', 'service'] as const;
 type ListKey = (typeof LIST_KEYS)[number];
 
-/** The query string GET /search reads the search text and filters from. Blank search text is left out. */
+/** The query string GET /api/search reads the search text and filters from. Blank search text is left out. */
 export function searchParams(filters: LibraryFilters): URLSearchParams {
   const params = new URLSearchParams();
   const q = filters.q?.trim();

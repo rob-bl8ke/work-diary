@@ -97,7 +97,7 @@ export interface ListOptions {
   includeSnapshots?: boolean;
 }
 
-/** What GET /search looks for. */
+/** What GET /api/search looks for. */
 export interface SearchQuery extends ListOptions {
   /** Search text: every word must match. */
   q?: string;

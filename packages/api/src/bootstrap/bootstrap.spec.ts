@@ -7,6 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { AdrFrontmatter, EntryResponseDto } from '@work-diary/shared';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 const EVENT_SLUG = /^\d{4}-\d{2}-\d{2}T\d{4}-started-using-work-diary$/;
 const ADR_SLUG = /^\d{4}-\d{2}-\d{2}T\d{4}-adr-use-work-diary-for-decision-tracking$/;
@@ -29,7 +30,7 @@ describe('Bootstrap (app startup)', () => {
 
   async function startApp(): Promise<INestApplication> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    const app = moduleFixture.createNestApplication();
+    const app = configureApp(moduleFixture.createNestApplication());
     await app.init();
     running.push(app);
     return app;
@@ -50,7 +51,7 @@ describe('Bootstrap (app startup)', () => {
     const fetchBySlug = async (pattern: RegExp) => {
       const slug = slugs.find((s) => pattern.test(s));
       expect(slug).toBeDefined();
-      const res = await supertest(app.getHttpServer()).get(`/entries/${slug}`).expect(200);
+      const res = await supertest(app.getHttpServer()).get(`/api/entries/${slug}`).expect(200);
       return res.body;
     };
     return { event: await fetchBySlug(EVENT_SLUG), adr: await fetchBySlug(ADR_SLUG) };

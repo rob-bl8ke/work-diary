@@ -13,6 +13,7 @@ import {
   type SearchResultDto,
 } from '@work-diary/shared';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Search index (HTTP)', () => {
   let contentRoot: string;
@@ -32,7 +33,7 @@ describe('Search index (HTTP)', () => {
 
   async function startApp(): Promise<INestApplication> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    const app = moduleFixture.createNestApplication();
+    const app = configureApp(moduleFixture.createNestApplication());
     await app.init();
     running.push(app);
     return app;
@@ -65,12 +66,12 @@ describe('Search index (HTTP)', () => {
   }
 
   async function listSlugs(app: INestApplication): Promise<string[]> {
-    const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+    const res = await supertest(app.getHttpServer()).get('/api/entries').expect(200);
     return res.body.map((entry: { slug: string }) => entry.slug);
   }
 
   async function search(app: INestApplication, q: string): Promise<SearchResultDto[]> {
-    const res = await supertest(app.getHttpServer()).get('/search').query({ q }).expect(200);
+    const res = await supertest(app.getHttpServer()).get('/api/search').query({ q }).expect(200);
     return res.body.items;
   }
 
@@ -78,7 +79,7 @@ describe('Search index (HTTP)', () => {
     return (await search(app, q)).map((result) => result.slug);
   }
 
-  describe('GET /search', () => {
+  describe('GET /api/search', () => {
     it.each([
       ['title', ['title: Hello there'], ''],
       ['tags', ['title: Plain', 'tags: [greeting, hello]'], ''],
@@ -185,7 +186,7 @@ describe('Search index (HTTP)', () => {
       expect(await searchSlugs(app, 'orders OR missing')).toEqual([]);
     });
 
-    it.each(['/search', '/search?q=', '/search?q=%20%20', '/search?q=-%22*', '/search?q=a&q=b'])(
+    it.each(['/api/search', '/api/search?q=', '/api/search?q=%20%20', '/api/search?q=-%22*', '/api/search?q=a&q=b'])(
       'returns no results for %s, which has neither search text nor filters',
       async (url) => {
         await writeEntry('2025-01-01T0800-a', '2025-01-01T08:00', { body: 'a b c' });
@@ -198,9 +199,9 @@ describe('Search index (HTTP)', () => {
     );
   });
 
-  describe('GET /search with filters', () => {
+  describe('GET /api/search with filters', () => {
     async function find(app: INestApplication, query: Record<string, string | string[]>): Promise<SearchResponseDto> {
-      const res = await supertest(app.getHttpServer()).get('/search').query(query).expect(200);
+      const res = await supertest(app.getHttpServer()).get('/api/search').query(query).expect(200);
       return res.body;
     }
     const slugsOf = (response: SearchResponseDto) => response.items.map((item) => item.slug);
@@ -303,7 +304,7 @@ describe('Search index (HTTP)', () => {
       const app = await startApp();
 
       const res = await supertest(app.getHttpServer())
-        .get('/search')
+        .get('/api/search')
         .query({ q: 'retry', only: 'artifacts', include: 'snapshots' })
         .expect(200);
       expect(slugsOf(res.body).sort()).toEqual(['2025-01-01T0800-adr', '2025-01-02T0800-custom']);
@@ -406,7 +407,7 @@ describe('Search index (HTTP)', () => {
   describe('changes made through the API', () => {
     async function createAdr(app: INestApplication): Promise<string> {
       const res = await supertest(app.getHttpServer())
-        .post('/entries')
+        .post('/api/entries')
         .send({
           type: 'adr',
           title: 'Adopt outbox',
@@ -432,7 +433,7 @@ describe('Search index (HTTP)', () => {
       const slug = await createAdr(app);
 
       await supertest(app.getHttpServer())
-        .put(`/entries/${slug}`)
+        .put(`/api/entries/${slug}`)
         .send({ frontmatter: { 'source-events': ['event-b'] }, body: 'Deliver eventually.' })
         .expect(200);
 
@@ -446,7 +447,7 @@ describe('Search index (HTTP)', () => {
       const app = await startApp();
       const slug = await createAdr(app);
 
-      await supertest(app.getHttpServer()).delete(`/entries/${slug}`).expect(204);
+      await supertest(app.getHttpServer()).delete(`/api/entries/${slug}`).expect(204);
 
       expect(await listSlugs(app)).not.toContain(slug);
       expect(await searchSlugs(app, 'reliably')).toEqual([]);
@@ -463,7 +464,7 @@ describe('Search index (HTTP)', () => {
     });
   });
 
-  describe('GET /entries', () => {
+  describe('GET /api/entries', () => {
     it('returns every entry present at startup, newest date first', async () => {
       await writeEntry('2025-03-10T0900-middle', '2025-03-10T09:00');
       await writeEntry('2024-12-31T2359-oldest', '2024-12-31T23:59');
@@ -491,7 +492,7 @@ describe('Search index (HTTP)', () => {
       });
 
       const app = await startApp();
-      const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+      const res = await supertest(app.getHttpServer()).get('/api/entries').expect(200);
 
       expect(res.body).toEqual([
         {
@@ -522,7 +523,7 @@ describe('Search index (HTTP)', () => {
       await writeVaultFile('2025/06/2025-06-07T0815-bare-file.md', 'Just text.');
 
       const app = await startApp();
-      const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+      const res = await supertest(app.getHttpServer()).get('/api/entries').expect(200);
 
       expect(res.body).toEqual([
         {
@@ -543,7 +544,7 @@ describe('Search index (HTTP)', () => {
       await writeVaultFile('c.md', markdown(['date: 2025-05-03T10:00:00']));
 
       const app = await startApp();
-      const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+      const res = await supertest(app.getHttpServer()).get('/api/entries').expect(200);
 
       expect(res.body.map((e: { date: string }) => e.date)).toEqual([
         '2025-05-03T10:00',
@@ -561,7 +562,7 @@ describe('Search index (HTTP)', () => {
       await writeVaultFile('e.md', markdown(['date: 3/5/2020']));
 
       const app = await startApp();
-      const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+      const res = await supertest(app.getHttpServer()).get('/api/entries').expect(200);
 
       expect(res.body.map((e: { date: string }) => e.date)).toEqual([
         '2025-05-03T23:00',

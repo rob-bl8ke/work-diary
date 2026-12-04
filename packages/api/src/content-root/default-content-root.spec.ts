@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Content root when no path is configured', () => {
   let launchDir: string;
@@ -30,11 +31,11 @@ describe('Content root when no path is configured', () => {
   /** Starts the app, creates an entry, and reports which of the two directories received files. */
   async function createEntry(): Promise<{ inLaunchDir: boolean; inPackageDir: boolean }> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    const app = moduleFixture.createNestApplication();
+    const app = configureApp(moduleFixture.createNestApplication());
     await app.init();
     try {
       const res = await supertest(app.getHttpServer())
-        .post('/entries')
+        .post('/api/entries')
         .send({ type: 'note', title: 'Where am I' })
         .expect(201);
 

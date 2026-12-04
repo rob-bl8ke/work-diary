@@ -19,9 +19,9 @@ let posts: CreateEntryDto[] = [];
 let created: EntryResponseDto;
 
 const server = setupServer(
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/entries/:slug', () => HttpResponse.json(created)),
-  http.post('*/entries', async ({ request }) => {
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/entries/:slug', () => HttpResponse.json(created)),
+  http.post('/api/entries', async ({ request }) => {
     const dto = (await request.json()) as CreateEntryDto;
     posts.push(dto);
     created = {

@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Snapshots (HTTP)', () => {
   let contentRoot: string;
@@ -18,7 +19,7 @@ describe('Snapshots (HTTP)', () => {
     contentRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'work-diary-snap-'));
     process.env.WORK_DIARY_ROOT = contentRoot;
     const fixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = fixture.createNestApplication();
+    app = configureApp(fixture.createNestApplication());
     await app.init();
   });
 
@@ -39,7 +40,7 @@ describe('Snapshots (HTTP)', () => {
     );
   }
 
-  const save = (title: string, slug = ADR) => http().post(`/entries/${slug}/snapshots`).send({ title });
+  const save = (title: string, slug = ADR) => http().post(`/api/entries/${slug}/snapshots`).send({ title });
 
   describe('saving', () => {
     it('writes a snapshot file with the frozen body and an Annotations section', async () => {
@@ -75,7 +76,7 @@ describe('Snapshots (HTTP)', () => {
       await save('x', '2026-01-01T0000-nope').expect(404);
       const snap = await save('A snapshot').expect(201);
       await save('of a snapshot', snap.body.slug).expect(400);
-      const event = await http().post('/entries').send({ type: 'event', title: 'An event' }).expect(201);
+      const event = await http().post('/api/entries').send({ type: 'event', title: 'An event' }).expect(201);
       await save('of an event', event.body.slug).expect(400);
     });
   });
@@ -89,45 +90,45 @@ describe('Snapshots (HTTP)', () => {
       await fs.writeFile(fileOf(first.body.slug), raw.replace(/date: .*\n/, "date: '2026-01-01T10:00'\n"));
       // The watcher re-indexes the edit asynchronously.
       await vi.waitFor(async () => {
-        const all = await http().get('/entries').query({ include: 'snapshots' }).expect(200);
+        const all = await http().get('/api/entries').query({ include: 'snapshots' }).expect(200);
         expect(all.body.find((e: { slug: string }) => e.slug === first.body.slug).date).toBe('2026-01-01T10:00');
       });
       const second = await save('Second').expect(201);
 
-      const other = await http().post('/entries').send({ type: 'note', title: 'Other' }).expect(201);
+      const other = await http().post('/api/entries').send({ type: 'note', title: 'Other' }).expect(201);
       await save('Other snap', other.body.slug).expect(201);
 
-      const res = await http().get(`/entries/${ADR}/snapshots`).expect(200);
+      const res = await http().get(`/api/entries/${ADR}/snapshots`).expect(200);
       expect(res.body.map((s: { title: string }) => s.title)).toEqual(['Second', 'First']);
       expect(res.body[0].slug).toBe(second.body.slug);
     });
 
     it('404s for an unknown artifact', async () => {
-      await http().get('/entries/2026-01-01T0000-nope/snapshots').expect(404);
+      await http().get('/api/entries/2026-01-01T0000-nope/snapshots').expect(404);
     });
   });
 
   describe('visibility', () => {
-    it('hides snapshots from GET /entries and search unless asked for', async () => {
+    it('hides snapshots from GET /api/entries and search unless asked for', async () => {
       await seedAdr();
       const snap = await save('Hidden baseline').expect(201);
 
-      const list = await http().get('/entries').expect(200);
+      const list = await http().get('/api/entries').expect(200);
       expect(list.body.map((e: { slug: string }) => e.slug)).toContain(ADR);
       expect(list.body.map((e: { type: string }) => e.type)).not.toContain('snapshot');
-      const search = await http().get('/search').query({ q: 'chose' }).expect(200);
+      const search = await http().get('/api/search').query({ q: 'chose' }).expect(200);
       expect(search.body.items.map((e: { slug: string }) => e.slug)).toEqual([ADR]);
 
-      const withSnaps = await http().get('/entries').query({ include: 'snapshots' }).expect(200);
+      const withSnaps = await http().get('/api/entries').query({ include: 'snapshots' }).expect(200);
       expect(withSnaps.body.map((e: { slug: string }) => e.slug)).toContain(snap.body.slug);
-      const searchWith = await http().get('/search').query({ q: 'chose', include: 'snapshots' }).expect(200);
+      const searchWith = await http().get('/api/search').query({ q: 'chose', include: 'snapshots' }).expect(200);
       expect(searchWith.body.items).toHaveLength(2);
     });
   });
 
   describe('editing a snapshot', () => {
     const put = (slug: string, body: string, frontmatter: object = {}) =>
-      http().put(`/entries/${slug}`).send({ frontmatter, body });
+      http().put(`/api/entries/${slug}`).send({ frontmatter, body });
 
     it('accepts changes to the Annotations section', async () => {
       await seedAdr();
@@ -179,33 +180,33 @@ note`).expect(400);
       const snap = await save('Baseline').expect(201);
       // The snapshot's annotations must not leak into the restored artifact.
       await http()
-        .put(`/entries/${snap.body.slug}`)
+        .put(`/api/entries/${snap.body.slug}`)
         .send({ frontmatter: {}, body: `${snap.body.body}\n\nWhy this mattered.` })
         .expect(200);
-      await http().put(`/entries/${ADR}`).send({ frontmatter: {}, body: 'Totally rewritten.' }).expect(200);
+      await http().put(`/api/entries/${ADR}`).send({ frontmatter: {}, body: 'Totally rewritten.' }).expect(200);
 
-      const res = await http().post(`/entries/${snap.body.slug}/restore`).expect(201);
+      const res = await http().post(`/api/entries/${snap.body.slug}/restore`).expect(201);
       expect(res.body.slug).toBe(ADR);
       expect(res.body.body).toBe(BODY);
 
-      const live = await http().get(`/entries/${ADR}`).expect(200);
+      const live = await http().get(`/api/entries/${ADR}`).expect(200);
       expect(live.body.body).toBe(BODY);
       expect(live.body.frontmatter).toMatchObject({ type: 'adr', id: ADR, status: 'accepted' });
 
-      const history = await http().get(`/entries/${ADR}/snapshots`).expect(200);
+      const history = await http().get(`/api/entries/${ADR}/snapshots`).expect(200);
       const backup = history.body.find((s: { title: string }) => s.title.startsWith('Pre-restore backup'));
       expect(backup.title).toMatch(/^Pre-restore backup \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
-      const backupEntry = await http().get(`/entries/${backup.slug}`).expect(200);
+      const backupEntry = await http().get(`/api/entries/${backup.slug}`).expect(200);
       expect(backupEntry.body.body).toBe('Totally rewritten.\n\n## Annotations');
     });
 
     it('restores tags and service from the snapshot, keeping the artifact title', async () => {
       await seedAdr();
       const snap = await save('Baseline').expect(201);
-      await http().put(`/entries/${ADR}`).send({ frontmatter: { title: 'Renamed', tags: ['z'], service: 'other' }, body: 'x' }).expect(200);
+      await http().put(`/api/entries/${ADR}`).send({ frontmatter: { title: 'Renamed', tags: ['z'], service: 'other' }, body: 'x' }).expect(200);
 
-      await http().post(`/entries/${snap.body.slug}/restore`).expect(201);
-      const live = await http().get(`/entries/${ADR}`).expect(200);
+      await http().post(`/api/entries/${snap.body.slug}/restore`).expect(201);
+      const live = await http().get(`/api/entries/${ADR}`).expect(200);
       expect(live.body.frontmatter).toMatchObject({ title: 'Renamed', tags: ['a'], service: 'svc' });
     });
 
@@ -213,11 +214,11 @@ note`).expect(400);
       await seedAdr();
       const snap = await save('Baseline').expect(201);
       await fs.rm(fileOf(ADR));
-      await http().post(`/entries/${snap.body.slug}/restore`).expect(404);
-      const history = await http().get('/entries').query({ include: 'snapshots' }).expect(200);
+      await http().post(`/api/entries/${snap.body.slug}/restore`).expect(404);
+      const history = await http().get('/api/entries').query({ include: 'snapshots' }).expect(200);
       expect(history.body.filter((e: { title: string }) => e.title.startsWith('Pre-restore'))).toEqual([]);
-      const note = await http().post('/entries').send({ type: 'note', title: 'N' }).expect(201);
-      await http().post(`/entries/${note.body.slug}/restore`).expect(400);
+      const note = await http().post('/api/entries').send({ type: 'note', title: 'N' }).expect(201);
+      await http().post(`/api/entries/${note.body.slug}/restore`).expect(400);
     });
   });
 });

@@ -7,6 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { EntryLinksDto } from '@work-diary/shared';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Links in document bodies (HTTP)', () => {
   let contentRoot: string;
@@ -40,12 +41,12 @@ describe('Links in document bodies (HTTP)', () => {
 
   async function startApp(): Promise<void> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   }
 
   async function linksOf(slug: string): Promise<EntryLinksDto> {
-    const res = await supertest(app.getHttpServer()).get(`/entries/${slug}/links`).expect(200);
+    const res = await supertest(app.getHttpServer()).get(`/api/entries/${slug}/links`).expect(200);
     return res.body as EntryLinksDto;
   }
 

@@ -48,13 +48,13 @@ const facets: FacetsDto = {
 let searches: URLSearchParams[] = [];
 let entryListCalls = 0;
 const server = setupServer(
-  http.get('*/entries', () => {
+  http.get('/api/entries', () => {
     entryListCalls++;
     return HttpResponse.json([] satisfies EntrySummaryDto[]);
   }),
-  http.get('*/entries/:slug', () => new HttpResponse(null, { status: 404 })),
-  http.get('*/facets', () => HttpResponse.json(facets)),
-  http.get('*/search', ({ request }) => {
+  http.get('/api/entries/:slug', () => new HttpResponse(null, { status: 404 })),
+  http.get('/api/facets', () => HttpResponse.json(facets)),
+  http.get('/api/search', ({ request }) => {
     const params = new URL(request.url).searchParams;
     searches.push(params);
     return HttpResponse.json(
@@ -172,7 +172,7 @@ describe('library entry list', () => {
     const { router } = await renderAt('/?q=react');
     await screen.findByText('React', { selector: 'mark' });
     server.use(
-      http.get('*/search', async () => {
+      http.get('/api/search', async () => {
         await delay(300);
         return HttpResponse.json(response([entry({ title: 'Other hit', snippet: 'other' })]));
       }),
@@ -187,7 +187,7 @@ describe('library entry list', () => {
     await renderAt('/?type=adr');
     await screen.findAllByRole('listitem');
     server.use(
-      http.get('*/search', async () => {
+      http.get('/api/search', async () => {
         await delay(300);
         return HttpResponse.json(response([entry({ snippet: 'fresh' })]));
       }),
@@ -226,7 +226,7 @@ describe('library entry list', () => {
     );
 
   it('renders only a window of a 200-entry list', async () => {
-    server.use(http.get('*/search', () => HttpResponse.json(capped(200))));
+    server.use(http.get('/api/search', () => HttpResponse.json(capped(200))));
     await renderAt('/?type=adr');
     await screen.findByText('Entry 0');
     const rendered = screen.getAllByRole('listitem').length;
@@ -236,13 +236,13 @@ describe('library entry list', () => {
   });
 
   it('says when the results were cut off, and out of how many', async () => {
-    server.use(http.get('*/search', () => HttpResponse.json(capped(1432))));
+    server.use(http.get('/api/search', () => HttpResponse.json(capped(1432))));
     await renderAt('/?q=entry');
     expect(await screen.findByText(/^Showing 200 of 1\D?432, so narrow your search$/)).toBeInTheDocument();
   });
 
   it('says when nothing matches', async () => {
-    server.use(http.get('*/search', () => HttpResponse.json(response([]))));
+    server.use(http.get('/api/search', () => HttpResponse.json(response([]))));
     await renderAt('/?q=zzz');
     expect(await screen.findByText('No entries match.')).toBeInTheDocument();
   });
@@ -294,7 +294,7 @@ describe('library filters', () => {
 
   it('asks the API for the entries of a picked type and shows what it returns', async () => {
     server.use(
-      http.get('*/search', ({ request }) => {
+      http.get('/api/search', ({ request }) => {
         searches.push(new URL(request.url).searchParams);
         return HttpResponse.json(response([older]));
       }),

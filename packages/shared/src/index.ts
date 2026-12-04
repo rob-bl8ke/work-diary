@@ -57,7 +57,7 @@ export type EntryFrontmatter =
   | TemplateFrontmatter
   | SnapshotFrontmatter;
 
-/** POST /entries request body */
+/** POST /api/entries request body */
 export interface CreateEntryDto extends DelimiterFields {
   type: EntryType;
   title: string;
@@ -75,20 +75,20 @@ export interface CreateEntryDto extends DelimiterFields {
   'snapshot-date'?: string;
 }
 
-/** PUT /entries/:slug request body. A delimiter field sent as '' is removed. */
+/** PUT /api/entries/:slug request body. A delimiter field sent as '' is removed. */
 export interface UpdateEntryDto {
   frontmatter: Partial<EntryFrontmatter>;
   body: string;
 }
 
-/** Returned by GET /entries/:slug, POST, PUT */
+/** Returned by GET /api/entries/:slug, POST, PUT */
 export interface EntryResponseDto {
   slug: string;
   frontmatter: EntryFrontmatter;
   body: string;
 }
 
-/** One item of GET /entries: an entry's indexed frontmatter, without its body. */
+/** One item of GET /api/entries: an entry's indexed frontmatter, without its body. */
 export interface EntrySummaryDto {
   slug: string;
   /** Normally YYYY-MM-DDTHH:MM; '' when unknown. */
@@ -112,7 +112,7 @@ export interface ReferrerDto extends EntrySummaryDto {
   cites: boolean;
 }
 
-/** Returned by GET /entries/:slug/links: the traceability views of the context drawer. */
+/** Returned by GET /api/entries/:slug/links: the traceability views of the context drawer. */
 export interface EntryLinksDto {
   /** Entries cited by this entry's `source-events`, in frontmatter order. Empty for events. */
   sourceEvents: SourceEventDto[];
@@ -126,7 +126,7 @@ export interface EntryLinksDto {
 export const SNIPPET_MATCH_START = '';
 export const SNIPPET_MATCH_END = '';
 
-/** One item of GET /search. */
+/** One item of GET /api/search. */
 export interface SearchResultDto extends EntrySummaryDto {
   /**
    * Plain-text excerpt of the body around the match, or its opening if only other fields matched.
@@ -135,11 +135,11 @@ export interface SearchResultDto extends EntrySummaryDto {
   snippet: string;
 }
 
-/** The most entries GET /search returns at once. */
+/** The most entries GET /api/search returns at once. */
 export const SEARCH_RESULT_CAP = 200;
 
 /**
- * Returned by GET /search: the matching entries, at most SEARCH_RESULT_CAP of them, and how many
+ * Returned by GET /api/search: the matching entries, at most SEARCH_RESULT_CAP of them, and how many
  * matched in all. Best match first for search text; newest first for filters alone.
  */
 export interface SearchResponseDto {
@@ -147,7 +147,7 @@ export interface SearchResponseDto {
   total: number;
 }
 
-// POST /ai/enhance/:slug streams server-sent events: unnamed ones carrying the reply's text,
+// POST /api/ai/enhance/:slug streams server-sent events: unnamed ones carrying the reply's text,
 // then one `done` event (data `{}`) or one `error` event.
 
 /** Data of an unnamed event: the next piece of the reply. */
@@ -166,7 +166,7 @@ export interface AiNotConfiguredDto {
   reason: 'not_configured';
 }
 
-/** Body of GET /ai/status: whether Enhance can be offered. */
+/** Body of GET /api/ai/status: whether Enhance can be offered. */
 export interface AiStatusDto {
   configured: boolean;
 }
@@ -178,7 +178,7 @@ export interface FacetCountDto {
 }
 
 /**
- * Returned by GET /facets: every tag, type and service in use, each most used first (ties in
+ * Returned by GET /api/facets: every tag, type and service in use, each most used first (ties in
  * alphabetical order). Tags are under their normalised name. Snapshots are not counted.
  */
 export interface FacetsDto {
@@ -187,7 +187,7 @@ export interface FacetsDto {
   services: FacetCountDto[];
 }
 
-/** PUT /entries/:slug/tags request body: every tag the entry should now have. */
+/** PUT /api/entries/:slug/tags request body: every tag the entry should now have. */
 export interface UpdateTagsDto {
   tags: string[];
 }

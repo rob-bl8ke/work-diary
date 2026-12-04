@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Appending a source event (HTTP)', () => {
   let contentRoot: string;
@@ -35,12 +36,12 @@ describe('Appending a source event (HTTP)', () => {
 
   async function startApp(): Promise<void> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   }
 
   const append = (slug: string, source: string) =>
-    supertest(app.getHttpServer()).post(`/entries/${slug}/source-events`).send({ slug: source });
+    supertest(app.getHttpServer()).post(`/api/entries/${slug}/source-events`).send({ slug: source });
 
   const adrRaw = (sourceEvents: string[]) =>
     [
@@ -136,15 +137,15 @@ x
     await writeRaw(NOTE, noteRaw);
     await startApp();
 
-    const { body } = await supertest(app.getHttpServer()).get(`/entries/${ADR}/links`).expect(200);
+    const { body } = await supertest(app.getHttpServer()).get(`/api/entries/${ADR}/links`).expect(200);
     expect(body.sourceEvents).toEqual([expect.objectContaining({ slug: NOTE, found: true, title: 'N' })]);
-    await supertest(app.getHttpServer()).delete(`/entries/${ADR}/source-events/${NOTE}`).expect(200);
+    await supertest(app.getHttpServer()).delete(`/api/entries/${ADR}/source-events/${NOTE}`).expect(200);
     expect(await fs.readFile(fileOf(ADR), 'utf-8')).toBe(adrRaw([]));
   });
 
   describe('removing a source event', () => {
     const remove = (slug: string, source: string) =>
-      supertest(app.getHttpServer()).delete(`/entries/${slug}/source-events/${source}`);
+      supertest(app.getHttpServer()).delete(`/api/entries/${slug}/source-events/${source}`);
 
     it('removes just that slug, leaving everything else verbatim', async () => {
       await writeRaw(ADR, adrRaw([EVENT_A, EVENT_B]));
@@ -197,7 +198,7 @@ x
       await writeRaw(ADR, raw);
       await startApp();
 
-      await supertest(app.getHttpServer()).delete(`/entries/${ADR}/source-events/${EVENT_A}`).expect(200);
+      await supertest(app.getHttpServer()).delete(`/api/entries/${ADR}/source-events/${EVENT_A}`).expect(200);
       expect(await fs.readFile(fileOf(ADR), 'utf-8')).not.toContain(EVENT_A);
     });
   });
@@ -207,6 +208,6 @@ x
     await startApp();
 
     await append('2026-01-01T0000-nope', EVENT_A).expect(404);
-    await supertest(app.getHttpServer()).post(`/entries/${ADR}/source-events`).send({}).expect(400);
+    await supertest(app.getHttpServer()).post(`/api/entries/${ADR}/source-events`).send({}).expect(400);
   });
 });

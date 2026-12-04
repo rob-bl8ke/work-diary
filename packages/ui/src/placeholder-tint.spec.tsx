@@ -21,13 +21,13 @@ vi.mock('./BodyEditor', () => ({
 vi.mock('./openMermaidFrame', () => ({ openMermaidFrame: async () => async () => '<svg/>' }));
 
 const server = setupServer(
-  http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
-  http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/facets', () => HttpResponse.json({ tags: [], types: [], services: [] })),
-  http.get('*/entries/:slug', () => HttpResponse.json(stored)),
-  http.put('*/entries/:slug', async ({ request }) => {
+  http.get('/api/ai/status', () => HttpResponse.json({ configured: false })),
+  http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
+  http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/facets', () => HttpResponse.json({ tags: [], types: [], services: [] })),
+  http.get('/api/entries/:slug', () => HttpResponse.json(stored)),
+  http.put('/api/entries/:slug', async ({ request }) => {
     const dto = (await request.json()) as UpdateEntryDto;
     stored = { ...stored, frontmatter: { ...stored.frontmatter, ...dto.frontmatter } as EntryResponseDto['frontmatter'], body: dto.body };
     return HttpResponse.json(stored);
@@ -158,7 +158,7 @@ describe("placeholders in a template's read view", () => {
     let answer!: () => void;
     const answered = new Promise<void>((resolve) => (answer = resolve));
     server.use(
-      http.get('*/entries/:slug/links', async () => {
+      http.get('/api/entries/:slug/links', async () => {
         await answered;
         return HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: ['2026-01-01T0900-gone'] });
       }),

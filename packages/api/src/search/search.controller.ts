@@ -18,7 +18,7 @@ function dayBound(value: unknown): string | undefined {
 export class SearchController {
   constructor(private readonly index: EntryIndexService) {}
 
-  /** Search text and filters together, e.g. /search?q=retry&type=adr&tags=ops&tags=kafka. */
+  /** Search text and filters together, e.g. /api/search?q=retry&type=adr&tags=ops&tags=kafka. */
   @Get()
   search(@Query() params: Record<string, unknown>): SearchResponseDto {
     return this.index.search({

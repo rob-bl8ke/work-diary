@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('EntriesController (HTTP)', () => {
   let app: INestApplication;
@@ -19,7 +20,7 @@ describe('EntriesController (HTTP)', () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   });
 
@@ -29,12 +30,12 @@ describe('EntriesController (HTTP)', () => {
     delete process.env.WORK_DIARY_ROOT;
   });
 
-  // ── POST /entries ─────────────────────────────────────────────────────────
+  // ── POST /api/entries ─────────────────────────────────────────────────────────
 
-  describe('POST /entries', () => {
+  describe('POST /api/entries', () => {
     it('writes a .md file to the correct YYYY/MM/ path under the content root', async () => {
       const res = await supertest(app.getHttpServer())
-        .post('/entries')
+        .post('/api/entries')
         .send({ type: 'event', title: 'Team standup', author: 'rob' })
         .expect(201);
 
@@ -54,7 +55,7 @@ describe('EntriesController (HTTP)', () => {
 
     it('writes the body content when provided', async () => {
       const res = await supertest(app.getHttpServer())
-        .post('/entries')
+        .post('/api/entries')
         .send({ type: 'note', title: 'Quick note', body: 'Remember this.' })
         .expect(201);
 
@@ -68,19 +69,19 @@ describe('EntriesController (HTTP)', () => {
     });
   });
 
-  // ── GET /entries/:slug ────────────────────────────────────────────────────
+  // ── GET /api/entries/:slug ────────────────────────────────────────────────────
 
-  describe('GET /entries/:slug', () => {
+  describe('GET /api/entries/:slug', () => {
     it('returns frontmatter and body of an existing file', async () => {
       const created = await supertest(app.getHttpServer())
-        .post('/entries')
+        .post('/api/entries')
         .send({ type: 'note', title: 'Architecture notes', body: 'Some content here' })
         .expect(201);
 
       const { slug } = created.body;
 
       const res = await supertest(app.getHttpServer())
-        .get(`/entries/${slug}`)
+        .get(`/api/entries/${slug}`)
         .expect(200);
 
       expect(res.body).toMatchObject({
@@ -92,24 +93,24 @@ describe('EntriesController (HTTP)', () => {
 
     it('returns 404 for a non-existent slug', async () => {
       await supertest(app.getHttpServer())
-        .get('/entries/2026-01-01T1200-nonexistent-entry')
+        .get('/api/entries/2026-01-01T1200-nonexistent-entry')
         .expect(404);
     });
   });
 
-  // ── PUT /entries/:slug ────────────────────────────────────────────────────
+  // ── PUT /api/entries/:slug ────────────────────────────────────────────────────
 
-  describe('PUT /entries/:slug', () => {
+  describe('PUT /api/entries/:slug', () => {
     it('updates the content of an existing file', async () => {
       const created = await supertest(app.getHttpServer())
-        .post('/entries')
+        .post('/api/entries')
         .send({ type: 'note', title: 'Draft note', body: 'Initial content' })
         .expect(201);
 
       const { slug } = created.body;
 
       const res = await supertest(app.getHttpServer())
-        .put(`/entries/${slug}`)
+        .put(`/api/entries/${slug}`)
         .send({ frontmatter: { title: 'Updated note' }, body: 'Updated content' })
         .expect(200);
 
@@ -122,51 +123,51 @@ describe('EntriesController (HTTP)', () => {
 
     it('keeps the slug and filename when the title changes, and lists and finds the new title', async () => {
       const http = () => supertest(app.getHttpServer());
-      const created = await http().post('/entries').send({ type: 'note', title: 'Original heading' }).expect(201);
+      const created = await http().post('/api/entries').send({ type: 'note', title: 'Original heading' }).expect(201);
       const { slug } = created.body;
 
-      await http().put(`/entries/${slug}`).send({ frontmatter: { title: 'Zebra crossing' }, body: 'x' }).expect(200);
+      await http().put(`/api/entries/${slug}`).send({ frontmatter: { title: 'Zebra crossing' }, body: 'x' }).expect(200);
 
       const folder = path.join(contentRoot, slug.substring(0, 4), slug.substring(5, 7));
       expect(await fs.readFile(path.join(folder, `${slug}.md`), 'utf-8')).toContain('title: Zebra crossing');
       expect((await fs.readdir(folder)).filter((f) => f.includes('zebra'))).toEqual([]);
-      const found = await http().get('/search?q=zebra').expect(200);
+      const found = await http().get('/api/search?q=zebra').expect(200);
       expect(found.body.items).toMatchObject([{ slug, title: 'Zebra crossing' }]);
-      const listed = await http().get('/entries').expect(200);
+      const listed = await http().get('/api/entries').expect(200);
       expect(listed.body).toContainEqual(expect.objectContaining({ slug, title: 'Zebra crossing' }));
     });
 
     it('returns 404 when updating a non-existent slug', async () => {
       await supertest(app.getHttpServer())
-        .put('/entries/2026-01-01T1200-does-not-exist')
+        .put('/api/entries/2026-01-01T1200-does-not-exist')
         .send({ frontmatter: {}, body: '' })
         .expect(404);
     });
   });
 
-  // ── DELETE /entries/:slug ─────────────────────────────────────────────────
+  // ── DELETE /api/entries/:slug ─────────────────────────────────────────────────
 
-  describe('DELETE /entries/:slug', () => {
+  describe('DELETE /api/entries/:slug', () => {
     it('removes an existing file and subsequent GET returns 404', async () => {
       const created = await supertest(app.getHttpServer())
-        .post('/entries')
+        .post('/api/entries')
         .send({ type: 'event', title: 'Entry to delete' })
         .expect(201);
 
       const { slug } = created.body;
 
       await supertest(app.getHttpServer())
-        .delete(`/entries/${slug}`)
+        .delete(`/api/entries/${slug}`)
         .expect(204);
 
       await supertest(app.getHttpServer())
-        .get(`/entries/${slug}`)
+        .get(`/api/entries/${slug}`)
         .expect(404);
     });
 
     it('returns 404 when deleting a non-existent slug', async () => {
       await supertest(app.getHttpServer())
-        .delete('/entries/2026-01-01T1200-ghost-entry')
+        .delete('/api/entries/2026-01-01T1200-ghost-entry')
         .expect(404);
     });
   });

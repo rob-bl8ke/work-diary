@@ -40,7 +40,7 @@ const entry = (type: string, tags: unknown) =>
 const summary = (slug: string, tags: string[]) => ({ slug, date: '2026-10-01T09:00', type: 'note', title: slug, tags, service: '', author: '' });
 const OTHERS = [summary('one', ['frontend', 'testing']), summary('two', ['testing']), summary('three', ['Front End'])];
 const library = () => [...OTHERS, { ...summary(SLUG, stored.frontmatter.tags), title: 'Decided on React' }];
-/** What GET /facets reports for the library: only tags matter to these tests. */
+/** What GET /api/facets reports for the library: only tags matter to these tests. */
 function facets(): FacetsDto {
   const counts = new Map<string, number>();
   for (const { tags } of library()) {
@@ -53,20 +53,20 @@ function facets(): FacetsDto {
 }
 
 const server = setupServer(
-  http.get('*/entries', () => {
+  http.get('/api/entries', () => {
     listRequests++;
     return HttpResponse.json(library());
   }),
-  http.get('*/facets', () => HttpResponse.json(facets())),
-  http.get('*/search', () => {
+  http.get('/api/facets', () => HttpResponse.json(facets())),
+  http.get('/api/search', () => {
     const items = library().map((summary) => ({ ...summary, snippet: '' }));
     return HttpResponse.json({ items, total: items.length } satisfies SearchResponseDto);
   }),
-  http.get('*/entries/:slug', () => HttpResponse.json(stored)),
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
-  http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
-  http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
-  http.put('*/entries/:slug/tags', async ({ request }) => {
+  http.get('/api/entries/:slug', () => HttpResponse.json(stored)),
+  http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
+  http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
+  http.get('/api/ai/status', () => HttpResponse.json({ configured: false })),
+  http.put('/api/entries/:slug/tags', async ({ request }) => {
     const { tags } = (await request.json()) as UpdateTagsDto;
     tagPuts.push(tags);
     await delay(10);
@@ -74,13 +74,13 @@ const server = setupServer(
     stored = { ...stored, frontmatter: { ...stored.frontmatter, tags: next } };
     return HttpResponse.json(stored);
   }),
-  http.put('*/entries/:slug', async ({ request }) => {
+  http.put('/api/entries/:slug', async ({ request }) => {
     const dto = (await request.json()) as UpdateEntryDto;
     bodyPuts.push(dto);
     stored = { ...stored, frontmatter: { ...stored.frontmatter, ...dto.frontmatter } as EntryResponseDto['frontmatter'], body: dto.body };
     return HttpResponse.json(stored);
   }),
-  http.post('*/entries', async ({ request }) => {
+  http.post('/api/entries', async ({ request }) => {
     const dto = (await request.json()) as CreateEntryDto;
     posts.push(dto);
     return HttpResponse.json(stored, { status: 201 });
@@ -247,7 +247,7 @@ describe('tags on a document', () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     server.use(
-      http.put('*/entries/:slug/tags', async ({ request }) => {
+      http.put('/api/entries/:slug/tags', async ({ request }) => {
         const { tags } = (await request.json()) as UpdateTagsDto;
         tagPuts.push(tags);
         if (tagPuts.length === 1) await held;
@@ -290,7 +290,7 @@ describe('tags on a document', () => {
 
   it('reports a failed save and shows what is on disk', async () => {
     server.use(
-      http.put('*/entries/:slug/tags', () => {
+      http.put('/api/entries/:slug/tags', () => {
         // Say the file changed underneath, too.
         stored = entry('adr', ['on-disk']);
         return HttpResponse.json({}, { status: 500 });

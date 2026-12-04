@@ -20,9 +20,9 @@ let stored: EntryResponseDto;
 let puts: UpdateEntryDto[] = [];
 
 const server = setupServer(
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/entries/:slug', () => HttpResponse.json(stored)),
-  http.put('*/entries/:slug', async ({ request }) => {
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/entries/:slug', () => HttpResponse.json(stored)),
+  http.put('/api/entries/:slug', async ({ request }) => {
     const dto = (await request.json()) as UpdateEntryDto;
     puts.push(dto);
     stored = { ...stored, frontmatter: { ...stored.frontmatter, ...dto.frontmatter } as typeof stored.frontmatter, body: dto.body };
@@ -153,7 +153,7 @@ describe('document view', () => {
 
   it('shows the new title in the Library without a reload', async () => {
     server.use(
-      http.get('*/search', () =>
+      http.get('/api/search', () =>
         HttpResponse.json({
           items: [{ slug: SLUG, date: '2026-10-02T14:30', type: 'note', title: stored.frontmatter.title, tags: [], service: '', author: '', snippet: '' }],
           total: 1,
@@ -172,16 +172,16 @@ describe('document view', () => {
   it('shows the new title in the context drawer without a reload', async () => {
     const other = '2026-10-03T1100-follow-up';
     server.use(
-      http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
-      http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
-      http.get('*/entries/:slug/links', ({ params }) =>
+      http.get('/api/ai/status', () => HttpResponse.json({ configured: false })),
+      http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
+      http.get('/api/entries/:slug/links', ({ params }) =>
         HttpResponse.json({
           sourceEvents: params.slug === other ? [{ found: true, slug: SLUG, title: stored.frontmatter.title, date: '2026-10-02T14:30' }] : [],
           referencedIn: [],
           brokenLinks: [],
         }),
       ),
-      http.get('*/entries/:slug', ({ params }) =>
+      http.get('/api/entries/:slug', ({ params }) =>
         HttpResponse.json(params.slug === other ? { ...stored, slug: other, frontmatter: { ...stored.frontmatter, id: other, title: 'Follow-up' } } : stored),
       ),
     );

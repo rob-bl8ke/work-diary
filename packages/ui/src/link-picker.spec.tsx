@@ -33,33 +33,33 @@ let posted: unknown[];
 let deleted: string[];
 
 const server = setupServer(
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/search', ({ request }) => {
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/search', ({ request }) => {
     const params = new URL(request.url).searchParams;
     searchQueries.push(params.get('q') ?? '');
     searchTypes.push(params.getAll('type'));
     const items = [hit('evt-a', 'First event'), hit('evt-b', 'Second event')];
     return HttpResponse.json({ items, total: items.length });
   }),
-  http.post('*/entries/:slug/source-events', async ({ request }) => {
+  http.post('/api/entries/:slug/source-events', async ({ request }) => {
     const body = (await request.json()) as { slug: string };
     posted.push(body);
     if (!sourceEvents.includes(body.slug)) sourceEvents.push(body.slug);
     return HttpResponse.json({}, { status: 201 });
   }),
-  http.delete('*/entries/:slug/source-events/:eventSlug', ({ params }) => {
+  http.delete('/api/entries/:slug/source-events/:eventSlug', ({ params }) => {
     deleted.push(params.eventSlug as string);
     sourceEvents = sourceEvents.filter((s) => s !== params.eventSlug);
     return HttpResponse.json({});
   }),
-  http.get('*/entries/:slug/links', () =>
+  http.get('/api/entries/:slug/links', () =>
     HttpResponse.json({
       sourceEvents: sourceEvents.map((slug) => ({ slug, found: true, title: `Title of ${slug}`, date: '2026-10-01T09:00' })),
       referencedIn: [],
       brokenLinks: [],
     } satisfies EntryLinksDto),
   ),
-  http.get('*/entries/:slug', ({ params }) =>
+  http.get('/api/entries/:slug', ({ params }) =>
     HttpResponse.json({
       slug: params.slug,
       frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
@@ -101,7 +101,7 @@ describe('link picker', () => {
 
   it('offers an event no event search, since it cites nothing', async () => {
     server.use(
-      http.get('*/entries/:slug', ({ params }) =>
+      http.get('/api/entries/:slug', ({ params }) =>
         HttpResponse.json({
           slug: params.slug,
           frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'event', title: 'Happened', tags: [], service: '', author: '' },
@@ -180,28 +180,28 @@ describe('linking an artifact from an event', () => {
     unlinked = [];
     eventWrites = [];
     server.use(
-      http.get('*/search', ({ request }) => {
+      http.get('/api/search', ({ request }) => {
         onlyParams.push(new URL(request.url).searchParams.get('only'));
         const items = Object.entries(ARTIFACTS).map(([slug, title]) => ({ ...hit(slug, title), type: 'adr' }));
         return HttpResponse.json({ items, total: items.length });
       }),
-      http.post('*/entries/:slug/source-events', async ({ params, request }) => {
+      http.post('/api/entries/:slug/source-events', async ({ params, request }) => {
         const slug = params.slug as string;
         if (slug === EVENT) eventWrites.push('POST');
         posted.push({ artifact: slug, ...((await request.json()) as { slug: string }) });
         citing.add(slug);
         return HttpResponse.json({}, { status: 201 });
       }),
-      http.delete('*/entries/:slug/source-events/:eventSlug', ({ params }) => {
+      http.delete('/api/entries/:slug/source-events/:eventSlug', ({ params }) => {
         unlinked.push(`${params.slug} uncites ${params.eventSlug}`);
         citing.delete(params.slug as string);
         return HttpResponse.json({});
       }),
-      http.put('*/entries/:slug', ({ params }) => {
+      http.put('/api/entries/:slug', ({ params }) => {
         eventWrites.push(`PUT ${params.slug}`);
         return HttpResponse.json({});
       }),
-      http.get('*/entries/:slug/links', ({ params }) =>
+      http.get('/api/entries/:slug/links', ({ params }) =>
         HttpResponse.json(
           (params.slug === EVENT
             ? {
@@ -220,7 +220,7 @@ describe('linking an artifact from an event', () => {
               }) satisfies EntryLinksDto,
         ),
       ),
-      http.get('*/entries/:slug', ({ params }) => {
+      http.get('/api/entries/:slug', ({ params }) => {
         const slug = params.slug as string;
         const [type, title] = slug === EVENT ? ['event', 'Happened'] : ['adr', ARTIFACTS[slug]];
         return HttpResponse.json({

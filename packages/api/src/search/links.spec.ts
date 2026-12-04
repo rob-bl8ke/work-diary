@@ -7,6 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { EntryLinksDto } from '@work-diary/shared';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Entry links (HTTP)', () => {
   let contentRoot: string;
@@ -32,12 +33,12 @@ describe('Entry links (HTTP)', () => {
 
   async function startApp(): Promise<void> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   }
 
   async function linksOf(slug: string): Promise<EntryLinksDto> {
-    const res = await supertest(app.getHttpServer()).get(`/entries/${slug}/links`).expect(200);
+    const res = await supertest(app.getHttpServer()).get(`/api/entries/${slug}/links`).expect(200);
     return res.body as EntryLinksDto;
   }
 
@@ -97,7 +98,7 @@ describe('Entry links (HTTP)', () => {
   describe('linking an artifact from the event side', () => {
     const fileOf = (slug: string) => path.join(contentRoot, slug.slice(0, 4), slug.slice(5, 7), `${slug}.md`);
     const cite = (artifact: string, event: string) =>
-      supertest(app.getHttpServer()).post(`/entries/${artifact}/source-events`).send({ slug: event });
+      supertest(app.getHttpServer()).post(`/api/entries/${artifact}/source-events`).send({ slug: event });
 
     it('marks which referrers cite the entry and which only link to it from their body', async () => {
       await writeEntry(EVENT_A, ['type: event', 'title: First event']);
@@ -123,7 +124,7 @@ describe('Entry links (HTTP)', () => {
       expect((await linksOf(EVENT_A)).referencedIn).toEqual([expect.objectContaining({ slug: NOTE, cites: true })]);
       expect((await linksOf(NOTE)).sourceEvents).toEqual([expect.objectContaining({ slug: EVENT_A, found: true })]);
 
-      await supertest(app.getHttpServer()).delete(`/entries/${NOTE}/source-events/${EVENT_A}`).expect(200);
+      await supertest(app.getHttpServer()).delete(`/api/entries/${NOTE}/source-events/${EVENT_A}`).expect(200);
       expect((await linksOf(EVENT_A)).referencedIn).toEqual([expect.objectContaining({ slug: NOTE, cites: false })]);
       expect((await linksOf(NOTE)).sourceEvents).toEqual([]);
 
@@ -134,7 +135,7 @@ describe('Entry links (HTTP)', () => {
 
   it('responds 404 for a slug with no entry', async () => {
     await startApp();
-    await supertest(app.getHttpServer()).get('/entries/2026-01-01T0000-nope/links').expect(404);
+    await supertest(app.getHttpServer()).get('/api/entries/2026-01-01T0000-nope/links').expect(404);
   });
 
   it('returns empty lists when there are no links either way', async () => {

@@ -6,8 +6,8 @@ export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snipp
 
 /** Every entry newest-first, snapshots left out: for suggestions, not for the library. */
 export async function fetchEntries(): Promise<EntrySummaryDto[]> {
-  const res = await fetch('/entries');
-  if (!res.ok) throw new Error(`/entries responded ${res.status}`);
+  const res = await fetch('/api/entries');
+  if (!res.ok) throw new Error(`/api/entries responded ${res.status}`);
   return (await res.json()) as EntrySummaryDto[];
 }
 
@@ -19,7 +19,7 @@ export async function fetchEntries(): Promise<EntrySummaryDto[]> {
 export async function searchEntries(filters: LibraryFilters, only?: 'artifacts'): Promise<SearchResponseDto> {
   const params = searchParams(filters);
   if (only) params.set('only', only);
-  const url = `/search?${params}`;
+  const url = `/api/search?${params}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return (await res.json()) as SearchResponseDto;
@@ -27,12 +27,12 @@ export async function searchEntries(filters: LibraryFilters, only?: 'artifacts')
 
 /** Every tag, type and service in use, with entry counts, most used first. Snapshots are not counted. */
 export async function fetchFacets(): Promise<FacetsDto> {
-  const res = await fetch('/facets');
-  if (!res.ok) throw new Error(`/facets responded ${res.status}`);
+  const res = await fetch('/api/facets');
+  if (!res.ok) throw new Error(`/api/facets responded ${res.status}`);
   return (await res.json()) as FacetsDto;
 }
 
-const entryUrl = (slug: string) => `/entries/${encodeURIComponent(slug)}`;
+const entryUrl = (slug: string) => `/api/entries/${encodeURIComponent(slug)}`;
 
 export async function fetchEntry(slug: string): Promise<EntryResponseDto> {
   const url = entryUrl(slug);
@@ -67,12 +67,12 @@ export async function saveTags(slug: string, tags: string[]): Promise<EntryRespo
 
 /** Creates the file straight away; the server derives the slug from date and title. */
 export async function createEntry(dto: CreateEntryDto): Promise<EntryResponseDto> {
-  const res = await fetch('/entries', {
+  const res = await fetch('/api/entries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  if (!res.ok) throw new Error(`POST /entries responded ${res.status}`);
+  if (!res.ok) throw new Error(`POST /api/entries responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
 }
 
@@ -134,8 +134,8 @@ export async function restoreSnapshot(snapshotSlug: string): Promise<EntryRespon
 
 /** Whether an AI provider is configured, i.e. whether Enhance can work. */
 export async function fetchAiStatus(): Promise<boolean> {
-  const res = await fetch('/ai/status');
-  if (!res.ok) throw new Error(`/ai/status responded ${res.status}`);
+  const res = await fetch('/api/ai/status');
+  if (!res.ok) throw new Error(`/api/ai/status responded ${res.status}`);
   return ((await res.json()) as AiStatusDto).configured;
 }
 
@@ -144,7 +144,7 @@ export async function fetchAiStatus(): Promise<boolean> {
  * request fails, the connection drops, or the server reports an `error` event partway.
  */
 export async function* streamEnhance(slug: string, signal: AbortSignal): AsyncGenerator<string> {
-  const url = `/ai/enhance/${encodeURIComponent(slug)}`;
+  const url = `/api/ai/enhance/${encodeURIComponent(slug)}`;
   const res = await fetch(url, { method: 'POST', signal });
   if (!res.ok || !res.body) throw new Error(`POST ${url} responded ${res.status}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

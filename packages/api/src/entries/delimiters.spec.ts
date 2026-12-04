@@ -7,6 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { delimitersOf, renderPlaceholders } from '@work-diary/shared';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Template delimiters (HTTP)', () => {
   let contentRoot: string;
@@ -20,7 +21,7 @@ describe('Template delimiters (HTTP)', () => {
     contentRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'work-diary-delimiters-'));
     process.env.WORK_DIARY_ROOT = contentRoot;
     const fixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = fixture.createNestApplication();
+    app = configureApp(fixture.createNestApplication());
     await app.init();
   });
 
@@ -33,13 +34,13 @@ describe('Template delimiters (HTTP)', () => {
   const http = () => supertest(app.getHttpServer());
   const fileOf = (slug: string) => path.join(contentRoot, slug.slice(0, 4), slug.slice(5, 7), `${slug}.md`);
   const read = (slug: string) => fs.readFile(fileOf(slug), 'utf-8');
-  const get = async (slug: string) => (await http().get(`/entries/${slug}`).expect(200)).body;
-  const put = (slug: string, frontmatter: object, body = BODY) => http().put(`/entries/${slug}`).send({ frontmatter, body });
+  const get = async (slug: string) => (await http().get(`/api/entries/${slug}`).expect(200)).body;
+  const put = (slug: string, frontmatter: object, body = BODY) => http().put(`/api/entries/${slug}`).send({ frontmatter, body });
   const create = async (type: string, fields: object = {}) =>
-    (await http().post('/entries').send({ type, title: 'Deploy', body: BODY, ...fields }).expect(201)).body.slug as string;
+    (await http().post('/api/entries').send({ type, title: 'Deploy', body: BODY, ...fields }).expect(201)).body.slug as string;
   const snapshot = async (slug: string) =>
-    (await http().post(`/entries/${slug}/snapshots`).send({ title: 'Baseline' }).expect(201)).body;
-  const restore = (slug: string) => http().post(`/entries/${slug}/restore`).expect(201);
+    (await http().post(`/api/entries/${slug}/snapshots`).send({ title: 'Baseline' }).expect(201)).body;
+  const restore = (slug: string) => http().post(`/api/entries/${slug}/restore`).expect(201);
   /** The entry's delimiters as its file now gives them, '' for none. */
   const written = async (slug: string) => {
     const { frontmatter } = await get(slug);
@@ -97,13 +98,13 @@ describe('Template delimiters (HTTP)', () => {
     });
 
     it('are refused when invalid at creation', async () => {
-      await http().post('/entries').send({ type: 'template', title: 'T', 'delimiter-prefix': '@{' }).expect(400);
+      await http().post('/api/entries').send({ type: 'template', title: 'T', 'delimiter-prefix': '@{' }).expect(400);
     });
   });
 
   describe('on other types', () => {
     it.each(['event', 'adr', 'plan', 'note'])('are refused for a new %s and for an existing one', async (type) => {
-      await http().post('/entries').send({ type, title: 'T', ...CUSTOM }).expect(400);
+      await http().post('/api/entries').send({ type, title: 'T', ...CUSTOM }).expect(400);
       const slug = await create(type);
 
       await put(slug, CUSTOM).expect(400);
@@ -187,7 +188,7 @@ describe('Template delimiters (HTTP)', () => {
       await restore(taken.slug);
 
       expect(await read(slug)).not.toContain('delimiter-');
-      const snapshots = (await http().get(`/entries/${slug}/snapshots`).expect(200)).body;
+      const snapshots = (await http().get(`/api/entries/${slug}/snapshots`).expect(200)).body;
       const backup = snapshots.find((s: { title: string }) => s.title.startsWith('Pre-restore backup'));
       expect(await written(backup.slug)).toEqual(['@{', '}']);
     });

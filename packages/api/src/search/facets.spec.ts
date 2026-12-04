@@ -7,6 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { FacetsDto } from '@work-diary/shared';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Facets (HTTP)', () => {
   let contentRoot: string;
@@ -33,12 +34,12 @@ describe('Facets (HTTP)', () => {
 
   async function startApp(): Promise<void> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   }
 
   const getFacets = async (): Promise<FacetsDto> =>
-    (await supertest(app.getHttpServer()).get('/facets').expect(200)).body;
+    (await supertest(app.getHttpServer()).get('/api/facets').expect(200)).body;
 
   it('counts the entries carrying each tag, type and service, most used first', async () => {
     await writeEntry('2026-10-01T0900-one', ['type: adr', 'tags: [frontend, testing]', 'service: my-api']);
@@ -85,11 +86,11 @@ describe('Facets (HTTP)', () => {
     await startApp();
     const http = () => supertest(app.getHttpServer());
 
-    const { body: created } = await http().post('/entries').send({ type: 'template', title: 'Release steps' }).expect(201);
+    const { body: created } = await http().post('/api/entries').send({ type: 'template', title: 'Release steps' }).expect(201);
 
     expect(await fs.readFile(fileOf(created.slug), 'utf-8')).toContain('type: template');
     expect((await getFacets()).types).toContainEqual({ value: 'template', count: 1 });
-    const { body: found } = await http().get('/search').query({ type: 'template' }).expect(200);
+    const { body: found } = await http().get('/api/search').query({ type: 'template' }).expect(200);
     expect(found.items.map((item: { slug: string }) => item.slug)).toEqual([created.slug]);
   });
 
@@ -114,7 +115,7 @@ describe('Facets (HTTP)', () => {
     await writeEntry('2026-10-01T0900-one', ['type: note', 'tags: [a]']);
     await startApp();
 
-    await supertest(app.getHttpServer()).put('/entries/2026-10-01T0900-one/tags').send({ tags: ['a', 'b'] }).expect(200);
+    await supertest(app.getHttpServer()).put('/api/entries/2026-10-01T0900-one/tags').send({ tags: ['a', 'b'] }).expect(200);
 
     expect((await getFacets()).tags).toEqual([
       { value: 'a', count: 1 },

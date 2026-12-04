@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 const MARKER = '__workDiaryExecuted';
 
@@ -24,7 +25,7 @@ describe('JavaScript frontmatter (HTTP)', () => {
     process.env.WORK_DIARY_ROOT = contentRoot;
     delete (globalThis as Record<string, unknown>)[MARKER];
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   });
 
@@ -36,14 +37,14 @@ describe('JavaScript frontmatter (HTTP)', () => {
 
   async function createNote(body: string): Promise<string> {
     const res = await supertest(app.getHttpServer())
-      .post('/entries')
+      .post('/api/entries')
       .send({ type: 'note', title: 'Safety', body })
       .expect(201);
     return res.body.slug;
   }
 
   async function expectStoredAsText(slug: string, body: string): Promise<void> {
-    const res = await supertest(app.getHttpServer()).get(`/entries/${slug}`).expect(200);
+    const res = await supertest(app.getHttpServer()).get(`/api/entries/${slug}`).expect(200);
     expect(res.body.body).toBe(body);
     expect(res.body.frontmatter.title).toBe('Safety');
     expect(executed()).toBe(false);
@@ -65,7 +66,7 @@ describe('JavaScript frontmatter (HTTP)', () => {
     const body = javascriptDocument('js');
 
     await supertest(app.getHttpServer())
-      .put(`/entries/${slug}`)
+      .put(`/api/entries/${slug}`)
       .send({ frontmatter: {}, body })
       .expect(200);
 
@@ -91,7 +92,7 @@ describe('JavaScript frontmatter (HTTP)', () => {
       );
 
       const res = await supertest(app.getHttpServer())
-        [method](`/entries/${slug}`)
+        [method](`/api/entries/${slug}`)
         .send(method === 'put' ? { frontmatter: {}, body: 'replaced' } : undefined);
 
       expect(res.status).toBeGreaterThanOrEqual(400);

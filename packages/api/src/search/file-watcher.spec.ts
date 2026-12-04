@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 const WITHIN_A_SECOND = 1000;
 
@@ -20,7 +21,7 @@ describe('File watcher live sync (HTTP)', () => {
     outside = await fs.mkdtemp(path.join(os.tmpdir(), 'work-diary-outside-'));
     process.env.WORK_DIARY_ROOT = contentRoot;
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   });
 
@@ -43,12 +44,12 @@ describe('File watcher live sync (HTTP)', () => {
   const entryFile = (slug: string) => path.join(contentRoot, '2026', '10', `${slug}.md`);
 
   async function searchSlugs(q: string): Promise<string[]> {
-    const res = await supertest(app.getHttpServer()).get('/search').query({ q }).expect(200);
+    const res = await supertest(app.getHttpServer()).get('/api/search').query({ q }).expect(200);
     return res.body.items.map((r: { slug: string }) => r.slug);
   }
 
   async function listSlugs(): Promise<string[]> {
-    const res = await supertest(app.getHttpServer()).get('/entries').expect(200);
+    const res = await supertest(app.getHttpServer()).get('/api/entries').expect(200);
     return res.body.map((r: { slug: string }) => r.slug);
   }
 

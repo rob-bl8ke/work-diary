@@ -19,9 +19,9 @@ const SLUG = '2026-10-03T1100-decided';
 let links: EntryLinksDto;
 
 const server = setupServer(
-  http.get('*/entries', () => HttpResponse.json([])),
-  http.get('*/entries/:slug/links', () => HttpResponse.json(links)),
-  http.get('*/entries/:slug', ({ params }) =>
+  http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/entries/:slug/links', () => HttpResponse.json(links)),
+  http.get('/api/entries/:slug', ({ params }) =>
     HttpResponse.json({
       slug: params.slug,
       frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },

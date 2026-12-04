@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 describe('Tags (HTTP)', () => {
   let contentRoot: string;
@@ -34,12 +35,12 @@ describe('Tags (HTTP)', () => {
 
   async function startApp(): Promise<void> {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
   }
 
   const http = () => supertest(app.getHttpServer());
-  const putTags = (slug: string, tags: unknown) => http().put(`/entries/${slug}/tags`).send({ tags });
+  const putTags = (slug: string, tags: unknown) => http().put(`/api/entries/${slug}/tags`).send({ tags });
 
   const BODY = ['', '# Heading', '', 'Body   with  odd spacing', '', '    indented code', '', ''];
 
@@ -84,7 +85,7 @@ describe('Tags (HTTP)', () => {
   ])('adds to %s', async (_name, before, existing, next, after) => {
     await writeRaw(NOTE, raw(before));
     await startApp();
-    expect((await http().get(`/entries/${NOTE}`)).body.frontmatter.tags ?? []).toEqual(existing);
+    expect((await http().get(`/api/entries/${NOTE}`)).body.frontmatter.tags ?? []).toEqual(existing);
 
     await putTags(NOTE, next).expect(200);
 
@@ -107,7 +108,7 @@ describe('Tags (HTTP)', () => {
 
     await putTags(NOTE, ['2026', 'null', 'true', 'a: b', 'c#']).expect(200);
 
-    const res = await http().get(`/entries/${NOTE}`).expect(200);
+    const res = await http().get(`/api/entries/${NOTE}`).expect(200);
     expect(res.body.frontmatter.tags).toEqual(['2026', 'null', 'true', 'a:-b', 'c#']);
   });
 
@@ -117,7 +118,7 @@ describe('Tags (HTTP)', () => {
 
     await putTags(NOTE, ['a', 'b', 'c']).expect(200);
 
-    const res = await http().get(`/entries/${NOTE}`).expect(200);
+    const res = await http().get(`/api/entries/${NOTE}`).expect(200);
     expect(res.body.frontmatter).toMatchObject({ title: 'Decided', tags: ['a', 'b', 'c'] });
     expect(res.body.body).toBe(BODY.join('\n').trim());
   });
@@ -128,7 +129,7 @@ describe('Tags (HTTP)', () => {
   ])('keeps hand-written tags in %s that YAML does not read as text', async (_name, lines) => {
     await writeRaw(NOTE, raw(lines([])));
     await startApp();
-    const shown: string[] = (await http().get(`/entries/${NOTE}`)).body.frontmatter.tags.map(String);
+    const shown: string[] = (await http().get(`/api/entries/${NOTE}`)).body.frontmatter.tags.map(String);
 
     await putTags(NOTE, [...shown, 'x']).expect(200);
 
@@ -141,7 +142,7 @@ describe('Tags (HTTP)', () => {
 
     await putTags(NOTE, ['true', 'b', 'c']).expect(200);
 
-    expect((await http().get(`/entries/${NOTE}`)).body.frontmatter.tags).toEqual([true, 'b', 'c']);
+    expect((await http().get(`/api/entries/${NOTE}`)).body.frontmatter.tags).toEqual([true, 'b', 'c']);
   });
 
   it('refuses to edit a tags field holding something that is not a tag, rather than drop it', async () => {
@@ -160,8 +161,8 @@ describe('Tags (HTTP)', () => {
 
     await putTags(NOTE, ['observability']).expect(200);
 
-    expect((await http().get('/entries')).body[0].tags).toEqual(['observability']);
-    expect((await http().get('/search?q=observability')).body.items.map((r: { slug: string }) => r.slug)).toEqual([NOTE]);
+    expect((await http().get('/api/entries')).body[0].tags).toEqual(['observability']);
+    expect((await http().get('/api/search?q=observability')).body.items.map((r: { slug: string }) => r.slug)).toEqual([NOTE]);
   });
 
   it('allows tagging an event', async () => {
@@ -176,8 +177,8 @@ describe('Tags (HTTP)', () => {
     await startApp();
 
     await putTags(NOTE, ['a', 'b']).expect(400);
-    const { body } = await http().get(`/entries/${NOTE}`);
-    await http().put(`/entries/${NOTE}`).send({ frontmatter: { tags: ['b'] }, body: body.body }).expect(400);
+    const { body } = await http().get(`/api/entries/${NOTE}`);
+    await http().put(`/api/entries/${NOTE}`).send({ frontmatter: { tags: ['b'] }, body: body.body }).expect(400);
 
     expect(await read(NOTE)).toBe(snapshot);
   });
@@ -195,7 +196,7 @@ describe('Tags (HTTP)', () => {
 
   it('normalises the tags of a new entry', async () => {
     await startApp();
-    const res = await http().post('/entries').send({ type: 'note', title: 'New', tags: ['Front End', 'front-end'] }).expect(201);
+    const res = await http().post('/api/entries').send({ type: 'note', title: 'New', tags: ['Front End', 'front-end'] }).expect(201);
     expect(res.body.frontmatter.tags).toEqual(['front-end']);
   });
 });

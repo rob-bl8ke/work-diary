@@ -8,6 +8,7 @@ import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { AppModule } from '../app.module';
+import { configureApp } from '../configure-app';
 
 interface VendorRequest {
   url: string;
@@ -110,13 +111,13 @@ describe('AI providers configured from the environment', () => {
   async function enhanceNote(env: Record<string, string>) {
     Object.assign(process.env, env);
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleFixture.createNestApplication());
     await app.init();
     const created = await supertest(app.getHttpServer())
-      .post('/entries')
+      .post('/api/entries')
       .send({ type: 'note', title: 'Rough note', body: 'rough words' })
       .expect(201);
-    return supertest(app.getHttpServer()).post(`/ai/enhance/${created.body.slug}`);
+    return supertest(app.getHttpServer()).post(`/api/ai/enhance/${created.body.slug}`);
   }
 
   describe('anthropic', () => {

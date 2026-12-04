@@ -38,34 +38,34 @@ const liveEntry = (slug: string) => ({
 });
 
 const server = setupServer(
-  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
-  http.get('*/entries/:slug/snapshots', () => HttpResponse.json(snapshots)),
-  http.post('*/entries/:slug/snapshots', async ({ params, request }) => {
+  http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
+  http.get('/api/entries/:slug/snapshots', () => HttpResponse.json(snapshots)),
+  http.post('/api/entries/:slug/snapshots', async ({ params, request }) => {
     const { title } = (await request.json()) as { title: unknown };
     created.push({ slug: params.slug as string, title });
     snapshots = [summary('new-snap', title as string, 'snapshot', '2026-12-02T10:00'), ...snapshots];
     return HttpResponse.json({ slug: 'new-snap' }, { status: 201 });
   }),
-  http.post('*/entries/:slug/restore', ({ params }) => {
+  http.post('/api/entries/:slug/restore', ({ params }) => {
     restored.push(params.slug as string);
     liveBody = 'Frozen text';
     return HttpResponse.json(liveEntry(ADR), { status: 201 });
   }),
-  http.put('*/entries/:slug', async ({ params, request }) => {
+  http.put('/api/entries/:slug', async ({ params, request }) => {
     const { body } = (await request.json()) as { body: string };
     puts.push({ slug: params.slug as string, body });
     return HttpResponse.json({ slug: params.slug, frontmatter: snapFm(), body });
   }),
-  http.get('*/entries/:slug', ({ params }) =>
+  http.get('/api/entries/:slug', ({ params }) =>
     params.slug === SNAP
       ? HttpResponse.json({ slug: SNAP, frontmatter: snapFm(), body: 'Frozen text\n\n## Annotations\n\nold note' })
       : HttpResponse.json(liveEntry(params.slug as string)),
   ),
-  http.get('*/search', ({ request }) => {
+  http.get('/api/search', ({ request }) => {
     libraryRequests.push(new URL(request.url).search);
     return HttpResponse.json({ items: [], total: 0 });
   }),
-  http.get('*/facets', () => HttpResponse.json({ tags: [], types: [{ value: 'adr', count: 1 }], services: [] })),
+  http.get('/api/facets', () => HttpResponse.json({ tags: [], types: [{ value: 'adr', count: 1 }], services: [] })),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -138,7 +138,7 @@ describe('saving a snapshot', () => {
 
   it('is not offered on events', async () => {
     server.use(
-      http.get('*/entries/:slug', ({ params }) =>
+      http.get('/api/entries/:slug', ({ params }) =>
         HttpResponse.json({
           slug: params.slug,
           frontmatter: { id: 'e', date: '2026-10-03T11:00', type: 'event', title: 'E', tags: [], service: '', author: '' },
@@ -174,7 +174,7 @@ describe('viewing a snapshot', () => {
     await router.navigate({ to: '/entries/$slug', params: { slug: SNAP } });
     // Reading it afresh takes a while, so only what the page already holds is there on arrival.
     server.use(
-      http.get(`*/entries/${ADR}`, async () => {
+      http.get(`/api/entries/${ADR}`, async () => {
         await delay(100);
         return HttpResponse.json(liveEntry(ADR));
       }),
