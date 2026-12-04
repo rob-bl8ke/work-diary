@@ -52,7 +52,7 @@ describe('Tags (HTTP)', () => {
       `type: ${type}`,
       'title: "Decided"  # why this is quoted',
       ...tagLines,
-      "service: ''",
+      "author: ''",
       '---',
       ...BODY,
     ].join('\n');
@@ -89,7 +89,7 @@ describe('Tags (HTTP)', () => {
 
     await putTags(NOTE, next).expect(200);
 
-    const expected = after ? raw(after) : raw([]).replace("service: ''\n", "service: ''\ntags:\n  - x\n");
+    const expected = after ? raw(after) : raw([]).replace('\n---\n', '\ntags:\n  - x\n---\n');
     expect(await read(NOTE)).toBe(expected);
   });
 

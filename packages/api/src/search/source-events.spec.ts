@@ -53,7 +53,6 @@ describe('Appending a source event (HTTP)', () => {
       'tags:',
       '  - a',
       '  - b',
-      "service: ''",
       "author: ''",
       'status: accepted',
       ...(sourceEvents.length ? ['source-events:', ...sourceEvents.map((s) => `  - ${s}`)] : []),

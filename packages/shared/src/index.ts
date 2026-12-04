@@ -8,7 +8,6 @@ export interface BaseFrontmatter {
   type: EntryType;
   title: string;
   tags: string[];
-  service: string | string[];
   author: string;
 }
 
@@ -62,7 +61,6 @@ export interface CreateEntryDto extends DelimiterFields {
   type: EntryType;
   title: string;
   tags?: string[];
-  service?: string | string[];
   author?: string;
   body?: string;
   // Type-specific optional fields
@@ -97,7 +95,6 @@ export interface EntrySummaryDto {
   type: string;
   title: string;
   tags: string[];
-  service: string | string[];
   author: string;
 }
 
@@ -178,13 +175,12 @@ export interface FacetCountDto {
 }
 
 /**
- * Returned by GET /api/facets: every tag, type and service in use, each most used first (ties in
+ * Returned by GET /api/facets: every tag and type in use, each most used first (ties in
  * alphabetical order). Tags are under their normalised name. Snapshots are not counted.
  */
 export interface FacetsDto {
   tags: FacetCountDto[];
   types: FacetCountDto[];
-  services: FacetCountDto[];
 }
 
 /** PUT /api/entries/:slug/tags request body: every tag the entry should now have. */

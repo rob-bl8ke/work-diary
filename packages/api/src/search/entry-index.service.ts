@@ -41,7 +41,6 @@ const SCHEMA = `
     title   TEXT NOT NULL,
     tags    TEXT NOT NULL, -- JSON array
     tag_keys TEXT NOT NULL, -- JSON array of the tags' normalised names, for filtering
-    service TEXT NOT NULL, -- JSON string or array
     author  TEXT NOT NULL,
     snapshot_of TEXT NOT NULL DEFAULT '' -- slug of the artifact a snapshot freezes
   );
@@ -49,7 +48,7 @@ const SCHEMA = `
 
   -- Each row's rowid is the id of its row in entries.
   DROP TABLE IF EXISTS entries_fts;
-  CREATE VIRTUAL TABLE entries_fts USING fts5(title, tags, service, body);
+  CREATE VIRTUAL TABLE entries_fts USING fts5(title, tags, body);
 
   DROP TABLE IF EXISTS links;
   CREATE TABLE links (
@@ -79,7 +78,6 @@ const SUMMARY_FIELDS = [
   'type',
   'title',
   'tags',
-  'service',
   'author',
 ] as const satisfies readonly (keyof EntrySummaryDto)[];
 const SUMMARY_COLUMNS = SUMMARY_FIELDS.map((field) => `entries.${field}`).join(', ');
@@ -93,7 +91,7 @@ const NON_ARTIFACT_TYPES = new Set(['event', 'snapshot']);
 /** How long after a watcher event a file is read again: longer than chokidar swallows repeats for. */
 const RESYNC_DELAY_MS = 100;
 
-const BODY_COLUMN = 3; // position of body in entries_fts
+const BODY_COLUMN = 2; // position of body in entries_fts
 const SNIPPET_TOKENS = 24;
 
 export interface ListOptions {
@@ -108,7 +106,6 @@ export interface SearchQuery extends ListOptions {
   type?: string[];
   /** Compared under their normalised names. */
   tags?: string[];
-  service?: string[];
   /** Leaves out events and snapshots, whatever else is asked for. */
   artifactsOnly?: boolean;
   /** Inclusive bounds on the entry's day, YYYY-MM-DD. An undated entry is outside any range. */
@@ -116,10 +113,10 @@ export interface SearchQuery extends ListOptions {
   to?: string;
 }
 
-type SummaryRow = Omit<EntrySummaryDto, 'tags' | 'service'> & { tags: string; service: string };
+type SummaryRow = Omit<EntrySummaryDto, 'tags'> & { tags: string };
 
 function toSummary(row: SummaryRow): EntrySummaryDto {
-  return { ...row, tags: JSON.parse(row.tags), service: JSON.parse(row.service) };
+  return { ...row, tags: JSON.parse(row.tags) };
 }
 
 function mostUsedFirst(counts: Map<string, number>): FacetCountDto[] {
@@ -245,14 +242,13 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     return rows.map(toSummary);
   }
 
-  /** Every tag, type and service in use outside snapshots, with how many entries carry it, most used first. */
+  /** Every tag and type in use outside snapshots, with how many entries carry it, most used first. */
   facets(): FacetsDto {
     const rows = this.db
-      .prepare(`SELECT type, tags, service FROM entries WHERE type != 'snapshot'`)
-      .all() as Pick<SummaryRow, 'type' | 'tags' | 'service'>[];
+      .prepare(`SELECT type, tags FROM entries WHERE type != 'snapshot'`)
+      .all() as Pick<SummaryRow, 'type' | 'tags'>[];
     const tags = new Map<string, number>();
     const types = new Map<string, number>();
-    const services = new Map<string, number>();
     const count = (counts: Map<string, number>, values: Iterable<string>) => {
       for (const value of new Set(values)) {
         if (value !== '') counts.set(value, (counts.get(value) ?? 0) + 1);
@@ -261,9 +257,8 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     for (const row of rows) {
       count(tags, (JSON.parse(row.tags) as string[]).map(normaliseTag));
       count(types, [row.type]);
-      count(services, [JSON.parse(row.service) as string | string[]].flat());
     }
-    return { tags: mostUsedFirst(tags), types: mostUsedFirst(types), services: mostUsedFirst(services) };
+    return { tags: mostUsedFirst(tags), types: mostUsedFirst(types) };
   }
 
   /** The snapshots of the artifact with this slug, newest first. */
@@ -306,13 +301,6 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       );
       params.tags = JSON.stringify(query.tags.map(normaliseTag));
     }
-    if (query.service?.length) {
-      // json_each over a lone string yields that string, so one service and a list read alike.
-      conditions.push(
-        `EXISTS (SELECT 1 FROM json_each(entries.service) WHERE value IN (SELECT value FROM json_each(@service)))`,
-      );
-      params.service = JSON.stringify(query.service);
-    }
     if (query.from || query.to) conditions.push(`entries.date != ''`);
     if (query.from) {
       conditions.push(`substr(entries.date, 1, 10) >= @from`);
@@ -322,7 +310,7 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       conditions.push(`substr(entries.date, 1, 10) <= @to`);
       params.to = query.to;
     }
-    const filtered = Boolean(query.type?.length || query.tags?.length || query.service?.length || query.from || query.to);
+    const filtered = Boolean(query.type?.length || query.tags?.length || query.from || query.to);
     if (match === undefined && !filtered) return { items: [], total: 0 };
 
     let from: string;
@@ -436,18 +424,11 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
         path: indexPath,
         tags: JSON.stringify(entry.tags),
         tagKeys: JSON.stringify(entry.tags.map(normaliseTag)),
-        service: JSON.stringify(entry.service),
       });
 
     this.db
-      .prepare('INSERT INTO entries_fts (rowid, title, tags, service, body) VALUES (?, ?, ?, ?, ?)')
-      .run(
-        lastInsertRowid,
-        entry.title,
-        entry.tags.join(' '),
-        [entry.service].flat().join(' '),
-        entry.body,
-      );
+      .prepare('INSERT INTO entries_fts (rowid, title, tags, body) VALUES (?, ?, ?, ?)')
+      .run(lastInsertRowid, entry.title, entry.tags.join(' '), entry.body);
 
     const bodyLink = this.db.prepare(
       'INSERT INTO body_links (source_path, source_slug, target_slug) VALUES (?, ?, ?)',

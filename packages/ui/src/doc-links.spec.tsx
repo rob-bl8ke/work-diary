@@ -41,7 +41,7 @@ const server = setupServer(
     const slug = params.slug as string;
     return HttpResponse.json({
       slug,
-      frontmatter: { id: slug, date: '2026-10-02T14:30', type: 'note', title: `Title of ${slug}`, tags: [], service: '', author: '' },
+      frontmatter: { id: slug, date: '2026-10-02T14:30', type: 'note', title: `Title of ${slug}`, tags: [], author: '' },
       body: bodies[slug],
     });
   }),

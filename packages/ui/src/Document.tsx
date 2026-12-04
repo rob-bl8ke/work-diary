@@ -72,11 +72,11 @@ function editingOf({ frontmatter, body }: EntryResponseDto): { original: Draft; 
 /** A date that starts YYYY-MM-DD, with whatever time follows. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
 
-/** Type, date (day only) and service. Hand-written files may lack any of them, or date them their own way. */
-function detailsOf({ type, date, service }: Partial<Pick<EntryFrontmatter, 'type' | 'date' | 'service'>>): string[] {
+/** Type and date (day only). Hand-written files may lack either, or date them their own way. */
+function detailsOf({ type, date }: Partial<Pick<EntryFrontmatter, 'type' | 'date'>>): string[] {
   const written = String(date ?? '');
   const day = ISO_DATE.exec(written)?.[0] ?? written;
-  return [type ?? '', day, [service].flat().filter(Boolean).join(', ')];
+  return [type ?? '', day];
 }
 
 /** The reading zone: no search chrome, only the entry. Editing swaps the title for a text box and the rendered body for Monaco, in place. */

@@ -21,7 +21,6 @@ const hit = (slug: string, title: string) => ({
   type: 'event',
   title,
   tags: [],
-  service: '',
   author: '',
   snippet: '',
 });
@@ -62,7 +61,7 @@ const server = setupServer(
   http.get('/api/entries/:slug', ({ params }) =>
     HttpResponse.json({
       slug: params.slug,
-      frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
+      frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], author: '' },
       body: 'Body',
     }),
   ),
@@ -104,7 +103,7 @@ describe('link picker', () => {
       http.get('/api/entries/:slug', ({ params }) =>
         HttpResponse.json({
           slug: params.slug,
-          frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'event', title: 'Happened', tags: [], service: '', author: '' },
+          frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'event', title: 'Happened', tags: [], author: '' },
           body: 'Body',
         }),
       ),
@@ -225,7 +224,7 @@ describe('linking an artifact from an event', () => {
         const [type, title] = slug === EVENT ? ['event', 'Happened'] : ['adr', ARTIFACTS[slug]];
         return HttpResponse.json({
           slug,
-          frontmatter: { id: slug, date: '2026-10-03T11:00', type, title, tags: [], service: '', author: '' },
+          frontmatter: { id: slug, date: '2026-10-03T11:00', type, title, tags: [], author: '' },
           body: 'Body',
         });
       }),

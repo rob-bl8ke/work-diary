@@ -4,7 +4,6 @@ import type { FacetsDto } from '@work-diary/shared';
 export interface LibraryFilters {
   type?: string[];
   tags?: string[];
-  service?: string[];
   /** Inclusive date range bounds, YYYY-MM-DD. */
   from?: string;
   to?: string;
@@ -30,20 +29,18 @@ export function parseFilters(raw: Record<string, unknown>): LibraryFilters {
   const filters: LibraryFilters = {};
   const type = list(raw.type);
   const tags = list(raw.tags);
-  const service = list(raw.service);
   const from = text(raw.from);
   const to = text(raw.to);
   const q = text(raw.q);
   if (type) filters.type = type;
   if (tags) filters.tags = tags;
-  if (service) filters.service = service;
   if (from) filters.from = from;
   if (to) filters.to = to;
   if (q) filters.q = q;
   return filters;
 }
 
-const LIST_KEYS = ['type', 'tags', 'service'] as const;
+const LIST_KEYS = ['type', 'tags'] as const;
 type ListKey = (typeof LIST_KEYS)[number];
 
 /** The query string GET /api/search reads the search text and filters from. Blank search text is left out. */
@@ -74,21 +71,12 @@ export function isSearching(filters: LibraryFilters): boolean {
   return Boolean(filters.q?.trim()) || activeFilterCount(filters) > 0;
 }
 
-/** The list filters picked from a menu of values; tags are picked in a tag box instead. */
-type MenuKey = Exclude<ListKey, 'tags'>;
-export type FilterOptions = Record<MenuKey, string[]>;
-
 /**
- * The values each filter menu offers: every value in use, most used first, then any selected value
- * no longer in use, so it can still be unpicked. Snapshots are not counted in use, yet can be picked.
+ * The values the type menu offers: every type in use, most used first, then any selected type no
+ * longer in use, so it can still be unpicked. Snapshots are not counted in use, yet can be picked.
  */
-export function filterOptions(facets: FacetsDto, filters: LibraryFilters): FilterOptions {
-  const inUse: FilterOptions = {
-    type: [...facets.types.map((f) => f.value), 'snapshot'],
-    service: facets.services.map((f) => f.value),
-  };
-  const withSelected = (key: MenuKey) => [...new Set([...inUse[key], ...(filters[key] ?? [])])];
-  return { type: withSelected('type'), service: withSelected('service') };
+export function typeOptions(facets: FacetsDto, filters: LibraryFilters): string[] {
+  return [...new Set([...facets.types.map((f) => f.value), 'snapshot', ...(filters.type ?? [])])];
 }
 
 /** The bounds of the date filter; either may be open. */

@@ -53,6 +53,21 @@ describe('EntriesController (HTTP)', () => {
       expect(raw).toContain('type: event');
     });
 
+    it('ignores a service value', async () => {
+      const res = await supertest(app.getHttpServer())
+        .post('/api/entries')
+        .send({ type: 'note', title: 'Orders', service: 'orders-api' })
+        .expect(201);
+
+      expect(res.body.frontmatter).not.toHaveProperty('service');
+      const { slug } = res.body;
+      const raw = await fs.readFile(path.join(contentRoot, slug.slice(0, 4), slug.slice(5, 7), `${slug}.md`), 'utf-8');
+      expect(raw).not.toContain('service:');
+
+      const read = await supertest(app.getHttpServer()).get(`/api/entries/${slug}`).expect(200);
+      expect(read.body.frontmatter).not.toHaveProperty('service');
+    });
+
     it('writes the body content when provided', async () => {
       const res = await supertest(app.getHttpServer())
         .post('/api/entries')

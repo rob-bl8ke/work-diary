@@ -17,11 +17,11 @@ vi.mock('./BodyEditor', () => ({
 const ADR = '2026-10-03T1100-decided';
 const SNAP = '2026-11-01T0900-baseline';
 const summary = (slug: string, title: string, type: string, date: string): EntrySummaryDto => ({
-  slug, title, type, date, tags: [], service: '', author: '',
+  slug, title, type, date, tags: [], author: '',
 });
 const snapFm = () => ({
   id: SNAP, date: '2026-11-01T09:00', type: 'snapshot', title: 'Baseline',
-  'snapshot-of': ADR, 'snapshot-date': '2026-11-01', tags: [], service: '', author: '',
+  'snapshot-of': ADR, 'snapshot-date': '2026-11-01', tags: [], author: '',
 });
 
 let snapshots: EntrySummaryDto[];
@@ -33,7 +33,7 @@ let liveBody: string;
 
 const liveEntry = (slug: string) => ({
   slug,
-  frontmatter: { id: slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
+  frontmatter: { id: slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], author: '' },
   body: liveBody,
 });
 
@@ -65,7 +65,7 @@ const server = setupServer(
     libraryRequests.push(new URL(request.url).search);
     return HttpResponse.json({ items: [], total: 0 });
   }),
-  http.get('/api/facets', () => HttpResponse.json({ tags: [], types: [{ value: 'adr', count: 1 }], services: [] })),
+  http.get('/api/facets', () => HttpResponse.json({ tags: [], types: [{ value: 'adr', count: 1 }] })),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -141,7 +141,7 @@ describe('saving a snapshot', () => {
       http.get('/api/entries/:slug', ({ params }) =>
         HttpResponse.json({
           slug: params.slug,
-          frontmatter: { id: 'e', date: '2026-10-03T11:00', type: 'event', title: 'E', tags: [], service: '', author: '' },
+          frontmatter: { id: 'e', date: '2026-10-03T11:00', type: 'event', title: 'E', tags: [], author: '' },
           body: 'x',
         }),
       ),

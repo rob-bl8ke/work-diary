@@ -134,7 +134,6 @@ describe('POST /api/ai/enhance/:slug', () => {
         'type: adr',
         'title: Adopt Kafka',
         'tags: [architecture]',
-        'service: orders-api',
         'review-board: platform guild',
         '---',
         '## Context',
@@ -147,7 +146,6 @@ describe('POST /api/ai/enhance/:slug', () => {
         'type: adr',
         'title: Adopt Kafka',
         'tags: [architecture]',
-        'service: orders-api',
         'review-board: platform guild',
         '## Context\nOrders are lost when the queue restarts.',
       ]) {

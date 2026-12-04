@@ -18,7 +18,7 @@ const server = setupServer(
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
-  frontmatter = { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'Notes', tags: [], service: 'billing', author: '' };
+  frontmatter = { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'Notes', tags: [], author: '' };
 });
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -44,33 +44,27 @@ async function documentDetails(changes: Record<string, unknown> = {}) {
 }
 
 describe('page titles', () => {
-  it('shows type, date and service under a document title', async () => {
-    expect(await documentDetails()).toBe('note · 2026-10-02 · billing');
+  it('shows type and date under a document title', async () => {
+    expect(await documentDetails()).toBe('note · 2026-10-02');
+  });
+
+  it('shows no service, even when a hand-written file has one', async () => {
+    expect(await documentDetails({ service: 'billing' })).toBe('note · 2026-10-02');
   });
 
   it.each([
-    ['empty', ''],
-    ['an empty list', []],
-    ['absent', undefined],
-    ['null', null],
-  ])('leaves out a service that is %s, with no stray separator', async (_, service) => {
-    expect(await documentDetails({ service })).toBe('note · 2026-10-02');
-  });
-
-  it('lists every service of an entry that has several', async () => {
-    expect(await documentDetails({ service: ['billing', 'auth'] })).toBe('note · 2026-10-02 · billing, auth');
-  });
-
-  it('leaves out a type and date a hand-written file does not give', async () => {
-    expect(await documentDetails({ type: undefined, date: undefined })).toBe('billing');
+    ['type', '2026-10-02'],
+    ['date', 'note'],
+  ])('leaves out a %s a hand-written file does not give, with no stray separator', async (field, reads) => {
+    expect(await documentDetails({ [field]: undefined })).toBe(reads);
   });
 
   it('shows a hand-written date in another format as written', async () => {
-    expect(await documentDetails({ date: 'October 2, 2026' })).toBe('note · October 2, 2026 · billing');
+    expect(await documentDetails({ date: 'October 2, 2026' })).toBe('note · October 2, 2026');
   });
 
   it('shows no line at all when there is nothing to say', async () => {
-    expect(await documentDetails({ type: '', date: '', service: '' })).toBeNull();
+    expect(await documentDetails({ type: '', date: '' })).toBeNull();
   });
 
   it.each([

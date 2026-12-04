@@ -26,7 +26,7 @@ const server = setupServer(
   http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
   http.get('/api/entries', () => HttpResponse.json([])),
-  http.get('/api/facets', () => HttpResponse.json({ tags: [], types: [], services: [] })),
+  http.get('/api/facets', () => HttpResponse.json({ tags: [], types: [] })),
   http.get('/api/entries/:slug', () => HttpResponse.json(stored)),
   http.put('/api/entries/:slug', async ({ request }) => {
     const dto = (await request.json()) as UpdateEntryDto;
@@ -47,7 +47,7 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 function entryOf(type: string, body: string): EntryResponseDto {
-  const frontmatter = { id: SLUG, date: '2026-10-02T14:30', type, title: 'Deploy', tags: [], service: '', author: '' };
+  const frontmatter = { id: SLUG, date: '2026-10-02T14:30', type, title: 'Deploy', tags: [], author: '' };
   return { slug: SLUG, frontmatter: frontmatter as unknown as EntryResponseDto['frontmatter'], body };
 }
 

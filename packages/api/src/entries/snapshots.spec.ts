@@ -36,7 +36,7 @@ describe('Snapshots (HTTP)', () => {
     await fs.mkdir(path.dirname(fileOf(ADR)), { recursive: true });
     await fs.writeFile(
       fileOf(ADR),
-      ['---', `id: ${ADR}`, "date: '2026-10-03T11:00'", 'type: adr', 'title: Decided', 'tags: [a]', "service: svc", "author: ''", 'status: accepted', '---', '', body, ''].join('\n'),
+      ['---', `id: ${ADR}`, "date: '2026-10-03T11:00'", 'type: adr', 'title: Decided', 'tags: [a]', "author: ''", 'status: accepted', '---', '', body, ''].join('\n'),
     );
   }
 
@@ -52,7 +52,6 @@ describe('Snapshots (HTTP)', () => {
         title: 'Pre-launch baseline',
         'snapshot-of': ADR,
         tags: ['a'],
-        service: 'svc',
       });
       expect(res.body.frontmatter['snapshot-date']).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(res.body.body).toBe(`${BODY}\n\n## Annotations`);
@@ -200,14 +199,14 @@ note`).expect(400);
       expect(backupEntry.body.body).toBe('Totally rewritten.\n\n## Annotations');
     });
 
-    it('restores tags and service from the snapshot, keeping the artifact title', async () => {
+    it('restores tags from the snapshot, keeping the artifact title', async () => {
       await seedAdr();
       const snap = await save('Baseline').expect(201);
-      await http().put(`/api/entries/${ADR}`).send({ frontmatter: { title: 'Renamed', tags: ['z'], service: 'other' }, body: 'x' }).expect(200);
+      await http().put(`/api/entries/${ADR}`).send({ frontmatter: { title: 'Renamed', tags: ['z'] }, body: 'x' }).expect(200);
 
       await http().post(`/api/entries/${snap.body.slug}/restore`).expect(201);
       const live = await http().get(`/api/entries/${ADR}`).expect(200);
-      expect(live.body.frontmatter).toMatchObject({ title: 'Renamed', tags: ['a'], service: 'svc' });
+      expect(live.body.frontmatter).toMatchObject({ title: 'Renamed', tags: ['a'] });
     });
 
     it('changes nothing when the source artifact is gone, and rejects non-snapshots', async () => {

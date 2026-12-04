@@ -23,7 +23,7 @@ const server = setupServer(
   http.get('/api/entries/:slug', () =>
     HttpResponse.json({
       slug: SLUG,
-      frontmatter: { id: SLUG, date: '2026-10-02T14:30', type, title: 'Notes', tags: [], service: '', author: '' },
+      frontmatter: { id: SLUG, date: '2026-10-02T14:30', type, title: 'Notes', tags: [], author: '' },
       body,
     }),
   ),

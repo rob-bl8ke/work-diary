@@ -24,7 +24,7 @@ const server = setupServer(
   http.get('/api/entries/:slug', ({ params }) =>
     HttpResponse.json({
       slug: params.slug,
-      frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
+      frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], author: '' },
       body: `Body of ${params.slug}`,
     }),
   ),
@@ -74,7 +74,7 @@ describe('context drawer', () => {
     links = {
       sourceEvents: [],
       referencedIn: [
-        { slug: 'adr-1', date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '', cites: true },
+        { slug: 'adr-1', date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], author: '', cites: true },
       ],
       brokenLinks: [],
     };

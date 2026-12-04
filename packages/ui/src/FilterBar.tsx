@@ -4,11 +4,11 @@ import {
   activeFilterCount,
   clearFilters,
   DATE_PRESETS,
-  filterOptions,
   presetRange,
   replaceDates,
   replaceValues,
   toggleValue,
+  typeOptions,
   type DateRange,
   type LibraryFilters,
 } from './filters';
@@ -23,7 +23,6 @@ interface FilterBarProps {
 
 /** The library's filters: a row of dropdown menus. */
 export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
-  const options = filterOptions(facets, filters);
   const selectedTags = filters.tags ?? [];
   const tagEditor = useRef<TagEditorHandle>(null);
   // The Type trigger is always there, so the keyboard has somewhere to go when Clear removes itself.
@@ -35,18 +34,10 @@ export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
         <FilterMenu
           label="Type"
           triggerRef={typeTrigger}
-          values={options.type}
+          values={typeOptions(facets, filters)}
           selected={filters.type}
           onToggle={(value) => onChange((current) => toggleValue(current, 'type', value))}
         />
-        {options.service.length > 0 ? (
-          <FilterMenu
-            label="Service"
-            values={options.service}
-            selected={filters.service}
-            onToggle={(value) => onChange((current) => toggleValue(current, 'service', value))}
-          />
-        ) : null}
         {facets.tags.length > 0 || selectedTags.length > 0 ? (
           <FilterDropdown
             text={summarise('Tags', selectedTags)}

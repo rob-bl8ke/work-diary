@@ -83,8 +83,6 @@ describe('Search index (HTTP)', () => {
     it.each([
       ['title', ['title: Hello there'], ''],
       ['tags', ['title: Plain', 'tags: [greeting, hello]'], ''],
-      ['service', ['title: Plain', 'service: hello-api'], ''],
-      ['one of several services', ['title: Plain', 'service: [billing, hello-api]'], ''],
       ['body', ['title: Plain'], 'We said hello to the new team.'],
     ])('finds a term in the %s', async (_field, frontmatter, body) => {
       await writeEntry('2025-01-01T0800-match', '2025-01-01T08:00', { frontmatter, body });
@@ -93,6 +91,18 @@ describe('Search index (HTTP)', () => {
       const app = await startApp();
 
       expect(await searchSlugs(app, 'hello')).toEqual(['2025-01-01T0800-match']);
+    });
+
+    it('keeps a service field left in a hand-written file only as custom frontmatter', async () => {
+      await writeEntry('2025-01-01T0800-match', '2025-01-01T08:00', { frontmatter: ['title: Plain', 'service: hello-api'] });
+
+      const app = await startApp();
+
+      expect(await searchSlugs(app, 'hello')).toEqual([]);
+      const { body: listed } = await supertest(app.getHttpServer()).get('/api/entries').expect(200);
+      expect(listed[0]).not.toHaveProperty('service');
+      const { body: entry } = await supertest(app.getHttpServer()).get('/api/entries/2025-01-01T0800-match').expect(200);
+      expect(entry.frontmatter.service).toBe('hello-api');
     });
 
     it('ranks the most relevant entry first, ahead of newer ones', async () => {
@@ -232,14 +242,17 @@ describe('Search index (HTTP)', () => {
       ]);
     });
 
-    it('matches a service held as a string or in a list', async () => {
+    it('has no service filter: a service parameter is ignored', async () => {
       await writeEntry('2025-01-01T0800-one', '2025-01-01T08:00', { frontmatter: ['type: note', 'title: A', 'service: billing'] });
-      await writeEntry('2025-01-02T0800-many', '2025-01-02T08:00', { frontmatter: ['type: note', 'title: B', 'service: [web, billing]'] });
-      await writeEntry('2025-01-03T0800-other', '2025-01-03T08:00', { frontmatter: ['type: note', 'title: C', 'service: web'] });
+      await writeEntry('2025-01-02T0800-other', '2025-01-02T08:00', { frontmatter: ['type: note', 'title: B'] });
 
       const app = await startApp();
 
-      expect(slugsOf(await find(app, { service: 'billing' }))).toEqual(['2025-01-02T0800-many', '2025-01-01T0800-one']);
+      expect(slugsOf(await find(app, { service: 'billing' }))).toEqual([]);
+      expect(slugsOf(await find(app, { type: 'note', service: 'billing' }))).toEqual([
+        '2025-01-02T0800-other',
+        '2025-01-01T0800-one',
+      ]);
     });
 
     it('keeps entries dated within the range, both days included', async () => {
@@ -485,7 +498,6 @@ describe('Search index (HTTP)', () => {
           'type: adr',
           'title: Adopt Kafka',
           'tags: [architecture, kafka]',
-          'service: [orders-api, platform]',
           'author: rob',
         ],
         body: 'The body stays out of the list.',
@@ -501,7 +513,6 @@ describe('Search index (HTTP)', () => {
           type: 'adr',
           title: 'Adopt Kafka',
           tags: ['architecture', 'kafka'],
-          service: ['orders-api', 'platform'],
           author: 'rob',
         },
       ]);
@@ -532,7 +543,6 @@ describe('Search index (HTTP)', () => {
           type: '',
           title: '2025-06-07T0815-bare-file',
           tags: [],
-          service: '',
           author: '',
         },
       ]);

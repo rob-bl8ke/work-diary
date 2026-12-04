@@ -26,7 +26,7 @@ const server = setupServer(
     posts.push(dto);
     created = {
       slug: SLUG,
-      frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: dto.type, title: dto.title, tags: dto.tags ?? [], service: dto.service ?? '', author: '' } as EntryResponseDto['frontmatter'],
+      frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: dto.type, title: dto.title, tags: dto.tags ?? [], author: '' } as EntryResponseDto['frontmatter'],
       body: '',
     };
     return HttpResponse.json(created, { status: 201 });
@@ -78,7 +78,7 @@ describe('quick capture', () => {
   });
 
   it('opens from the document view', async () => {
-    created = { slug: SLUG, frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'T', tags: [], service: '', author: '' }, body: '' };
+    created = { slug: SLUG, frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'T', tags: [], author: '' }, body: '' };
     await renderAt(`/entries/${SLUG}`);
     await screen.findByRole('region', { name: 'Document' });
     expect(await openModal()).toBeInTheDocument();
@@ -93,13 +93,13 @@ describe('quick capture', () => {
     }
   });
 
-  it('keeps tags and service hidden until expanded', async () => {
+  it('keeps tags hidden until expanded, and offers no Service field', async () => {
     await renderAt('/');
     await openModal();
     expect(screen.queryByRole('group', { name: 'Tags' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /more fields/i }));
     expect(screen.getByRole('group', { name: 'Tags' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Service')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Service')).not.toBeInTheDocument();
   });
 
   it('submits, closes, and opens the new entry in the editor', async () => {
@@ -110,12 +110,11 @@ describe('quick capture', () => {
     await userEvent.click(screen.getByRole('button', { name: /more fields/i }));
     await userEvent.click(screen.getByRole('button', { name: 'Add tag' }));
     await userEvent.type(screen.getByRole('combobox', { name: 'New tag' }), 'db, infra');
-    await userEvent.type(screen.getByLabelText('Service'), 'api');
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(await screen.findByRole('textbox', { name: 'Editor' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(posts).toEqual([{ type: 'event', title: 'Chose Postgres', tags: ['db', 'infra'], service: 'api' }]);
+    expect(posts).toEqual([{ type: 'event', title: 'Chose Postgres', tags: ['db', 'infra'] }]);
     expect(router.state.location.pathname).toBe(`/entries/${SLUG}`);
   });
 
@@ -163,7 +162,7 @@ describe('quick capture', () => {
   });
 
   it('lands in the editor when capturing from another document', async () => {
-    created = { slug: 'other', frontmatter: { id: 'other', date: '2026-10-02T14:30', type: 'note', title: 'Other', tags: [], service: '', author: '' }, body: 'Other body' };
+    created = { slug: 'other', frontmatter: { id: 'other', date: '2026-10-02T14:30', type: 'note', title: 'Other', tags: [], author: '' }, body: 'Other body' };
     await renderAt('/entries/other');
     await screen.findByText('Other body');
 

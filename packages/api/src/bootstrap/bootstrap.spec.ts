@@ -224,7 +224,7 @@ describe('Bootstrap (app startup)', () => {
         expect(slug.startsWith(frontmatter.date.replace(':', ''))).toBe(true);
         expect(new Date(frontmatter.date).getTime()).toBeGreaterThanOrEqual(startedAt.getTime());
         expect(new Date(frontmatter.date).getTime()).toBeLessThanOrEqual(Date.now());
-        expect(frontmatter.service).toBe('');
+        expect(frontmatter).not.toHaveProperty('service');
         expect(frontmatter.author).toBe('');
       }
       expect(event.frontmatter.title).toBe('Started using work-diary');

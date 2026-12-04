@@ -25,7 +25,7 @@ export async function searchEntries(filters: LibraryFilters, only?: 'artifacts')
   return (await res.json()) as SearchResponseDto;
 }
 
-/** Every tag, type and service in use, with entry counts, most used first. Snapshots are not counted. */
+/** Every tag and type in use, with entry counts, most used first. Snapshots are not counted. */
 export async function fetchFacets(): Promise<FacetsDto> {
   const res = await fetch('/api/facets');
   if (!res.ok) throw new Error(`/api/facets responded ${res.status}`);

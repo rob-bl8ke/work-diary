@@ -78,7 +78,6 @@ describe('application shell', () => {
     const filters: LibraryFilters = {
       type: ['adr', 'note'],
       tags: ['auth', 'a&b=c'],
-      service: ['my-api'],
       from: '2026-01-01',
       to: '2026-03-31',
       q: 'react / decision?',

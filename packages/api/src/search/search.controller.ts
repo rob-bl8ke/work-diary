@@ -26,7 +26,6 @@ export class SearchController {
       q: typeof params.q === 'string' ? params.q : undefined,
       type: queryValues(params.type),
       tags: queryValues(params.tags),
-      service: queryValues(params.service),
       from: dayBound(params.from),
       to: dayBound(params.to),
       includeSnapshots: params.include === 'snapshots',

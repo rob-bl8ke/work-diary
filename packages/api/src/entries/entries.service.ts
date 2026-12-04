@@ -163,7 +163,6 @@ export class EntriesService {
       type: dto.type,
       title: dto.title,
       tags: reconcileTags([], toTagList(dto.tags)),
-      service: dto.service ?? '',
       author: dto.author ?? '',
     };
 
@@ -244,7 +243,7 @@ export class EntriesService {
     const stamp = isoDate(now).replace('T', ' ');
     await this.createSnapshot(liveSlug, `Pre-restore backup ${stamp}`, now);
 
-    let restored: Fields = { ...live.frontmatter, tags: fm.tags, service: fm.service };
+    let restored: Fields = { ...live.frontmatter, tags: fm.tags };
     // The body's placeholders are written in the snapshot's delimiters, or in the defaults if it
     // sets none. Its fields are copied as they are: what a file holds is not judged on the way back.
     if (restored['type'] === 'template') {

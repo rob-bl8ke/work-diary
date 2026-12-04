@@ -41,10 +41,10 @@ describe('Facets (HTTP)', () => {
   const getFacets = async (): Promise<FacetsDto> =>
     (await supertest(app.getHttpServer()).get('/api/facets').expect(200)).body;
 
-  it('counts the entries carrying each tag, type and service, most used first', async () => {
-    await writeEntry('2026-10-01T0900-one', ['type: adr', 'tags: [frontend, testing]', 'service: my-api']);
-    await writeEntry('2026-10-02T0900-two', ['type: note', 'tags: [testing]', 'service: [my-api, platform]']);
-    await writeEntry('2026-10-03T0900-three', ['type: note', "service: ''"]);
+  it('counts the entries carrying each tag and type, most used first', async () => {
+    await writeEntry('2026-10-01T0900-one', ['type: adr', 'tags: [frontend, testing]']);
+    await writeEntry('2026-10-02T0900-two', ['type: note', 'tags: [testing]']);
+    await writeEntry('2026-10-03T0900-three', ['type: note']);
     await startApp();
 
     expect(await getFacets()).toEqual({
@@ -56,11 +56,14 @@ describe('Facets (HTTP)', () => {
         { value: 'note', count: 2 },
         { value: 'adr', count: 1 },
       ],
-      services: [
-        { value: 'my-api', count: 2 },
-        { value: 'platform', count: 1 },
-      ],
     } satisfies FacetsDto);
+  });
+
+  it('has no services list, even when a file still has a service field', async () => {
+    await writeEntry('2026-10-01T0900-one', ['type: note', 'service: my-api']);
+    await startApp();
+
+    expect(Object.keys(await getFacets()).sort()).toEqual(['tags', 'types']);
   });
 
   it('reports tags under their normalised name, counting an entry once', async () => {
@@ -95,19 +98,17 @@ describe('Facets (HTTP)', () => {
   });
 
   it('leaves snapshots out', async () => {
-    await writeEntry('2026-10-01T0900-live', ['type: adr', 'tags: [frontend]', 'service: my-api']);
+    await writeEntry('2026-10-01T0900-live', ['type: adr', 'tags: [frontend]']);
     await writeEntry('2026-10-02T0900-frozen', [
       'type: snapshot',
       'snapshot-of: 2026-10-01T0900-live',
       'tags: [frontend, old]',
-      'service: old-api',
     ]);
     await startApp();
 
     expect(await getFacets()).toEqual({
       tags: [{ value: 'frontend', count: 1 }],
       types: [{ value: 'adr', count: 1 }],
-      services: [{ value: 'my-api', count: 1 }],
     } satisfies FacetsDto);
   });
 

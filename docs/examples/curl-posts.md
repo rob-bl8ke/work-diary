@@ -138,7 +138,7 @@ $seeded | ForEach-Object {
 
 Expected:
 
-- Both have `id`, `date`, `type`, `title`, `tags`, `service`, and `author`. `service` and `author` are empty.
+- Both have `id`, `date`, `type`, `title`, `tags`, and `author`. `author` is empty.
 - The ADR's `source-events` contains the event's slug.
 
 ### 2.3 `.gitignore` protects the index and the API key
@@ -159,7 +159,7 @@ When the vault is inside a Git repository, the API appends to the nearest `.giti
 
 ## 3. Index existing files at startup
 
-Now add Markdown files by hand. Each of the first five contains `hello` in a particular place, and the last one does not contain it at all. Their fixed dates make the ordering predictable.
+Now add Markdown files by hand. Each of the first four contains `hello` in a particular place, and the last one does not contain it at all. Their fixed dates make the ordering predictable.
 
 In the **test terminal**:
 
@@ -181,10 +181,6 @@ New-Fixture '2026-01-02T0900-in-title' `
 New-Fixture '2026-01-03T0900-in-tags' `
     "date: 2026-01-03T09:00`ntype: note`ntitle: Tag match`ntags: [hello]" `
     'The word is only in a tag.'
-
-New-Fixture '2026-01-04T0900-in-service' `
-    "date: 2026-01-04T09:00`ntype: note`ntitle: Service match`nservice: hello-api" `
-    'The word is only in the service name.'
 
 New-Fixture '2026-01-05T0900-long-report' `
     "date: 2026-01-05T09:00`ntype: note`ntitle: Long report`nsource-events: [2026-01-06T0900-quiet-day]" `
@@ -217,7 +213,7 @@ $all | Format-Table slug, type, title
 
 Expected:
 
-- `8` entries: the two seeded ones and six hand-made ones. The restart did not seed again.
+- `7` entries: the two seeded ones and five hand-made ones. The restart did not seed again.
 - The seeded pair comes first. The hand-made files follow from `06` January down to `01` January. The seeded pair shares a date, so those two are ordered by slug.
 
 ## 4. `GET /api/search?q=` — full-text search
@@ -230,8 +226,8 @@ Search-Diary 'hello' | Format-Table slug, title
 
 Expected:
 
-- Five results. `quiet-day` and the two seeded entries are absent.
-- The matches cover the title, tags, service, and body.
+- Four results. `quiet-day` and the two seeded entries are absent.
+- The matches cover the title, tags, and body.
 - `retry-notes` is first although it is the oldest, because it is short and mentions `hello` three times.
 - `long-report` is last although it is the newest match, because it mentions `hello` once in a long body. This order comes from BM25, not from dates.
 
@@ -245,7 +241,7 @@ Expected:
 
 - Every result has a `snippet` taken from its body.
 - For `retry-notes` and `long-report`, the snippet shows the text around `hello`. A leading or trailing `…` means text was cut.
-- For the title, tag, and service matches, the snippet is the start of the body.
+- For the title and tag matches, the snippet is the start of the body.
 - The matched word is not highlighted.
 
 ### 4.3 How the query is read
@@ -258,7 +254,7 @@ Expected:
 "Unbalanced quote:   $(@(Search-Diary 'hello"').Count)"
 ```
 
-Expected, in order: `5`, `1`, `0`, `0`, `5`.
+Expected, in order: `4`, `1`, `0`, `0`, `4`.
 
 Every word must match, and each is treated as the start of a word. Punctuation is not read as search syntax, so an odd query does not cause an error.
 
@@ -309,14 +305,14 @@ $standup | Format-List
 
 Expected: `201`, with a generated `slug` and an empty `body`.
 
-### 6.2 Note with tags, service, and body
+### 6.2 Note with tags and body
 
 The read, update, and delete steps use this entry:
 
 ```powershell
 $status = curl.exe -sS -o $responseFile -w '%{http_code}' -X POST $base `
   -H "Content-Type: application/json" `
-  -d '{"type":"note","title":"API walkthrough note","tags":["scratch","curl"],"service":"work-diary","author":"rob","body":"Remember the zebra."}'
+  -d '{"type":"note","title":"API walkthrough note","tags":["scratch","curl"],"author":"rob","body":"Remember the zebra."}'
 "POST note status: $status"
 
 $note = Get-Content $responseFile -Raw | ConvertFrom-Json
@@ -333,7 +329,6 @@ $payload = @{
     type            = 'adr'
     title           = 'Use Kafka Outbox for Domain Event Publishing'
     tags            = @('architecture', 'kafka')
-    service         = 'orders-api'
     status          = 'proposed'
     'decision-date' = '2026-11-30'
     'source-events' = @($seedEventSlug, $standup.slug)
@@ -408,7 +403,7 @@ Show-Links
 
 Expected:
 
-- `13` entries.
+- `12` entries.
 - The search finds the walkthrough note.
 - Five link rows: the earlier two, two for the new ADR, and one for the plan. The snapshot has none.
 
@@ -446,7 +441,6 @@ title: API walkthrough note
 tags:
   - scratch
   - curl
-service: work-diary
 author: rob
 ---
 Remember the zebra.
@@ -473,7 +467,7 @@ Get-Content $file
 Expected:
 
 - `200`, with the new title, tags, status, and body, both in the response and on disk.
-- `type`, `service`, `author`, `id`, and `date` are preserved.
+- `type`, `author`, `id`, and `date` are preserved.
 - The slug does not change when the title changes.
 
 The index follows the update:
@@ -511,7 +505,7 @@ The index follows the deletes:
 Show-Links
 ```
 
-Expected: `11` entries, `giraffe: 0`, and four link rows. The plan's link is gone.
+Expected: `10` entries, `giraffe: 0`, and four link rows. The plan's link is gone.
 
 ---
 
@@ -897,7 +891,7 @@ Remove-Item Env:WD_DB -ErrorAction Ignore
 | #33 | The database is created at the expected path | 2.1 |
 | #33 | Files present at startup are indexed | 3.1 |
 | #33 | `GET /api/entries` is ordered by date, newest first | 3.1 |
-| #33 | Search covers title, tags, service, and body, ranked by BM25 | 4.1 |
+| #33 | Search covers title, tags, and body, ranked by BM25 | 4.1 |
 | #33 | Search results include a snippet | 4.2 |
 | #33 | `links` is filled from `source-events` | 5, 6.6 |
 | #34 | A configured provider, key, and model stream a server-sent event response | 12.3 |

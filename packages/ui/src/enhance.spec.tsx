@@ -61,7 +61,7 @@ const server = setupServer(
   ),
   http.get('/api/entries', () => HttpResponse.json([])),
 );
-const fm = () => ({ id: SLUG, date: '2026-10-03T11:00', type, title: 'Decided', tags: [], service: '', author: '' });
+const fm = () => ({ id: SLUG, date: '2026-10-03T11:00', type, title: 'Decided', tags: [], author: '' });
 
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' });

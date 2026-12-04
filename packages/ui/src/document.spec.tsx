@@ -35,14 +35,14 @@ afterEach(() => {
   puts = [];
   stored = {
     slug: SLUG,
-    frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'Decided on React', tags: [], service: '', author: '' },
+    frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'Decided on React', tags: [], author: '' },
     body: 'We chose **React** for the UI.',
   };
 });
 afterAll(() => server.close());
 stored = {
   slug: SLUG,
-  frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'Decided on React', tags: [], service: '', author: '' },
+  frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: 'note', title: 'Decided on React', tags: [], author: '' },
   body: 'We chose **React** for the UI.',
 };
 
@@ -155,7 +155,7 @@ describe('document view', () => {
     server.use(
       http.get('/api/search', () =>
         HttpResponse.json({
-          items: [{ slug: SLUG, date: '2026-10-02T14:30', type: 'note', title: stored.frontmatter.title, tags: [], service: '', author: '', snippet: '' }],
+          items: [{ slug: SLUG, date: '2026-10-02T14:30', type: 'note', title: stored.frontmatter.title, tags: [], author: '', snippet: '' }],
           total: 1,
         }),
       ),

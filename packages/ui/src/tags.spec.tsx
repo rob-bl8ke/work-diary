@@ -33,11 +33,11 @@ let listRequests = 0;
 const entry = (type: string, tags: unknown) =>
   ({
     slug: SLUG,
-    frontmatter: { id: SLUG, date: '2026-10-02T14:30', type, title: 'Decided on React', tags, service: 'my-api', author: '' },
+    frontmatter: { id: SLUG, date: '2026-10-02T14:30', type, title: 'Decided on React', tags, author: '' },
     body: 'We chose React.',
   }) as EntryResponseDto;
 
-const summary = (slug: string, tags: string[]) => ({ slug, date: '2026-10-01T09:00', type: 'note', title: slug, tags, service: '', author: '' });
+const summary = (slug: string, tags: string[]) => ({ slug, date: '2026-10-01T09:00', type: 'note', title: slug, tags, author: '' });
 const OTHERS = [summary('one', ['frontend', 'testing']), summary('two', ['testing']), summary('three', ['Front End'])];
 const library = () => [...OTHERS, { ...summary(SLUG, stored.frontmatter.tags), title: 'Decided on React' }];
 /** What GET /api/facets reports for the library: only tags matter to these tests. */
@@ -49,7 +49,7 @@ function facets(): FacetsDto {
   const tags = [...counts]
     .map(([value, count]) => ({ value, count }))
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
-  return { tags, types: [], services: [] };
+  return { tags, types: [] };
 }
 
 const server = setupServer(

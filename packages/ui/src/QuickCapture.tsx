@@ -39,7 +39,6 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
   const [type, setType] = useState<EntryType>('note');
   const [title, setTitle] = useState('');
   const [tags, setTags] = useState<string[]>([]);
-  const [service, setService] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const typeRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -88,12 +87,10 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
-    const svc = service.trim();
     create.mutate({
       type,
       title: title.trim(),
       ...(tags.length > 0 ? { tags } : {}),
-      ...(svc ? { service: svc } : {}),
     });
   };
 
@@ -130,16 +127,10 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
           {expanded ? 'Fewer fields' : 'More fields'}
         </button>
         {expanded ? (
-          <>
-            <div className="capture-field">
-              <span aria-hidden="true">Tags</span>
-              <TagEditor tags={tags} addOnBlur onChange={(change) => setTags(change)} />
-            </div>
-            <label className="capture-field">
-              Service
-              <input type="text" value={service} onChange={(e) => setService(e.target.value)} />
-            </label>
-          </>
+          <div className="capture-field">
+            <span aria-hidden="true">Tags</span>
+            <TagEditor tags={tags} addOnBlur onChange={(change) => setTags(change)} />
+          </div>
         ) : null}
         {create.isError ? <p role="alert">Could not create the entry.</p> : null}
         {confirmingDiscard ? (

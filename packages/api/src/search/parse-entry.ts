@@ -48,7 +48,6 @@ export function parseEntry(filePath: string, raw: string): ParsedEntry {
     type: toText(data['type']),
     title: toText(data['title']) || slug,
     tags: toTagList(data['tags']),
-    service: Array.isArray(data['service']) ? toList(data['service']) : toText(data['service']),
     author: toText(data['author']),
     body: content.trim(),
     sourceEvents: toList(data['source-events']),

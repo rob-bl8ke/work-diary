@@ -29,7 +29,6 @@ describe('library filters from URL search params', () => {
     const raw = {
       type: ['adr', 'note'],
       tags: ['auth', 'perf'],
-      service: ['my-api'],
       from: '2026-01-01',
       to: '2026-03-31',
       q: 'react decision',
@@ -42,9 +41,9 @@ describe('library filters from URL search params', () => {
   });
 
   it('accepts a single value where a list is expected', () => {
-    expect(parseFilters({ tags: 'auth', service: 'my-api' })).toEqual({
+    expect(parseFilters({ tags: 'auth', type: 'adr' })).toEqual({
       tags: ['auth'],
-      service: ['my-api'],
+      type: ['adr'],
     });
   });
 
@@ -55,7 +54,7 @@ describe('library filters from URL search params', () => {
   });
 
   it('ignores unknown params', () => {
-    expect(parseFilters({ q: 'x', utm: 'y' })).toEqual({ q: 'x' });
+    expect(parseFilters({ q: 'x', utm: 'y', service: 'my-api' })).toEqual({ q: 'x' });
   });
 
   it('reads numeric-looking values from a hand-typed URL as text', () => {
