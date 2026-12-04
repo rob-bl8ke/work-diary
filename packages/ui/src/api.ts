@@ -1,4 +1,4 @@
-import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, SearchResultDto, UpdateTagsDto } from '@work-diary/shared';
+import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResultDto, UpdateTagsDto } from '@work-diary/shared';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
@@ -14,6 +14,13 @@ export async function fetchLibrary(raw: string | undefined, includeSnapshots = f
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return (await res.json()) as LibraryItem[];
+}
+
+/** Every tag, type and service in use, with entry counts, most used first. Snapshots are not counted. */
+export async function fetchFacets(): Promise<FacetsDto> {
+  const res = await fetch('/facets');
+  if (!res.ok) throw new Error(`/facets responded ${res.status}`);
+  return (await res.json()) as FacetsDto;
 }
 
 const entryUrl = (slug: string) => `/entries/${encodeURIComponent(slug)}`;

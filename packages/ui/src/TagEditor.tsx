@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { normaliseTag, reconcileTags } from '@work-diary/shared';
-import { fetchLibrary, type LibraryItem } from './api';
+import { fetchFacets } from './api';
 
 /** A change to a list of tags, applied to whatever the list is by the time it is saved. */
 export type TagChange = (tags: string[]) => string[];
@@ -83,17 +83,6 @@ export function TagEditor({ tags, onChange, linked = false, addOnBlur = false }:
   );
 }
 
-/** Every tag in use, under the name it would be saved as, most used first. */
-function tagUsage(entries: LibraryItem[]): { tag: string; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const entry of entries) {
-    for (const tag of new Set(entry.tags.map(normaliseTag))) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  }
-  return [...counts]
-    .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
-}
-
 interface TagBoxProps {
   inputRef: React.RefObject<HTMLInputElement>;
   tags: string[];
@@ -108,13 +97,16 @@ function TagBox({ inputRef, tags, addOnBlur, onAdd, onClose }: TagBoxProps) {
   /** The option picked with the arrow keys; -1 leaves Enter to add what was typed. */
   const [active, setActive] = useState(-1);
   const [focused, setFocused] = useState(true);
-  const entries = useQuery({ queryKey: ['library', '', false], queryFn: () => fetchLibrary(undefined) });
+  const facets = useQuery({ queryKey: ['facets'], queryFn: fetchFacets });
 
   const typed = normaliseTag(text);
   const present = new Set(tags.map(normaliseTag));
-  const usage = tagUsage(entries.data ?? []);
-  const suggestions = usage.filter(({ tag }) => !present.has(tag) && tag.includes(typed));
-  const isNew = typed !== '' && !present.has(typed) && !usage.some(({ tag }) => tag === typed);
+  // Every tag in use, under the name it would be saved as, most used first.
+  const usage = facets.data?.tags ?? [];
+  const suggestions = usage
+    .filter(({ value }) => !present.has(value) && value.includes(typed))
+    .map(({ value, count }) => ({ tag: value, count }));
+  const isNew = typed !== '' && !present.has(typed) && !usage.some(({ value }) => value === typed);
   // Out of use, the box keeps its text but puts the suggestions away.
   const options: { tag: string; count?: number }[] = focused
     ? [...suggestions, ...(isNew ? [{ tag: typed }] : [])]

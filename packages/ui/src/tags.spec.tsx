@@ -4,7 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reconcileTags, type CreateEntryDto, type EntryResponseDto, type UpdateEntryDto, type UpdateTagsDto } from '@work-diary/shared';
+import {
+  normaliseTag,
+  reconcileTags,
+  type CreateEntryDto,
+  type EntryResponseDto,
+  type FacetsDto,
+  type UpdateEntryDto,
+  type UpdateTagsDto,
+} from '@work-diary/shared';
 import { createAppRouter } from './router';
 import { createAppQueryClient, Providers } from './providers';
 
@@ -19,6 +27,7 @@ let stored: EntryResponseDto;
 let tagPuts: string[][] = [];
 let bodyPuts: UpdateEntryDto[] = [];
 let posts: CreateEntryDto[] = [];
+let listRequests = 0;
 
 const entry = (type: string, tags: unknown) =>
   ({
@@ -30,9 +39,24 @@ const entry = (type: string, tags: unknown) =>
 const summary = (slug: string, tags: string[]) => ({ slug, date: '2026-10-01T09:00', type: 'note', title: slug, tags, service: '', author: '' });
 const OTHERS = [summary('one', ['frontend', 'testing']), summary('two', ['testing']), summary('three', ['Front End'])];
 const library = () => [...OTHERS, { ...summary(SLUG, stored.frontmatter.tags), title: 'Decided on React' }];
+/** What GET /facets reports for the library: only tags matter to these tests. */
+function facets(): FacetsDto {
+  const counts = new Map<string, number>();
+  for (const { tags } of library()) {
+    for (const tag of new Set(tags.map(normaliseTag))) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  const tags = [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  return { tags, types: [], services: [] };
+}
 
 const server = setupServer(
-  http.get('*/entries', () => HttpResponse.json(library())),
+  http.get('*/entries', () => {
+    listRequests++;
+    return HttpResponse.json(library());
+  }),
+  http.get('*/facets', () => HttpResponse.json(facets())),
   http.get('*/entries/:slug', () => HttpResponse.json(stored)),
   http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
@@ -63,6 +87,7 @@ beforeEach(() => {
   tagPuts = [];
   bodyPuts = [];
   posts = [];
+  listRequests = 0;
 });
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -155,6 +180,34 @@ describe('tags on a document', () => {
     await userEvent.click(screen.getByRole('option', { name: /front-end/ }));
     await expectTags('architecture', 'frontend', 'front-end');
     expect(box).toHaveValue('');
+  });
+
+  it('takes its suggestions from the tags in use, not the full entry list', async () => {
+    await renderAt();
+    await openBox();
+    await waitFor(() => expect(options()).toEqual(['testing2', 'front-end1']));
+    expect(listRequests).toBe(0);
+  });
+
+  it('refreshes the counts once a tag is removed or added', async () => {
+    await renderAt();
+    await openBox();
+    await waitFor(() => expect(options()).toEqual(['testing2', 'front-end1']));
+
+    // frontend was on this document and one other; now only the other.
+    await userEvent.click(within(await tagList()).getByRole('button', { name: 'Remove tag frontend' }));
+    await expectTags('architecture');
+    const box = await openBox();
+    await waitFor(() => expect(options()).toEqual(['testing2', 'front-end1', 'frontend1']));
+
+    await userEvent.type(box, 'testing{Enter}{Escape}');
+    await expectTags('architecture', 'testing');
+    // Quick capture's box hides none of them.
+    await userEvent.keyboard('{Alt>}n{/Alt}');
+    const dialog = await screen.findByRole('dialog', { name: 'Quick capture' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /more fields/i }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add tag' }));
+    await waitFor(() => expect(options()).toEqual(['testing3', 'architecture1', 'front-end1', 'frontend1']));
   });
 
   it('offers to create only a tag that does not exist yet', async () => {

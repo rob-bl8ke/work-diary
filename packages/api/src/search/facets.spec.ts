@@ -1,0 +1,111 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
+import supertest from 'supertest';
+import * as os from 'os';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import type { FacetsDto } from '@work-diary/shared';
+import { AppModule } from '../app.module';
+
+describe('Facets (HTTP)', () => {
+  let contentRoot: string;
+  let app: INestApplication;
+
+  beforeEach(async () => {
+    contentRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'work-diary-facets-'));
+    process.env.WORK_DIARY_ROOT = contentRoot;
+  });
+
+  afterEach(async () => {
+    await app?.close();
+    await fs.rm(contentRoot, { recursive: true, force: true });
+    delete process.env.WORK_DIARY_ROOT;
+  });
+
+  const fileOf = (slug: string) => path.join(contentRoot, slug.slice(0, 4), slug.slice(5, 7), `${slug}.md`);
+
+  async function writeEntry(slug: string, fields: string[]): Promise<void> {
+    await fs.mkdir(path.dirname(fileOf(slug)), { recursive: true });
+    const date = `${slug.slice(0, 10)}T${slug.slice(11, 13)}:${slug.slice(13, 15)}`;
+    await fs.writeFile(fileOf(slug), ['---', `id: ${slug}`, `date: '${date}'`, `title: ${slug}`, ...fields, '---', '', ''].join('\n'));
+  }
+
+  async function startApp(): Promise<void> {
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication();
+    await app.init();
+  }
+
+  const getFacets = async (): Promise<FacetsDto> =>
+    (await supertest(app.getHttpServer()).get('/facets').expect(200)).body;
+
+  it('counts the entries carrying each tag, type and service, most used first', async () => {
+    await writeEntry('2026-10-01T0900-one', ['type: adr', 'tags: [frontend, testing]', 'service: my-api']);
+    await writeEntry('2026-10-02T0900-two', ['type: note', 'tags: [testing]', 'service: [my-api, platform]']);
+    await writeEntry('2026-10-03T0900-three', ['type: note', "service: ''"]);
+    await startApp();
+
+    expect(await getFacets()).toEqual({
+      tags: [
+        { value: 'testing', count: 2 },
+        { value: 'frontend', count: 1 },
+      ],
+      types: [
+        { value: 'note', count: 2 },
+        { value: 'adr', count: 1 },
+      ],
+      services: [
+        { value: 'my-api', count: 2 },
+        { value: 'platform', count: 1 },
+      ],
+    } satisfies FacetsDto);
+  });
+
+  it('reports tags under their normalised name, counting an entry once', async () => {
+    await writeEntry('2026-10-01T0900-one', ['type: note', "tags: ['Front End', front-end]"]);
+    await writeEntry('2026-10-02T0900-two', ['type: note', 'tags: [front-end, 2026]']);
+    await startApp();
+
+    expect((await getFacets()).tags).toEqual([
+      { value: 'front-end', count: 2 },
+      { value: '2026', count: 1 },
+    ]);
+  });
+
+  it('breaks a tie in count alphabetically', async () => {
+    await writeEntry('2026-10-01T0900-one', ['type: note', 'tags: [zebra, apple, mango]']);
+    await startApp();
+
+    expect((await getFacets()).tags.map((tag) => tag.value)).toEqual(['apple', 'mango', 'zebra']);
+  });
+
+  it('leaves snapshots out', async () => {
+    await writeEntry('2026-10-01T0900-live', ['type: adr', 'tags: [frontend]', 'service: my-api']);
+    await writeEntry('2026-10-02T0900-frozen', [
+      'type: snapshot',
+      'snapshot-of: 2026-10-01T0900-live',
+      'tags: [frontend, old]',
+      'service: old-api',
+    ]);
+    await startApp();
+
+    expect(await getFacets()).toEqual({
+      tags: [{ value: 'frontend', count: 1 }],
+      types: [{ value: 'adr', count: 1 }],
+      services: [{ value: 'my-api', count: 1 }],
+    } satisfies FacetsDto);
+  });
+
+  it('follows a change to an entry', async () => {
+    await writeEntry('2026-10-01T0900-one', ['type: note', 'tags: [a]']);
+    await startApp();
+
+    await supertest(app.getHttpServer()).put('/entries/2026-10-01T0900-one/tags').send({ tags: ['a', 'b'] }).expect(200);
+
+    expect((await getFacets()).tags).toEqual([
+      { value: 'a', count: 1 },
+      { value: 'b', count: 1 },
+    ]);
+  });
+});

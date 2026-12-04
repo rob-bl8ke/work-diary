@@ -144,6 +144,22 @@ export interface AiStatusDto {
   configured: boolean;
 }
 
+/** A value in use, and how many entries carry it. */
+export interface FacetCountDto {
+  value: string;
+  count: number;
+}
+
+/**
+ * Returned by GET /facets: every tag, type and service in use, each most used first (ties in
+ * alphabetical order). Tags are under their normalised name. Snapshots are not counted.
+ */
+export interface FacetsDto {
+  tags: FacetCountDto[];
+  types: FacetCountDto[];
+  services: FacetCountDto[];
+}
+
 /** PUT /entries/:slug/tags request body: every tag the entry should now have. */
 export interface UpdateTagsDto {
   tags: string[];

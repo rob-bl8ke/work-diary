@@ -48,6 +48,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
     onSuccess: (entry) => {
       queryClient.setQueryData(['entry', entry.slug], entry);
       void queryClient.invalidateQueries({ queryKey: ['library'] });
+      void queryClient.invalidateQueries({ queryKey: ['facets'] });
       onClose();
       void navigate({ to: '/entries/$slug', params: { slug: entry.slug }, state: { edit: true } });
     },

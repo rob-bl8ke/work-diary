@@ -71,9 +71,9 @@ export function Document({ slug }: { slug: string }) {
   }, [startEditing, started, entry.data]);
   // Writes to one entry run one at a time, so none is made from a file another is about to replace.
   const writeScope = { id: `entry-write:${slug}` };
-  /** Everywhere else that may be showing the old title or tags, or an old search match. */
+  /** Everywhere else that may be showing the old title or tags, or an old search match or tag count. */
   const refreshElsewhere = () => {
-    for (const key of ['library', 'entry-links', 'link-picker']) {
+    for (const key of ['library', 'entry-links', 'link-picker', 'facets']) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
   };

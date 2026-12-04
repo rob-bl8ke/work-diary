@@ -11,7 +11,10 @@ import * as path from 'path';
 import {
   SNIPPET_MATCH_END,
   SNIPPET_MATCH_START,
+  normaliseTag,
   type EntryLinksDto,
+  type FacetCountDto,
+  type FacetsDto,
   type EntrySummaryDto,
   type SearchResultDto,
   type SourceEventDto,
@@ -95,6 +98,12 @@ type SummaryRow = Omit<EntrySummaryDto, 'tags' | 'service'> & { tags: string; se
 
 function toSummary(row: SummaryRow): EntrySummaryDto {
   return { ...row, tags: JSON.parse(row.tags), service: JSON.parse(row.service) };
+}
+
+function mostUsedFirst(counts: Map<string, number>): FacetCountDto[] {
+  return [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
 /** SQLite index over the markdown files in the content root. Derived data: the files are the truth. */
@@ -192,6 +201,27 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       )
       .all() as SummaryRow[];
     return rows.map(toSummary);
+  }
+
+  /** Every tag, type and service in use outside snapshots, with how many entries carry it, most used first. */
+  facets(): FacetsDto {
+    const rows = this.db
+      .prepare(`SELECT type, tags, service FROM entries WHERE type != 'snapshot'`)
+      .all() as Pick<SummaryRow, 'type' | 'tags' | 'service'>[];
+    const tags = new Map<string, number>();
+    const types = new Map<string, number>();
+    const services = new Map<string, number>();
+    const count = (counts: Map<string, number>, values: Iterable<string>) => {
+      for (const value of new Set(values)) {
+        if (value !== '') counts.set(value, (counts.get(value) ?? 0) + 1);
+      }
+    };
+    for (const row of rows) {
+      count(tags, (JSON.parse(row.tags) as string[]).map(normaliseTag));
+      count(types, [row.type]);
+      count(services, [JSON.parse(row.service) as string | string[]].flat());
+    }
+    return { tags: mostUsedFirst(tags), types: mostUsedFirst(types), services: mostUsedFirst(services) };
   }
 
   /** The snapshots of the artifact with this slug, newest first. */
