@@ -1,7 +1,5 @@
-import { fromMarkdown } from 'mdast-util-from-markdown';
-import { gfmFromMarkdown } from 'mdast-util-gfm';
-import { gfm } from 'micromark-extension-gfm';
 import { DEFAULT_DELIMITERS, type Delimiters } from './delimiters';
+import { markdownNodes } from './markdown';
 import { applyTransforms, isTransform, parsePipeline, type TransformCall } from './transforms';
 
 /** One `{{name}}` in a body, or `{{name | fn | fn(arg)}}`, between whichever delimiters are in force. */
@@ -39,22 +37,17 @@ function placeholderPattern({ prefix, suffix }: Delimiters): RegExp {
   return new RegExp(`${open}[ \\t]*(${name})[ \\t]*(${pipeline})${close}`, 'g');
 }
 
-type MarkdownNode = ReturnType<typeof fromMarkdown> | ReturnType<typeof fromMarkdown>['children'][number];
-
 /**
- * Where the body's Mermaid fences are. The body is parsed as the reading view parses it, so that
- * what is skipped is exactly what is drawn as a diagram.
+ * Where the body's Mermaid fences are. They are found by parsing the body, so that what is skipped
+ * is exactly what is drawn as a diagram.
  */
 function mermaidFences(body: string): { start: number; end: number }[] {
   const found: { start: number; end: number }[] = [];
-  // A stack, not recursion: nesting in a body has no limit.
-  const unvisited: MarkdownNode[] = [fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })];
-  for (let node = unvisited.pop(); node; node = unvisited.pop()) {
+  for (const node of markdownNodes(body)) {
     // The language is the first word: a space written as an entity stays in `lang`.
     if (node.type === 'code' && node.lang?.split(/\s+/)[0] === 'mermaid') {
       found.push({ start: node.position!.start.offset!, end: node.position!.end.offset! });
     }
-    if ('children' in node) for (const child of node.children) unvisited.push(child);
   }
   return found;
 }

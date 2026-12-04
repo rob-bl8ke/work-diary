@@ -262,5 +262,6 @@ export function linkedSlug(href: string): string | undefined {
 }
 
 export * from './delimiters';
+export * from './markdown';
 export * from './placeholders';
 export { TRANSFORM_NAMES } from './transforms';
