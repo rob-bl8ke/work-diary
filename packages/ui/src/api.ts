@@ -14,9 +14,12 @@ export async function fetchEntries(): Promise<EntrySummaryDto[]> {
 /**
  * The entries matching the search text and filters, best match first for text and newest first
  * otherwise, capped by the API, with how many matched in all. Snapshots come only when their type is picked.
+ * `only: 'artifacts'` leaves out events and snapshots.
  */
-export async function searchEntries(filters: LibraryFilters): Promise<SearchResponseDto> {
-  const url = `/search?${searchParams(filters)}`;
+export async function searchEntries(filters: LibraryFilters, only?: 'artifacts'): Promise<SearchResponseDto> {
+  const params = searchParams(filters);
+  if (only) params.set('only', only);
+  const url = `/search?${params}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return (await res.json()) as SearchResponseDto;

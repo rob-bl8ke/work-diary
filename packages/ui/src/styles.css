@@ -911,6 +911,7 @@ body {
 }
 
 .drawer-date,
+.drawer-note,
 .drawer-missing,
 .drawer-empty {
   display: block;

@@ -13,6 +13,7 @@ import { reconcileTags, tagText, toTagList } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { parseMarkdown, stringifyMarkdown } from '../content-root/frontmatter';
 import { EntryIndexService } from '../search/entry-index.service';
+import { toList } from '../search/parse-entry';
 import { spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
 
 function padded(n: number): string {
@@ -315,7 +316,8 @@ export class EntriesService {
       throw new BadRequestException('Events are immutable and cannot cite source events');
     }
     const current = parsed.data['source-events'];
-    const before: string[] = Array.isArray(current) ? current : [];
+    // A hand-written file may hold a single slug; the index counts that as a citation, so it must survive.
+    const before: string[] = Array.isArray(current) ? current : toList(current);
     const after = next(before);
 
     if (after.length !== before.length) {

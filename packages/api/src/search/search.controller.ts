@@ -30,6 +30,7 @@ export class SearchController {
       from: dayBound(params.from),
       to: dayBound(params.to),
       includeSnapshots: params.include === 'snapshots',
+      artifactsOnly: params.only === 'artifacts',
     });
   }
 }

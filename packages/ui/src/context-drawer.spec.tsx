@@ -74,7 +74,7 @@ describe('context drawer', () => {
     links = {
       sourceEvents: [],
       referencedIn: [
-        { slug: 'adr-1', date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
+        { slug: 'adr-1', date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '', cites: true },
       ],
       brokenLinks: [],
     };

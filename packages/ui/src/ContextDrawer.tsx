@@ -38,15 +38,17 @@ export function useEntryLinks(slug: string) {
 export function ContextDrawer({ slug }: { slug: string }) {
   const { setOpen } = useDrawer();
   const queryClient = useQueryClient();
-  // Shares the document's own query, so it costs no extra request. Events are immutable, so they can't be linked.
+  // Shares the document's own query, so it costs no extra request.
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
   const type = entry.data?.frontmatter.type;
-  const linkable = entry.data !== undefined && type !== 'event';
+  // Events are immutable and cite nothing: on one, links are made and broken in the artifacts that cite it.
+  const isEvent = type === 'event';
+  const linkable = entry.data !== undefined && !isEvent;
   // Events are immutable and snapshots frozen; only the live artifacts have history and can be enhanced.
   const liveArtifact = entry.data !== undefined && type !== 'event' && type !== 'snapshot';
   const snapshotOf = entry.data?.frontmatter.type === 'snapshot' ? entry.data.frontmatter['snapshot-of'] : undefined;
   const unlink = useMutation({
-    mutationFn: (eventSlug: string) => removeSourceEvent(slug, eventSlug),
+    mutationFn: ({ artifact, event }: Citation) => removeSourceEvent(artifact, event),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['entry-links'] }),
   });
   const links = useEntryLinks(slug);
@@ -62,40 +64,90 @@ export function ContextDrawer({ slug }: { slug: string }) {
       {liveArtifact ? <VersionHistory slug={slug} /> : null}
       {liveArtifact ? <Enhance slug={slug} /> : null}
       {snapshotOf !== undefined ? <SnapshotActions slug={slug} source={snapshotOf} /> : null}
-      {links.isPending ? <p>Loading…</p> : null}
+      {/* Until the entry's type is known, an event would flash a Source Events section. */}
+      {entry.isPending || links.isPending ? <p>Loading…</p> : null}
       {links.isError ? <p role="alert">Could not load links.</p> : null}
-      {links.data ? (
+      {!entry.isPending && links.data ? (
         <>
-          <section aria-labelledby="drawer-source-events">
-            <h3 id="drawer-source-events">Source Events</h3>
-            {links.data.sourceEvents.length === 0 ? (
-              <p className="drawer-empty">No source events.</p>
+          {isEvent ? (
+            <section aria-labelledby="drawer-link-artifact">
+              <h3 id="drawer-link-artifact">Link an artifact</h3>
+              <LinkPicker
+                key={slug}
+                slug={slug}
+                kind="artifact"
+                linked={links.data.referencedIn.filter((r) => r.cites).map((r) => r.slug)}
+              />
+            </section>
+          ) : (
+            <section aria-labelledby="drawer-source-events">
+              <h3 id="drawer-source-events">Source Events</h3>
+              {links.data.sourceEvents.length === 0 ? (
+                <p className="drawer-empty">No source events.</p>
+              ) : (
+                <ul className="drawer-list">
+                  {links.data.sourceEvents.map((event) => (
+                    <li key={event.slug} className="drawer-item">
+                      <div className="drawer-item-text">
+                        {event.found ? (
+                          <>
+                            <Link to="/entries/$slug" params={{ slug: event.slug }}>
+                              {event.title}
+                            </Link>
+                            <span className="drawer-date">{event.date.slice(0, 10)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>{event.slug}</span>
+                            <span className="drawer-missing">file not found</span>
+                          </>
+                        )}
+                      </div>
+                      {linkable ? (
+                        <button
+                          type="button"
+                          className="drawer-action"
+                          aria-label={`Unlink ${event.found ? event.title : event.slug}`}
+                          disabled={unlink.isPending}
+                          onClick={() => unlink.mutate({ artifact: slug, event: event.slug })}
+                        >
+                          Unlink
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {unlink.isError ? <p role="alert">Could not unlink that event.</p> : null}
+              {linkable ? (
+                <LinkPicker key={slug} slug={slug} kind="event" linked={links.data.sourceEvents.map((e) => e.slug)} />
+              ) : null}
+            </section>
+          )}
+          <section aria-labelledby="drawer-referenced-in">
+            <h3 id="drawer-referenced-in">Referenced In</h3>
+            {links.data.referencedIn.length === 0 ? (
+              <p className="drawer-empty">Not referenced anywhere.</p>
             ) : (
               <ul className="drawer-list">
-                {links.data.sourceEvents.map((event) => (
-                  <li key={event.slug} className="drawer-item">
+                {links.data.referencedIn.map((referrer) => (
+                  <li key={referrer.slug} className="drawer-item">
                     <div className="drawer-item-text">
-                      {event.found ? (
-                        <>
-                          <Link to="/entries/$slug" params={{ slug: event.slug }}>
-                            {event.title}
-                          </Link>
-                          <span className="drawer-date">{event.date.slice(0, 10)}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>{event.slug}</span>
-                          <span className="drawer-missing">file not found</span>
-                        </>
-                      )}
+                      <Link to="/entries/$slug" params={{ slug: referrer.slug }}>
+                        {referrer.title}
+                      </Link>
+                      <span className="drawer-date">{referrer.date.slice(0, 10)}</span>
+                      {isEvent ? (
+                        <span className="drawer-note">{referrer.cites ? 'Cites this event' : 'Body link'}</span>
+                      ) : null}
                     </div>
-                    {linkable ? (
+                    {isEvent && referrer.cites ? (
                       <button
                         type="button"
                         className="drawer-action"
-                        aria-label={`Unlink ${event.found ? event.title : event.slug}`}
+                        aria-label={`Unlink ${referrer.title}`}
                         disabled={unlink.isPending}
-                        onClick={() => unlink.mutate(event.slug)}
+                        onClick={() => unlink.mutate({ artifact: referrer.slug, event: slug })}
                       >
                         Unlink
                       </button>
@@ -104,27 +156,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
                 ))}
               </ul>
             )}
-            {unlink.isError ? <p role="alert">Could not unlink that event.</p> : null}
-            {linkable ? (
-              <LinkPicker slug={slug} linked={links.data.sourceEvents.map((e) => e.slug)} />
-            ) : null}
-          </section>
-          <section aria-labelledby="drawer-referenced-in">
-            <h3 id="drawer-referenced-in">Referenced In</h3>
-            {links.data.referencedIn.length === 0 ? (
-              <p className="drawer-empty">Not referenced anywhere.</p>
-            ) : (
-              <ul className="drawer-list">
-                {links.data.referencedIn.map((referrer) => (
-                  <li key={referrer.slug}>
-                    <Link to="/entries/$slug" params={{ slug: referrer.slug }}>
-                      {referrer.title}
-                    </Link>
-                    <span className="drawer-date">{referrer.date.slice(0, 10)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {isEvent && unlink.isError ? <p role="alert">Could not unlink that artifact.</p> : null}
           </section>
         </>
       ) : null}
@@ -340,49 +372,74 @@ function SnapshotActions({ slug, source }: { slug: string; source: string }) {
   );
 }
 
-/** Searches events and cites the chosen one in the artifact's `source-events`. */
-function LinkPicker({ slug, linked }: { slug: string; linked: string[] }) {
+/** One `source-events` line: the artifact that holds it, and the event it names. */
+type Citation = { artifact: string; event: string };
+
+/** What the picker offers from each side of a citation. Either way, only the artifact is written. */
+const PICKERS = {
+  event: {
+    label: 'Search events to link',
+    placeholder: 'Link an event…',
+    search: (q: string) => searchEntries({ q, type: ['event'] }),
+    cite: (open: string, chosen: string): Citation => ({ artifact: open, event: chosen }),
+    failure: 'Could not add that event.',
+  },
+  artifact: {
+    label: 'Search artifacts to link',
+    placeholder: 'Link an artifact…',
+    search: (q: string) => searchEntries({ q }, 'artifacts'),
+    cite: (open: string, chosen: string): Citation => ({ artifact: chosen, event: open }),
+    failure: 'Could not link that artifact.',
+  },
+};
+
+/** Searches for the other end of a citation and adds it to the artifact's `source-events`. */
+function LinkPicker({ slug, kind, linked }: { slug: string; kind: keyof typeof PICKERS; linked: string[] }) {
+  const picker = PICKERS[kind];
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const results = useQuery({
-    queryKey: ['link-picker', q],
-    queryFn: () => searchEntries({ q, type: ['event'] }),
+    queryKey: ['link-picker', kind, q],
+    queryFn: () => picker.search(q),
     enabled: q !== '',
   });
   const add = useMutation({
-    mutationFn: (eventSlug: string) => addSourceEvent(slug, eventSlug),
+    mutationFn: (chosen: string) => {
+      const { artifact, event } = picker.cite(slug, chosen);
+      return addSourceEvent(artifact, event);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['entry-links'] });
     },
   });
-  const events = (results.data?.items ?? []).filter((r) => !linked.includes(r.slug));
+  const offered = (results.data?.items ?? []).filter((r) => !linked.includes(r.slug));
 
   return (
     <div className="link-picker">
       <input
         type="search"
         className="field"
-        aria-label="Search events to link"
-        placeholder="Link an event…"
+        aria-label={picker.label}
+        placeholder={picker.placeholder}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      {add.isError ? <p role="alert">Could not add that event.</p> : null}
+      {add.isError ? <p role="alert">{picker.failure}</p> : null}
       {results.isError ? <p role="alert">Search failed.</p> : null}
       <ul className="drawer-list">
-        {events.map((event) => (
-          <li key={event.slug} className="drawer-item">
+        {offered.map((result) => (
+          <li key={result.slug} className="drawer-item">
             <div className="drawer-item-text">
-              <span>{event.title}</span>
-              <span className="drawer-date">{event.date.slice(0, 10)}</span>
+              <span>{result.title}</span>
+              <span className="drawer-date">{result.date.slice(0, 10)}</span>
             </div>
             <button
               type="button"
               className="drawer-action"
-              aria-label={`Add ${event.title}`}
+              aria-label={`Add ${result.title}`}
               disabled={add.isPending}
-              onClick={() => add.mutate(event.slug)}
+              onClick={() => add.mutate(result.slug)}
             >
               Add
             </button>

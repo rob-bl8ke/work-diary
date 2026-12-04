@@ -17,7 +17,7 @@ function toText(value: unknown): string {
 }
 
 /** Accepts a YAML list or a single value. */
-function toList(value: unknown): string[] {
+export function toList(value: unknown): string[] {
   return (Array.isArray(value) ? value : [value]).map(toText).filter((item) => item !== '');
 }
 

@@ -23,11 +23,11 @@ describe('Entry links (HTTP)', () => {
     delete process.env.WORK_DIARY_ROOT;
   });
 
-  async function writeEntry(slug: string, frontmatter: string[]): Promise<void> {
+  async function writeEntry(slug: string, frontmatter: string[], body = 'body'): Promise<void> {
     const file = path.join(contentRoot, slug.slice(0, 4), slug.slice(5, 7), `${slug}.md`);
     await fs.mkdir(path.dirname(file), { recursive: true });
     const date = `${slug.slice(0, 10)}T${slug.slice(11, 13)}:${slug.slice(13, 15)}`;
-    await fs.writeFile(file, ['---', `id: ${slug}`, `date: '${date}'`, ...frontmatter, '---', '', 'body', ''].join('\n'));
+    await fs.writeFile(file, ['---', `id: ${slug}`, `date: '${date}'`, ...frontmatter, '---', '', body, ''].join('\n'));
   }
 
   async function startApp(): Promise<void> {
@@ -92,6 +92,44 @@ describe('Entry links (HTTP)', () => {
 
     const { sourceEvents } = await linksOf(ADR);
     expect(sourceEvents.map((e) => e.slug)).toEqual([NOTE, EVENT_A]);
+  });
+
+  describe('linking an artifact from the event side', () => {
+    const fileOf = (slug: string) => path.join(contentRoot, slug.slice(0, 4), slug.slice(5, 7), `${slug}.md`);
+    const cite = (artifact: string, event: string) =>
+      supertest(app.getHttpServer()).post(`/entries/${artifact}/source-events`).send({ slug: event });
+
+    it('marks which referrers cite the entry and which only link to it from their body', async () => {
+      await writeEntry(EVENT_A, ['type: event', 'title: First event']);
+      await writeEntry(ADR, ['type: adr', 'title: Decided', `source-events: [${EVENT_A}]`]);
+      await writeEntry(NOTE, ['type: note', 'title: A note'], `See [it](../../2026/10/${EVENT_A}.md).`);
+      await startApp();
+
+      const { referencedIn } = await linksOf(EVENT_A);
+      expect(referencedIn.map((r) => [r.slug, r.cites])).toEqual([
+        [NOTE, false],
+        [ADR, true],
+      ]);
+    });
+
+    it('cites and uncites the event in the artifact, never writing the event file', async () => {
+      await writeEntry(EVENT_A, ['type: event', 'title: First event']);
+      await writeEntry(NOTE, ['type: note', 'title: A note'], `See [it](../../2026/10/${EVENT_A}.md).`);
+      await startApp();
+      const before = await fs.readFile(fileOf(EVENT_A), 'utf-8');
+      const { mtimeMs } = await fs.stat(fileOf(EVENT_A));
+
+      await cite(NOTE, EVENT_A).expect(201);
+      expect((await linksOf(EVENT_A)).referencedIn).toEqual([expect.objectContaining({ slug: NOTE, cites: true })]);
+      expect((await linksOf(NOTE)).sourceEvents).toEqual([expect.objectContaining({ slug: EVENT_A, found: true })]);
+
+      await supertest(app.getHttpServer()).delete(`/entries/${NOTE}/source-events/${EVENT_A}`).expect(200);
+      expect((await linksOf(EVENT_A)).referencedIn).toEqual([expect.objectContaining({ slug: NOTE, cites: false })]);
+      expect((await linksOf(NOTE)).sourceEvents).toEqual([]);
+
+      expect(await fs.readFile(fileOf(EVENT_A), 'utf-8')).toBe(before);
+      expect((await fs.stat(fileOf(EVENT_A))).mtimeMs).toBe(mtimeMs);
+    });
   });
 
   it('responds 404 for a slug with no entry', async () => {

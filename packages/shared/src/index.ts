@@ -97,12 +97,18 @@ export type SourceEventDto =
   | ({ found: true } & Pick<EntrySummaryDto, 'slug' | 'title' | 'date'>)
   | { found: false; slug: string };
 
+/** One entry that refers to another: by citing it in `source-events`, or only by linking to it in its body. */
+export interface ReferrerDto extends EntrySummaryDto {
+  /** True when its `source-events` cite the entry, whether or not its body links there too. */
+  cites: boolean;
+}
+
 /** Returned by GET /entries/:slug/links: the traceability views of the context drawer. */
 export interface EntryLinksDto {
   /** Entries cited by this entry's `source-events`, in frontmatter order. Empty for events. */
   sourceEvents: SourceEventDto[];
   /** Entries that cite this one in `source-events` or link to it in their body, newest first. */
-  referencedIn: EntrySummaryDto[];
+  referencedIn: ReferrerDto[];
   /** Slugs this entry's body links to that no file has. */
   brokenLinks: string[];
 }

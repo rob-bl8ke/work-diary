@@ -17,6 +17,7 @@ import {
   type FacetCountDto,
   type FacetsDto,
   type EntrySummaryDto,
+  type ReferrerDto,
   type SearchResponseDto,
   type SourceEventDto,
 } from '@work-diary/shared';
@@ -84,10 +85,10 @@ const SUMMARY_FIELDS = [
 const SUMMARY_COLUMNS = SUMMARY_FIELDS.map((field) => `entries.${field}`).join(', ');
 
 /**
- * Types whose `source-events` are not indexed: events are what gets cited, and a snapshot is a
- * frozen copy whose list would repeat the live artifact's.
+ * Events and snapshots are no live artifacts. Their `source-events` are not indexed either: events
+ * are what gets cited, and a snapshot is a frozen copy whose list would repeat the live artifact's.
  */
-const TYPES_WITHOUT_SOURCE_EVENTS = new Set(['event', 'snapshot']);
+const NON_ARTIFACT_TYPES = new Set(['event', 'snapshot']);
 
 const BODY_COLUMN = 3; // position of body in entries_fts
 const SNIPPET_TOKENS = 24;
@@ -105,6 +106,8 @@ export interface SearchQuery extends ListOptions {
   /** Compared under their normalised names. */
   tags?: string[];
   service?: string[];
+  /** Leaves out events and snapshots, whatever else is asked for. */
+  artifactsOnly?: boolean;
   /** Inclusive bounds on the entry's day, YYYY-MM-DD. An undated entry is outside any range. */
   from?: string;
   to?: string;
@@ -269,6 +272,11 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     } else if (!query.includeSnapshots) {
       conditions.push(`entries.type != 'snapshot'`);
     }
+    // Narrows a search without asking for anything itself, so it does not count as a filter below.
+    if (query.artifactsOnly) {
+      conditions.push(`entries.type NOT IN (SELECT value FROM json_each(@notArtifacts))`);
+      params.notArtifacts = JSON.stringify([...NON_ARTIFACT_TYPES]);
+    }
     if (query.tags?.length) {
       conditions.push(
         `EXISTS (SELECT 1 FROM json_each(entries.tag_keys) WHERE value IN (SELECT value FROM json_each(@tags)))`,
@@ -342,7 +350,9 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     const referencedIn = (
       this.db
         .prepare(
-          `SELECT ${SUMMARY_COLUMNS} FROM entries
+          `SELECT ${SUMMARY_COLUMNS},
+             EXISTS (SELECT 1 FROM links WHERE artifact_path = entries.path AND event_slug = @slug) AS cites
+           FROM entries
            WHERE entries.path IN (
              SELECT artifact_path FROM links WHERE event_slug = @slug
              UNION
@@ -351,8 +361,8 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
            AND entries.type != 'snapshot'
            ORDER BY entries.date DESC, entries.slug DESC`,
         )
-        .all({ slug }) as SummaryRow[]
-    ).map(toSummary);
+        .all({ slug }) as (SummaryRow & { cites: number })[]
+    ).map(({ cites, ...row }): ReferrerDto => ({ ...toSummary(row), cites: cites === 1 }));
 
     const brokenLinks = this.db
       .prepare(
@@ -421,7 +431,7 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     );
     for (const target of bodyLinks(entry.body)) bodyLink.run(indexPath, entry.slug, target);
 
-    if (TYPES_WITHOUT_SOURCE_EVENTS.has(entry.type)) return;
+    if (NON_ARTIFACT_TYPES.has(entry.type)) return;
     const link = this.db.prepare(
       'INSERT OR IGNORE INTO links (artifact_path, artifact_slug, event_slug) VALUES (?, ?, ?)',
     );

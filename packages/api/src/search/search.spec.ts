@@ -290,6 +290,26 @@ describe('Search index (HTTP)', () => {
       ]);
     });
 
+    it('leaves out events and snapshots when only artifacts are asked for', async () => {
+      const entry = async (slug: string, type: string) =>
+        writeEntry(slug, `${slug.slice(0, 10)}T08:00`, { frontmatter: [`type: ${type}`, 'title: Retry'] });
+      await entry('2025-01-01T0800-adr', 'adr');
+      await entry('2025-01-02T0800-custom', 'runbook');
+      await entry('2025-01-03T0800-event', 'event');
+      await writeEntry('2025-01-04T0800-snap', '2025-01-04T08:00', {
+        frontmatter: ['type: snapshot', 'title: Retry', 'snapshot-of: 2025-01-01T0800-adr'],
+      });
+
+      const app = await startApp();
+
+      const res = await supertest(app.getHttpServer())
+        .get('/search')
+        .query({ q: 'retry', only: 'artifacts', include: 'snapshots' })
+        .expect(200);
+      expect(slugsOf(res.body).sort()).toEqual(['2025-01-01T0800-adr', '2025-01-02T0800-custom']);
+      expect(res.body.total).toBe(2);
+    });
+
     it('ignores a date bound that is not a YYYY-MM-DD day', async () => {
       await writeEntry('2025-01-01T0800-note', '2025-01-01T08:00', { frontmatter: ['type: note', 'title: A'] });
 

@@ -106,5 +106,5 @@ The user can type or paste slugs directly into the `source-events` array in the 
 
 - The index must maintain a `links` table (artifact_slug → event_slug) populated from `source-events` frontmatter at index time; the `chokidar` watcher must update this table on file change.
 - Deleting an event that is referenced by one or more artifacts creates an orphaned link. The "Source Events" drawer must handle unresolvable slugs gracefully (show slug as plain text with a "file not found" indicator rather than crashing).
-- The link picker search is scoped to `type = event` only; artifacts cannot be added to `source-events`.
+- Only events are cited: artifacts cannot be added to `source-events`. A citation can be made from either end. From an artifact, the link picker searches events only; from an event, it searches artifacts only (no events or snapshots). Either way only the artifact file is written.
 - `snapshot-of` linkage (snapshot → artifact) is a separate concern; see docs/research/snapshot-versioning.md (ticket #24).

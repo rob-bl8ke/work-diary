@@ -182,6 +182,26 @@ x
     });
   });
 
+  describe('a hand-written source-events holding one slug rather than a list', () => {
+    const raw = ['---', `id: ${ADR}`, 'type: adr', 'title: T', `source-events: ${EVENT_A}`, '---', '', 'Body', ''].join('\n');
+
+    it('keeps that citation when another is added', async () => {
+      await writeRaw(ADR, raw);
+      await startApp();
+
+      const res = await append(ADR, EVENT_B).expect(201);
+      expect(res.body.frontmatter['source-events']).toEqual([EVENT_A, EVENT_B]);
+    });
+
+    it('can be removed', async () => {
+      await writeRaw(ADR, raw);
+      await startApp();
+
+      await supertest(app.getHttpServer()).delete(`/entries/${ADR}/source-events/${EVENT_A}`).expect(200);
+      expect(await fs.readFile(fileOf(ADR), 'utf-8')).not.toContain(EVENT_A);
+    });
+  });
+
   it('404s for an unknown artifact and 400s for a missing slug', async () => {
     await writeRaw(ADR, adrRaw([]));
     await startApp();
