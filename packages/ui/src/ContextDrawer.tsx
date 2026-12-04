@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
@@ -34,6 +34,12 @@ export function useEntryLinks(slug: string) {
   return useQuery({ queryKey: ['entry-links', slug], queryFn: () => fetchEntryLinks(slug), staleTime: 0 });
 }
 
+/** A write to an artifact may be refused because it has since been archived: reads again what says so. */
+function rereadRefused(queryClient: QueryClient, artifact: string) {
+  void queryClient.invalidateQueries({ queryKey: ['entry', artifact] });
+  void queryClient.invalidateQueries({ queryKey: ['entry-links'] });
+}
+
 /** Traceability for the open entry: the events it came from, and the entries that refer to it. */
 export function ContextDrawer({ slug }: { slug: string }) {
   const { setOpen } = useDrawer();
@@ -41,6 +47,8 @@ export function ContextDrawer({ slug }: { slug: string }) {
   // Shares the document's own query, so it costs no extra request.
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
   const type = entry.data?.frontmatter.type;
+  // An archived artifact is read-only: its citations and body stay as they are until it is unarchived.
+  const archived = entry.data?.archived ?? false;
   // Events are immutable and cite nothing: on one, links are made and broken in the artifacts that cite it.
   const isEvent = type === 'event';
   const linkable = entry.data !== undefined && !isEvent;
@@ -50,6 +58,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
   const unlink = useMutation({
     mutationFn: ({ artifact, event }: Citation) => removeSourceEvent(artifact, event),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['entry-links'] }),
+    onError: (_error, { artifact }) => rereadRefused(queryClient, artifact),
   });
   const links = useEntryLinks(slug);
 
@@ -62,7 +71,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
         </button>
       </div>
       {liveArtifact ? <VersionHistory slug={slug} /> : null}
-      {liveArtifact ? <Enhance slug={slug} /> : null}
+      {liveArtifact ? <Enhance slug={slug} archived={archived} /> : null}
       {snapshotOf !== undefined ? <SnapshotActions slug={slug} source={snapshotOf} /> : null}
       {/* Until the entry's type is known, an event would flash a Source Events section. */}
       {entry.isPending || links.isPending ? <p>Loading…</p> : null}
@@ -108,7 +117,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
                           type="button"
                           className="drawer-action"
                           aria-label={`Unlink ${event.found ? event.title : event.slug}`}
-                          disabled={unlink.isPending}
+                          disabled={archived || unlink.isPending}
                           onClick={() => unlink.mutate({ artifact: slug, event: event.slug })}
                         >
                           Unlink
@@ -120,7 +129,13 @@ export function ContextDrawer({ slug }: { slug: string }) {
               )}
               {unlink.isError ? <p role="alert">Could not unlink that event.</p> : null}
               {linkable ? (
-                <LinkPicker key={slug} slug={slug} kind="event" linked={links.data.sourceEvents.map((e) => e.slug)} />
+                <LinkPicker
+                  key={slug}
+                  slug={slug}
+                  kind="event"
+                  linked={links.data.sourceEvents.map((e) => e.slug)}
+                  disabled={archived}
+                />
               ) : null}
             </section>
           )}
@@ -146,7 +161,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
                         type="button"
                         className="drawer-action"
                         aria-label={`Unlink ${referrer.title}`}
-                        disabled={unlink.isPending}
+                        disabled={referrer.archived || unlink.isPending}
                         onClick={() => unlink.mutate({ artifact: referrer.slug, event: slug })}
                       >
                         Unlink
@@ -235,7 +250,7 @@ const NOT_CONFIGURED_HINT = 'Configure AI in .env to enable';
 type Reply = { text: string; status: 'streaming' | 'done' | 'error' };
 
 /** Asks the AI to revise the open artifact, previews the reply as it streams, and applies it on request. */
-function Enhance({ slug }: { slug: string }) {
+function Enhance({ slug, archived }: { slug: string; archived: boolean }) {
   const queryClient = useQueryClient();
   const status = useQuery({ queryKey: ['ai-status'], queryFn: fetchAiStatus });
   const [reply, setReply] = useState<Reply | null>(null);
@@ -266,6 +281,8 @@ function Enhance({ slug }: { slug: string }) {
 
   const apply = useMutation({
     mutationFn: async (text: string) => {
+      // Asked first: a backup can be taken of an archived artifact, which then refuses the text.
+      if ((await fetchEntry(slug)).archived) throw new Error(`"${slug}" is archived`);
       await createSnapshot(slug, 'Pre-Enhance backup');
       return saveEntry(slug, text);
     },
@@ -276,11 +293,13 @@ function Enhance({ slug }: { slug: string }) {
       void queryClient.invalidateQueries({ queryKey: ['library'] });
       setReply(null);
     },
+    onError: () => rereadRefused(queryClient, slug),
   });
 
   // Until it is known whether a provider exists, the button would flash the wrong state.
   if (!status.isSuccess) return null;
   const configured = status.data;
+  const unavailableReason = !configured ? NOT_CONFIGURED_HINT : archived ? 'Unarchive to enhance' : undefined;
   const discard = () => {
     stop();
     setReply(null);
@@ -292,16 +311,16 @@ function Enhance({ slug }: { slug: string }) {
       <button
         type="button"
         className="drawer-action"
-        disabled={!configured || reply !== null}
-        title={configured ? undefined : NOT_CONFIGURED_HINT}
-        aria-describedby={configured ? undefined : 'enhance-hint'}
+        disabled={unavailableReason !== undefined || reply !== null}
+        title={unavailableReason}
+        aria-describedby={unavailableReason ? 'enhance-hint' : undefined}
         onClick={() => void start()}
       >
         Enhance
       </button>
-      {!configured ? (
+      {unavailableReason ? (
         <p id="enhance-hint" className="drawer-empty">
-          {NOT_CONFIGURED_HINT}
+          {unavailableReason}
         </p>
       ) : null}
       {reply ? (
@@ -319,7 +338,7 @@ function Enhance({ slug }: { slug: string }) {
               <button
                 type="button"
                 className="drawer-action"
-                disabled={apply.isPending}
+                disabled={archived || apply.isPending}
                 onClick={() => apply.mutate(reply.text)}
               >
                 Apply
@@ -349,6 +368,9 @@ function Enhance({ slug }: { slug: string }) {
 function SnapshotActions({ slug, source }: { slug: string; source: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // Restoring rewrites the artifact, which cannot be done while it is archived.
+  const artifact = useQuery({ queryKey: ['entry', source], queryFn: () => fetchEntry(source) });
+  const archived = artifact.data?.archived ?? false;
   const restore = useMutation({
     mutationFn: () => restoreSnapshot(slug),
     onSuccess: async (restored) => {
@@ -359,6 +381,7 @@ function SnapshotActions({ slug, source }: { slug: string; source: string }) {
       queryClient.setQueryData(['entry', restored.slug], restored);
       void navigate({ to: '/entries/$slug', params: { slug: restored.slug } });
     },
+    onError: () => rereadRefused(queryClient, source),
   });
 
   return (
@@ -367,10 +390,14 @@ function SnapshotActions({ slug, source }: { slug: string; source: string }) {
       <p>
         Of <Link to="/entries/$slug" params={{ slug: source }}>{source}</Link>
       </p>
-      <button type="button" className="drawer-action" disabled={restore.isPending} onClick={() => restore.mutate()}>
+      <button type="button" className="drawer-action" disabled={archived || restore.isPending} onClick={() => restore.mutate()}>
         Restore this version
       </button>
-      <p className="drawer-empty">The current version is saved first as a "Pre-restore backup".</p>
+      <p className="drawer-empty">
+        {archived
+          ? 'Unarchive the artifact to restore this version.'
+          : 'The current version is saved first as a "Pre-restore backup".'}
+      </p>
       {restore.isError ? <p role="alert">Could not restore this version.</p> : null}
     </section>
   );
@@ -398,7 +425,17 @@ const PICKERS = {
 };
 
 /** Searches for the other end of a citation and adds it to the artifact's `source-events`. */
-function LinkPicker({ slug, kind, linked }: { slug: string; kind: keyof typeof PICKERS; linked: string[] }) {
+function LinkPicker({
+  slug,
+  kind,
+  linked,
+  disabled = false,
+}: {
+  slug: string;
+  kind: keyof typeof PICKERS;
+  linked: string[];
+  disabled?: boolean;
+}) {
   const picker = PICKERS[kind];
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
@@ -416,6 +453,7 @@ function LinkPicker({ slug, kind, linked }: { slug: string; kind: keyof typeof P
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['entry-links'] });
     },
+    onError: (_error, chosen) => rereadRefused(queryClient, picker.cite(slug, chosen).artifact),
   });
   const offered = (results.data?.items ?? []).filter((r) => !linked.includes(r.slug));
 
@@ -427,6 +465,7 @@ function LinkPicker({ slug, kind, linked }: { slug: string; kind: keyof typeof P
         aria-label={picker.label}
         placeholder={picker.placeholder}
         value={query}
+        disabled={disabled}
         onChange={(e) => setQuery(e.target.value)}
       />
       {add.isError ? <p role="alert">{picker.failure}</p> : null}
@@ -442,7 +481,7 @@ function LinkPicker({ slug, kind, linked }: { slug: string; kind: keyof typeof P
               type="button"
               className="drawer-action"
               aria-label={`Add ${result.title}`}
-              disabled={add.isPending}
+              disabled={disabled || add.isPending}
               onClick={() => add.mutate(result.slug)}
             >
               Add

@@ -18,6 +18,8 @@ export interface BodyEditorProps {
   onChange: (value: string) => void;
   /** The pair in force in a template. Absent for any other type, which gets no help with placeholders. */
   delimiters?: Delimiters;
+  /** Shows the text without letting it be changed. */
+  readOnly?: boolean;
 }
 
 type CodeEditor = Parameters<OnMount>[0];
@@ -86,7 +88,7 @@ function highlightPlaceholders(editor: CodeEditor, delimiters: Delimiters): mona
   );
 }
 
-export default function BodyEditor({ slug, value, onChange, delimiters }: BodyEditorProps) {
+export default function BodyEditor({ slug, value, onChange, delimiters, readOnly = false }: BodyEditorProps) {
   const [editor, setEditor] = useState<CodeEditor>();
   const links = useRef<monaco.IDisposable>();
   useEffect(() => () => links.current?.dispose(), []);
@@ -113,7 +115,7 @@ export default function BodyEditor({ slug, value, onChange, delimiters }: BodyEd
         links.current = offerLinks(mounted, slug);
         setEditor(mounted);
       }}
-      options={{ wordWrap: 'on', fontSize: 16, lineHeight: 26, padding: { top: 12 }, lineNumbers: 'off', folding: false, minimap: { enabled: false }, scrollBeyondLastLine: false, fixedOverflowWidgets: true }}
+      options={{ readOnly, wordWrap: 'on', fontSize: 16, lineHeight: 26, padding: { top: 12 }, lineNumbers: 'off', folding: false, minimap: { enabled: false }, scrollBeyondLastLine: false, fixedOverflowWidgets: true }}
     />
   );
 }

@@ -86,6 +86,8 @@ export function Document({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
   const drawer = useDrawer();
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
+  // Read-only until unarchived.
+  const archived = entry.data?.archived ?? false;
   // Tells which of the body's links are broken.
   const links = useEntryLinks(slug);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -148,6 +150,8 @@ export function Document({ slug }: { slug: string }) {
       refreshElsewhere();
       setDraft(null);
     },
+    // It may have been refused because the entry has since been archived.
+    onError: () => queryClient.invalidateQueries({ queryKey: ['entry', slug] }),
   });
 
   const archiving = useMutation({
@@ -206,13 +210,13 @@ export function Document({ slug }: { slug: string }) {
           </button>
         ) : null}
         {original && !editing && !confirming ? (
-          <button type="button" onClick={() => startEditing(original)}>
+          <button type="button" disabled={archived} onClick={() => startEditing(original)}>
             {frozen ? 'Edit annotations' : 'Edit'}
           </button>
         ) : null}
         {editing && !confirming ? (
           <>
-            <button type="button" data-primary disabled={save.isPending || untitled || delimitersInvalid} onClick={() => save.mutate(draft)}>
+            <button type="button" data-primary disabled={archived || save.isPending || untitled || delimitersInvalid} onClick={() => save.mutate(draft)}>
               Save
             </button>
             <button type="button" disabled={save.isPending} onClick={() => setDraft(null)}>
@@ -225,15 +229,15 @@ export function Document({ slug }: { slug: string }) {
             triggerRef={actionsTrigger}
             actions={[
               {
-                label: entry.data.archived ? 'Unarchive' : 'Archive',
+                label: archived ? 'Unarchive' : 'Archive',
                 disabled: archiving.isPending,
-                run: () => archiving.mutate(!entry.data.archived),
+                run: () => archiving.mutate(!archived),
               },
             ]}
           />
         ) : null}
       </div>
-      {entry.data?.archived ? (
+      {archived ? (
         <div className="document-archived" role="status" aria-label="Archived">
           <p>Archived</p>
           <button
@@ -272,10 +276,11 @@ export function Document({ slug }: { slug: string }) {
           <PageTitle
             title={editingTitle ? draft.title : entry.data.frontmatter.title}
             details={detailsOf(entry.data.frontmatter)}
-            onChange={editingTitle ? (title) => setDraft({ ...draft, title }) : undefined}
+            onChange={editingTitle && !archived ? (title) => setDraft({ ...draft, title }) : undefined}
           >
             <TagEditor
               linked
+              disabled={archived}
               tags={toTagList(entry.data.frontmatter.tags)}
               onChange={
                 entry.data.frontmatter.type === 'snapshot'
@@ -309,6 +314,7 @@ export function Document({ slug }: { slug: string }) {
                             value={draft.body}
                             onChange={(body) => setDraft((d) => d && { ...d, body })}
                             delimiters={templateDelimiters}
+                            readOnly={archived}
                           />
                         </Suspense>
                       </div>
@@ -336,7 +342,7 @@ export function Document({ slug }: { slug: string }) {
                           shown={view === 'variables'}
                           delimiters={delimiters}
                           onDelimitersChange={
-                            editing ? (next) => setDraft((d) => d && { ...d, delimiters: next }) : undefined
+                            editing && !archived ? (next) => setDraft((d) => d && { ...d, delimiters: next }) : undefined
                           }
                           brokenLinks={links.data?.brokenLinks}
                         />

@@ -22,6 +22,8 @@ interface TagEditorProps {
   tags: string[];
   /** Absent where tags are read-only. */
   onChange?: (change: TagChange) => void;
+  /** Keeps the controls on show but out of use, where tags are read-only only for now. */
+  disabled?: boolean;
   /** Makes each tag a link to the library filtered to it. */
   linked?: boolean;
   /** Adds what is still in the box when it loses focus, for a form that is about to be submitted. */
@@ -37,7 +39,7 @@ export interface TagEditorHandle {
 
 /** A list of tags as chips, with the box that adds more: an entry's tags, or the tags the library filters on. */
 export const TagEditor = forwardRef<TagEditorHandle, TagEditorProps>(function TagEditor(
-  { tags, onChange, linked = false, addOnBlur = false, creatable = true },
+  { tags, onChange, disabled = false, linked = false, addOnBlur = false, creatable = true },
   ref,
 ) {
   const [adding, setAdding] = useState(false);
@@ -78,13 +80,19 @@ export const TagEditor = forwardRef<TagEditorHandle, TagEditorProps>(function Ta
             <span>{tag}</span>
           )}
           {onChange ? (
-            <button type="button" className="tag-remove" aria-label={`Remove tag ${tag}`} onClick={() => remove(tag)}>
+            <button
+              type="button"
+              className="tag-remove"
+              aria-label={`Remove tag ${tag}`}
+              disabled={disabled}
+              onClick={() => remove(tag)}
+            >
               ×
             </button>
           ) : null}
         </span>
       ))}
-      {!onChange ? null : adding ? (
+      {!onChange ? null : adding && !disabled ? (
         <TagBox
           inputRef={box}
           tags={tags}
@@ -105,6 +113,7 @@ export const TagEditor = forwardRef<TagEditorHandle, TagEditorProps>(function Ta
           type="button"
           className="tag-add"
           aria-label="Add tag"
+          disabled={disabled}
           onClick={() => setAdding(true)}
         >
           + Add tag

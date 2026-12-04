@@ -527,6 +527,11 @@ body {
   cursor: pointer;
 }
 
+.document-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Views of one document (see Tabs): quiet text over a rule, the selected one underlined. */
 .tab-strip {
   display: flex;
@@ -1253,6 +1258,10 @@ body {
   width: 100%;
 }
 
+.link-picker .field:disabled {
+  opacity: 0.5;
+}
+
 /* The drawer scrolls as a whole; the results scroll on their own so the search box and the
    Source Events above stay in view however many events match. */
 .link-picker .drawer-list {
@@ -1361,6 +1370,13 @@ body {
 
 .tags .tag-add:hover {
   color: var(--text-primary);
+}
+
+.tags .tag-remove:disabled,
+.tags .tag-add:disabled {
+  color: var(--text-secondary);
+  cursor: default;
+  opacity: 0.4;
 }
 
 .tag-box {

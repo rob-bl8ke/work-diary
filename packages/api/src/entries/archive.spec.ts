@@ -217,6 +217,68 @@ describe('Archiving (HTTP)', () => {
     });
   });
 
+  describe('while an artifact is archived', () => {
+    const EVENT = '2026-10-01T0900-saw-it';
+    const ANOTHER = '2026-10-01T1000-saw-more';
+    const written = () => raw(['source-events:', `  - ${EVENT}`]);
+
+    const writes: [string, () => supertest.Test][] = [
+      ['saving the body', () => http().put(`/api/entries/${ADR}`).send({ frontmatter: {}, body: 'Changed.' })],
+      ['changing the tags', () => http().put(`/api/entries/${ADR}/tags`).send({ tags: ['ops'] })],
+      ['adding a source event', () => http().post(`/api/entries/${ADR}/source-events`).send({ slug: ANOTHER })],
+      ['removing a source event', () => http().delete(`/api/entries/${ADR}/source-events/${EVENT}`)],
+    ];
+
+    beforeEach(async () => {
+      await writeRaw(EVENT, raw([], 'event', EVENT));
+      await writeRaw(ANOTHER, raw([], 'event', ANOTHER));
+      await writeRaw(ADR, written());
+      await startApp();
+    });
+
+    it.each(writes)('answers 409 to %s, leaving the file as it is', async (_name, write) => {
+      await archive(ADR).expect(200);
+      const frozen = await read(ADR);
+
+      await write().expect(409);
+
+      expect(await read(ADR)).toBe(frozen);
+    });
+
+    it.each(writes)('allows %s again once unarchived', async (_name, write) => {
+      await archive(ADR).expect(200);
+      await unarchive(ADR).expect(200);
+
+      const res = await write();
+
+      expect(res.status).toBeLessThan(300);
+      expect(await read(ADR)).not.toBe(written());
+    });
+
+    const noChanges: typeof writes = [
+      ['changing the tags to those it has', () => http().put(`/api/entries/${ADR}/tags`).send({ tags: ['kafka'] })],
+      ['citing an event it cites', () => http().post(`/api/entries/${ADR}/source-events`).send({ slug: EVENT })],
+      ['unarchiving by saving', () => http().put(`/api/entries/${ADR}`).send({ frontmatter: { archived: false }, body: 'Changed.' })],
+    ];
+
+    it.each(noChanges)('answers 409 even to %s', async (_name, write) => {
+      await archive(ADR).expect(200);
+
+      await write().expect(409);
+    });
+
+    it('refuses to restore a snapshot into it, taking no backup', async () => {
+      const snapshot: EntryResponseDto = (await http().post(`/api/entries/${ADR}/snapshots`).send({ title: 'v1' }).expect(201)).body;
+      await archive(ADR).expect(200);
+      const frozen = await read(ADR);
+
+      await http().post(`/api/entries/${snapshot.slug}/restore`).expect(409);
+
+      expect(await read(ADR)).toBe(frozen);
+      expect((await http().get(`/api/entries/${ADR}/snapshots`).expect(200)).body).toHaveLength(1);
+    });
+  });
+
   it('still shows an archived artifact among the references to an entry', async () => {
     const EVENT = '2026-10-01T0900-saw-it';
     await writeRaw(EVENT, raw([], 'event', EVENT));

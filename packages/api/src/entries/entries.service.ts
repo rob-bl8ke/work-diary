@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { isDeepStrictEqual } from 'util';
@@ -93,6 +93,13 @@ type Fields = Record<string, unknown>;
 function withoutField(fields: object, field: string): Fields {
   const { [field]: _dropped, ...rest } = fields as Fields;
   return rest;
+}
+
+/** An archived artifact is read-only: it is changed only once it is unarchived. */
+function assertNotArchived(slug: string, frontmatter: Parameters<typeof isArchived>[0]): void {
+  if (isArchived(frontmatter)) {
+    throw new ConflictException(`"${slug}" is archived: unarchive it to change it`);
+  }
 }
 
 const setsDelimiters = (fields: Fields) => DELIMITER_FIELDS.some((field) => !isUnsetDelimiter(fields[field]));
@@ -249,6 +256,8 @@ export class EntriesService {
     }
     // Throws 404 before anything is written when the artifact is gone.
     const live = await this.findOne(liveSlug);
+    // Before the backup: a refused restore leaves nothing behind.
+    assertNotArchived(liveSlug, live.frontmatter);
 
     const stamp = isoDate(now).replace('T', ' ');
     await this.createSnapshot(liveSlug, `Pre-restore backup ${stamp}`, now);
@@ -283,6 +292,7 @@ export class EntriesService {
 
   async update(slug: string, dto: UpdateEntryDto): Promise<EntryResponseDto> {
     const existing = await this.findOne(slug);
+    assertNotArchived(slug, existing.frontmatter);
     const requested = (dto.frontmatter ?? {}) as Fields;
     // A delimiter field sent empty is removed.
     const next = dropUnsetDelimiters(
@@ -311,6 +321,7 @@ export class EntriesService {
     if (parsed.data['type'] === 'snapshot') {
       throw new BadRequestException(SNAPSHOT_TAGS_FROZEN);
     }
+    assertNotArchived(slug, parsed.data);
     const values: unknown[] = [parsed.data['tags'] ?? []].flat();
     if (values.some((value) => value !== null && value !== '' && tagText(value) === '')) {
       throw new BadRequestException('The "tags" field of this file holds something that is not a tag');
@@ -384,6 +395,7 @@ export class EntriesService {
     if (parsed.data['type'] === 'event') {
       throw new BadRequestException('Events are immutable and cannot cite source events');
     }
+    assertNotArchived(slug, parsed.data);
     const current = parsed.data['source-events'];
     // A hand-written file may hold a single slug; the index counts that as a citation, so it must survive.
     const before: string[] = Array.isArray(current) ? current : toList(current);
