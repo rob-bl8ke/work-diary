@@ -144,6 +144,42 @@ describe('the Variables tab', () => {
   });
 });
 
+describe('piped placeholders', () => {
+  it('share one field, and preview through their transforms', async () => {
+    const user = await open('{{svc | upper}} then {{svc | lower}}');
+    await showVariables(user);
+
+    expect(fields()).toHaveLength(1);
+    await user.type(field('svc'), 'Api');
+
+    expect(preview()).toHaveTextContent('API then api');
+  });
+
+  it('preview a default while the field is blank', async () => {
+    const user = await open('Owner: {{opt | default("N/A")}}');
+    await showVariables(user);
+
+    expect(field('opt')).toHaveValue('');
+    expect(preview()).toHaveTextContent('Owner: N/A');
+  });
+
+  it('stay as written for an unknown transform, which the tab names', async () => {
+    const user = await open('{{svc | nonexistent}}');
+    await showVariables(user);
+    await user.type(field('svc'), 'api');
+
+    expect(preview()).toHaveTextContent('{{svc | nonexistent}}');
+    expect(within(panel()).getByRole('status')).toHaveTextContent('Unknown transform: nonexistent');
+  });
+
+  it('are not flagged when every transform is known', async () => {
+    const user = await open('{{svc | upper}}');
+    await showVariables(user);
+
+    expect(within(panel()).getByRole('status')).toBeEmptyDOMElement();
+  });
+});
+
 describe('while the template is edited', () => {
   it('reads the unsaved draft, so a placeholder just typed has a field', async () => {
     const user = await open('Deploy ');

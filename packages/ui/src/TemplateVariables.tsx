@@ -1,4 +1,4 @@
-import { extractVariables, renderPlaceholders } from '@work-diary/shared';
+import { extractVariables, findUnknownTransforms, renderPlaceholders } from '@work-diary/shared';
 import { useId, useMemo, useState } from 'react';
 import { CopyButton } from './CopyButton';
 import { MarkdownBody } from './MarkdownBody';
@@ -19,6 +19,7 @@ interface TemplateVariablesProps {
 export function TemplateVariables({ body, shown, brokenLinks }: TemplateVariablesProps) {
   const [values, setValues] = useState<ReadonlyMap<string, string>>(new Map());
   const names = useMemo(() => extractVariables(body), [body]);
+  const unknown = useMemo(() => findUnknownTransforms(body), [body]);
   // Out of sight the preview is not drawn, so typing in the editor does not redraw it, diagrams
   // and all, and the page never holds two copies of the body.
   const rendered = useMemo(() => (shown ? renderPlaceholders(body, values) : undefined), [shown, body, values]);
@@ -44,6 +45,12 @@ export function TemplateVariables({ body, shown, brokenLinks }: TemplateVariable
             No placeholders yet. Write <code>{'{{name}}'}</code> in the template to get a field for it.
           </p>
         ) : null}
+        {/* Always there, so that a screen reader hears a warning that appears. */}
+        <p className="variable-warning" role="status">
+          {unknown.length > 0
+            ? `Unknown transform${unknown.length > 1 ? 's' : ''}: ${unknown.join(', ')}. A placeholder that uses one is left as written.`
+            : null}
+        </p>
       </div>
       <section className="variable-preview" aria-labelledby={previewTitle}>
         <div className="variable-preview-bar">

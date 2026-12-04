@@ -493,10 +493,16 @@ body {
   min-width: 0;
 }
 
-.variable-hint {
+.variable-hint,
+.variable-warning {
   margin: 0;
   font-size: 0.875rem;
   color: var(--text-secondary);
+}
+
+.variable-warning {
+  color: var(--syntax-deletion);
+  overflow-wrap: anywhere;
 }
 
 .variable-preview {

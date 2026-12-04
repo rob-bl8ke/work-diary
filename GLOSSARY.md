@@ -22,11 +22,15 @@ The research notes (`docs/research/bootstrap-content.md`) use "template" for the
 
 ## Placeholder
 
-A spot in a template's body, written `{{name}}` by default, that stands for a value supplied when the template is filled in. The same name may appear in several placeholders.
+A spot in a template's body, written `{{name}}` by default, that stands for a value supplied when the template is filled in. The same name may appear in several placeholders. It may pipe the value through transforms: `{{name | trim | upper}}`.
+
+## Transform
+
+A built-in change a placeholder makes to its variable's value on the way in, such as `upper` or `replace(".", "_")`. Transforms apply left to right, and each placeholder has its own. There are no user-defined ones.
 
 ## Variable
 
-A named value that a template asks for. Each distinct placeholder name is one variable, and its value goes into every placeholder of that name. Values are never saved.
+A named value that a template asks for. Each distinct placeholder name is one variable, and its value goes into every placeholder of that name, through that placeholder's transforms. Values are never saved.
 
 ## Snapshot
 
