@@ -97,7 +97,7 @@ describe('Facets (HTTP)', () => {
     expect(found.items.map((item: { slug: string }) => item.slug)).toEqual([created.slug]);
   });
 
-  it('leaves snapshots out', async () => {
+  it('leaves snapshots out, along with a tag only a snapshot carries', async () => {
     await writeEntry('2026-10-01T0900-live', ['type: adr', 'tags: [frontend]']);
     await writeEntry('2026-10-02T0900-frozen', [
       'type: snapshot',

@@ -289,7 +289,7 @@ describe('Search index (HTTP)', () => {
       expect(byText.total).toBe(250);
     });
 
-    it('includes snapshots only when their type is asked for', async () => {
+    it('never finds a snapshot, even when its type is asked for', async () => {
       await writeEntry('2025-01-01T0800-adr', '2025-01-01T08:00', { frontmatter: ['type: adr', 'title: Live'] });
       await writeEntry('2025-01-02T0800-snap', '2025-01-02T08:00', {
         frontmatter: ['type: snapshot', 'title: Frozen', 'snapshot-of: 2025-01-01T0800-adr'],
@@ -298,10 +298,8 @@ describe('Search index (HTTP)', () => {
       const app = await startApp();
 
       expect(slugsOf(await find(app, { from: '2025-01-01' }))).toEqual(['2025-01-01T0800-adr']);
-      expect(slugsOf(await find(app, { type: ['adr', 'snapshot'] }))).toEqual([
-        '2025-01-02T0800-snap',
-        '2025-01-01T0800-adr',
-      ]);
+      expect(slugsOf(await find(app, { type: ['adr', 'snapshot'] }))).toEqual(['2025-01-01T0800-adr']);
+      expect(await find(app, { q: 'frozen' })).toEqual({ items: [], total: 0 });
     });
 
     it('leaves out events and snapshots when only artifacts are asked for', async () => {
@@ -318,7 +316,7 @@ describe('Search index (HTTP)', () => {
 
       const res = await supertest(app.getHttpServer())
         .get('/api/search')
-        .query({ q: 'retry', only: 'artifacts', include: 'snapshots' })
+        .query({ q: 'retry', only: 'artifacts' })
         .expect(200);
       expect(slugsOf(res.body).sort()).toEqual(['2025-01-01T0800-adr', '2025-01-02T0800-custom']);
       expect(res.body.total).toBe(2);

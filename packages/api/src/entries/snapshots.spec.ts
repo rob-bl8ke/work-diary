@@ -89,8 +89,8 @@ describe('Snapshots (HTTP)', () => {
       await fs.writeFile(fileOf(first.body.slug), raw.replace(/date: .*\n/, "date: '2026-01-01T10:00'\n"));
       // The watcher re-indexes the edit asynchronously.
       await vi.waitFor(async () => {
-        const all = await http().get('/api/entries').query({ include: 'snapshots' }).expect(200);
-        expect(all.body.find((e: { slug: string }) => e.slug === first.body.slug).date).toBe('2026-01-01T10:00');
+        const history = await http().get(`/api/entries/${ADR}/snapshots`).expect(200);
+        expect(history.body.find((e: { slug: string }) => e.slug === first.body.slug).date).toBe('2026-01-01T10:00');
       });
       const second = await save('Second').expect(201);
 
@@ -108,20 +108,39 @@ describe('Snapshots (HTTP)', () => {
   });
 
   describe('visibility', () => {
-    it('hides snapshots from GET /api/entries and search unless asked for', async () => {
+    it('never lists a snapshot or finds it in search, even when asked to', async () => {
       await seedAdr();
       const snap = await save('Hidden baseline').expect(201);
 
-      const list = await http().get('/api/entries').expect(200);
-      expect(list.body.map((e: { slug: string }) => e.slug)).toContain(ADR);
-      expect(list.body.map((e: { type: string }) => e.type)).not.toContain('snapshot');
-      const search = await http().get('/api/search').query({ q: 'chose' }).expect(200);
-      expect(search.body.items.map((e: { slug: string }) => e.slug)).toEqual([ADR]);
+      for (const query of [{}, { include: 'snapshots' }]) {
+        const list = await http().get('/api/entries').query(query).expect(200);
+        // First-run seed entries are listed too.
+        expect(list.body.map((e: { slug: string }) => e.slug)).toContain(ADR);
+        expect(list.body.map((e: { type: string }) => e.type)).not.toContain('snapshot');
+        const search = await http().get('/api/search').query({ q: 'chose', ...query }).expect(200);
+        expect(search.body.items.map((e: { slug: string }) => e.slug)).toEqual([ADR]);
+        expect(search.body.total).toBe(1);
+      }
+      const byType = await http().get('/api/search').query({ type: 'snapshot' }).expect(200);
+      expect(byType.body).toEqual({ items: [], total: 0 });
 
-      const withSnaps = await http().get('/api/entries').query({ include: 'snapshots' }).expect(200);
-      expect(withSnaps.body.map((e: { slug: string }) => e.slug)).toContain(snap.body.slug);
-      const searchWith = await http().get('/api/search').query({ q: 'chose', include: 'snapshots' }).expect(200);
-      expect(searchWith.body.items).toHaveLength(2);
+      const opened = await http().get(`/api/entries/${snap.body.slug}`).expect(200);
+      expect(opened.body.frontmatter).toMatchObject({ type: 'snapshot', tags: ['a'] });
+    });
+
+    it('indexes a snapshot with no tags, so a tag only it carries matches nothing', async () => {
+      await seedAdr();
+      const snap = await save('Tagged baseline').expect(201);
+      await http().put(`/api/entries/${ADR}/tags`).send({ tags: ['b'] }).expect(200);
+
+      const history = await http().get(`/api/entries/${ADR}/snapshots`).expect(200);
+      expect(history.body).toMatchObject([{ slug: snap.body.slug, tags: [] }]);
+      const facets = await http().get('/api/facets').expect(200);
+      const inUse = facets.body.tags.map((tag: { value: string }) => tag.value);
+      expect(inUse).toContain('b');
+      expect(inUse).not.toContain('a');
+      const byTag = await http().get('/api/search').query({ tags: 'a' }).expect(200);
+      expect(byTag.body).toEqual({ items: [], total: 0 });
     });
   });
 
@@ -214,8 +233,8 @@ note`).expect(400);
       const snap = await save('Baseline').expect(201);
       await fs.rm(fileOf(ADR));
       await http().post(`/api/entries/${snap.body.slug}/restore`).expect(404);
-      const history = await http().get('/api/entries').query({ include: 'snapshots' }).expect(200);
-      expect(history.body.filter((e: { title: string }) => e.title.startsWith('Pre-restore'))).toEqual([]);
+      const files = await fs.readdir(contentRoot, { recursive: true });
+      expect(files.filter((file) => file.includes('pre-restore'))).toEqual([]);
       const note = await http().post('/api/entries').send({ type: 'note', title: 'N' }).expect(201);
       await http().post(`/api/entries/${note.body.slug}/restore`).expect(400);
     });

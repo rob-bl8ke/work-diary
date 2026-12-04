@@ -94,19 +94,15 @@ const RESYNC_DELAY_MS = 100;
 const BODY_COLUMN = 2; // position of body in entries_fts
 const SNIPPET_TOKENS = 24;
 
-export interface ListOptions {
-  includeSnapshots?: boolean;
-}
-
 /** What GET /api/search looks for. */
-export interface SearchQuery extends ListOptions {
+export interface SearchQuery {
   /** Search text: every word must match. */
   q?: string;
   /** Each filter matches an entry carrying any of its values; an entry must match every filter given. */
   type?: string[];
   /** Compared under their normalised names. */
   tags?: string[];
-  /** Leaves out events and snapshots, whatever else is asked for. */
+  /** Leaves out events, whatever else is asked for. */
   artifactsOnly?: boolean;
   /** Inclusive bounds on the entry's day, YYYY-MM-DD. An undated entry is outside any range. */
   from?: string;
@@ -230,12 +226,12 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  /** All entries, newest first. Snapshots are versioning infrastructure, so they are left out unless asked for. */
-  list(options: ListOptions = {}): EntrySummaryDto[] {
+  /** All entries but snapshots, which belong to their artifact alone, newest first. */
+  list(): EntrySummaryDto[] {
     const rows = this.db
       .prepare(
         `SELECT ${SUMMARY_COLUMNS} FROM entries
-         ${options.includeSnapshots ? '' : `WHERE entries.type != 'snapshot'`}
+         WHERE entries.type != 'snapshot'
          ORDER BY date DESC, slug DESC`,
       )
       .all() as SummaryRow[];
@@ -276,19 +272,16 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   /**
    * Entries matching the search text and every filter, at most SEARCH_RESULT_CAP of them, with how
    * many matched in all: ranked by BM25 when there is text, newest first when there are only
-   * filters. With neither, nothing matches. Snapshots are left out unless asked for, by
-   * `includeSnapshots` or by naming their type.
+   * filters. With neither, nothing matches. Snapshots never match.
    */
   search(query: SearchQuery): SearchResponseDto {
     const match = query.q === undefined ? undefined : toMatchQuery(query.q);
-    const conditions: string[] = [];
+    const conditions: string[] = [`entries.type != 'snapshot'`];
     const params: Record<string, unknown> = {};
 
     if (query.type?.length) {
       conditions.push(`entries.type IN (SELECT value FROM json_each(@type))`);
       params.type = JSON.stringify(query.type);
-    } else if (!query.includeSnapshots) {
-      conditions.push(`entries.type != 'snapshot'`);
     }
     // Narrows a search without asking for anything itself, so it does not count as a filter below.
     if (query.artifactsOnly) {
@@ -414,6 +407,8 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   private insertRows(indexPath: string, entry: ParsedEntry): void {
+    // A snapshot's tags are not in use: indexed without them, they reach no facet or tag filter.
+    const tags = entry.type === 'snapshot' ? [] : entry.tags;
     const { lastInsertRowid } = this.db
       .prepare(
         `INSERT INTO entries (path, ${SUMMARY_FIELDS.join(', ')}, tag_keys, snapshot_of)
@@ -422,13 +417,13 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       .run({
         ...entry,
         path: indexPath,
-        tags: JSON.stringify(entry.tags),
-        tagKeys: JSON.stringify(entry.tags.map(normaliseTag)),
+        tags: JSON.stringify(tags),
+        tagKeys: JSON.stringify(tags.map(normaliseTag)),
       });
 
     this.db
       .prepare('INSERT INTO entries_fts (rowid, title, tags, body) VALUES (?, ?, ?, ?)')
-      .run(lastInsertRowid, entry.title, entry.tags.join(' '), entry.body);
+      .run(lastInsertRowid, entry.title, tags.join(' '), entry.body);
 
     const bodyLink = this.db.prepare(
       'INSERT INTO body_links (source_path, source_slug, target_slug) VALUES (?, ?, ?)',

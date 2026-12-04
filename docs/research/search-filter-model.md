@@ -15,7 +15,7 @@ Search and browse are a single unified view. Applying no filters gives a newest-
 
 | Dimension | Type | Notes |
 |---|---|---|
-| `type` | Multi-select chip | event / note / adr / plan / snapshot |
+| `type` | Multi-select chip | event / note / adr / plan |
 | `tags` | Multi-select chip | dynamic list from current result set |
 | `date range` | Preset + custom | see Date Range UX below |
 | `service` | Multi-select chip | dynamic list from current result set |

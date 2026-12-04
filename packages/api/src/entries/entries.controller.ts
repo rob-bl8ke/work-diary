@@ -8,7 +8,6 @@ import {
   Param,
   Post,
   Put,
-  Query,
 } from '@nestjs/common';
 import type { CreateEntryDto, UpdateEntryDto, UpdateTagsDto } from '@work-diary/shared';
 import { EntriesService } from './entries.service';
@@ -22,9 +21,8 @@ export class EntriesController {
   ) {}
 
   @Get()
-  findAll(@Query('include') include: unknown) {
-    // Snapshots are hidden unless asked for, e.g. by the library's `type = snapshot` filter.
-    return this.index.list({ includeSnapshots: include === 'snapshots' });
+  findAll() {
+    return this.index.list();
   }
 
   @Post()

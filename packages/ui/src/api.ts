@@ -4,7 +4,7 @@ import { searchParams, type LibraryFilters } from './filters';
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
 export type LibraryItem = EntrySummaryDto & Partial<Pick<SearchResultDto, 'snippet'>>;
 
-/** Every entry newest-first, snapshots left out: for suggestions, not for the library. */
+/** Every entry but snapshots, newest first: for suggestions, not for the library. */
 export async function fetchEntries(): Promise<EntrySummaryDto[]> {
   const res = await fetch('/api/entries');
   if (!res.ok) throw new Error(`/api/entries responded ${res.status}`);
@@ -13,8 +13,8 @@ export async function fetchEntries(): Promise<EntrySummaryDto[]> {
 
 /**
  * The entries matching the search text and filters, best match first for text and newest first
- * otherwise, capped by the API, with how many matched in all. Snapshots come only when their type is picked.
- * `only: 'artifacts'` leaves out events and snapshots.
+ * otherwise, capped by the API, with how many matched in all. Snapshots are never among them.
+ * `only: 'artifacts'` leaves out events too.
  */
 export async function searchEntries(filters: LibraryFilters, only?: 'artifacts'): Promise<SearchResponseDto> {
   const params = searchParams(filters);

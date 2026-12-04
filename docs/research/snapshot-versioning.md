@@ -7,7 +7,7 @@
 
 ## Decision Summary
 
-A snapshot is a user-titled, verbatim copy of a live artifact at a meaningful point in time. It is a first-class file on disk (`type: snapshot`) with its own slug, linked back to the source artifact via `snapshot-of`. Snapshots are hidden from the default library view but accessible via type filter and through the owning artifact's context drawer. The body is frozen; a `## Annotations` section at the bottom is editable.
+A snapshot is a user-titled, verbatim copy of a live artifact at a meaningful point in time. It is a first-class file on disk (`type: snapshot`) with its own slug, linked back to the source artifact via `snapshot-of`. Snapshots never appear in the library or search; they are reached through the owning artifact's context drawer. The body is frozen; a `## Annotations` section at the bottom is editable.
 
 ---
 
@@ -97,11 +97,11 @@ Flow:
 
 ## Library Visibility
 
-Snapshots are **hidden from the default library view**. They do not appear in the chronological timeline or general search results.
+Snapshots **never appear in the library or in search results**, and there is no option to include them.
 
 They are accessible:
-- Via explicit `type = snapshot` filter in the library
 - Via the owning artifact's context drawer "Version history" section
+- By direct link
 
 This keeps the library focused on events and artifacts (the primary content) rather than versioning infrastructure.
 
@@ -109,9 +109,8 @@ This keeps the library focused on events and artifacts (the primary content) rat
 
 ## Index Behaviour
 
-Snapshots **are** indexed in the FTS index:
-- Visible when `type = snapshot` filter is active
-- Body text (including `## Annotations` content) is searchable
+Snapshots **are** indexed, with no tags, so their tags never reach facets or tag filters:
+- No list or search returns them
 - `snapshot-of` slug is stored in a dedicated column so "find all snapshots of artifact X" is an efficient exact-match query, not a text search
 
 ---

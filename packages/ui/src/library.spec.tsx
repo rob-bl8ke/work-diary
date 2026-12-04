@@ -293,7 +293,7 @@ describe('library filters', () => {
     await renderAt('/');
     await openFilters();
     await openMenu('Type');
-    expect(optionNames('Type')).toEqual(['adr', 'note', 'snapshot']);
+    expect(optionNames('Type')).toEqual(['adr', 'note']);
     expect(searches).toEqual([]);
   });
 
@@ -353,14 +353,6 @@ describe('library filters', () => {
     expect(await screen.findByRole('button', { name: 'Tags: gone' })).toBeInTheDocument();
   });
 
-  it('offers snapshot under Type even when no type is in use', async () => {
-    server.use(http.get('/api/facets', () => HttpResponse.json({ ...facets, types: [] })));
-    await renderAt('/');
-    await openFilters();
-    await openMenu('Type');
-    expect(optionNames('Type')).toEqual(['snapshot']);
-  });
-
   it('lists only the selected tags, each removable, with a box to add more', async () => {
     await renderAt('/?tags=auth');
     await screen.findByRole('button', { name: 'Tags: auth' });
@@ -413,7 +405,7 @@ describe('library filters', () => {
     await openMenu('Tags');
     expect(groupButton('Tags', 'Remove tag gone')).toBeInTheDocument();
     await openMenu('Type');
-    expect(optionNames('Type')).toEqual(['adr', 'note', 'snapshot', 'old-type']);
+    expect(optionNames('Type')).toEqual(['adr', 'note', 'old-type']);
     expect(groupButton('Type', 'old-type')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -506,15 +498,6 @@ describe('library filters', () => {
     await waitFor(() => expect(lastSearch()).toEqual({ tags: ['perf'] }));
     expect(within(screen.getByRole('group', { name: 'Tags' })).queryByText('auth')).toBeNull();
     expect(trigger('Tags')).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('includes snapshots by picking the snapshot type', async () => {
-    await renderAt('/');
-    await openFilters();
-    await openMenu('Type');
-    await userEvent.click(groupButton('Type', 'snapshot'));
-    await waitFor(() => expect(searches).toHaveLength(1));
-    expect(lastSearch()).toEqual({ type: ['snapshot'] });
   });
 
   it('sends a custom from/to range', async () => {
@@ -632,7 +615,7 @@ describe('library filters', () => {
     await screen.findByRole('button', { name: 'Type: old-type' });
     await openMenu('Type');
     await userEvent.click(groupButton('Type', 'old-type'));
-    await waitFor(() => expect(optionNames('Type')).toEqual(['adr', 'note', 'snapshot']));
+    await waitFor(() => expect(optionNames('Type')).toEqual(['adr', 'note']));
     await userEvent.keyboard('{Escape}');
     expect(menu('Type')).toBeNull();
     expect(trigger('Type')).toHaveFocus();

@@ -28,7 +28,6 @@ let snapshots: EntrySummaryDto[];
 let created: { slug: string; title: unknown }[];
 let restored: string[];
 let puts: { slug: string; body: string }[];
-let libraryRequests: string[];
 let liveBody: string;
 
 const liveEntry = (slug: string) => ({
@@ -61,10 +60,7 @@ const server = setupServer(
       ? HttpResponse.json({ slug: SNAP, frontmatter: snapFm(), body: 'Frozen text\n\n## Annotations\n\nold note' })
       : HttpResponse.json(liveEntry(params.slug as string)),
   ),
-  http.get('/api/search', ({ request }) => {
-    libraryRequests.push(new URL(request.url).search);
-    return HttpResponse.json({ items: [], total: 0 });
-  }),
+  http.get('/api/search', () => HttpResponse.json({ items: [], total: 0 })),
   http.get('/api/facets', () => HttpResponse.json({ tags: [], types: [{ value: 'adr', count: 1 }] })),
 );
 
@@ -77,7 +73,6 @@ beforeEach(() => {
   created = [];
   restored = [];
   puts = [];
-  libraryRequests = [];
   liveBody = 'Live body';
 });
 afterEach(() => server.resetHandlers());
@@ -206,17 +201,10 @@ describe('viewing a snapshot', () => {
 });
 
 describe('library', () => {
-  it('leaves snapshots out by default, yet always offers the snapshot type', async () => {
+  it('offers no way to include snapshots', async () => {
     await renderAt('/?type=adr');
-    await vi.waitFor(() => expect(libraryRequests.at(-1)).toBe('?type=adr'));
     await userEvent.click(await screen.findByRole('button', { name: 'Type: adr' }));
-    expect(await screen.findByRole('button', { name: 'snapshot', pressed: false })).toBeInTheDocument();
-  });
-
-  it('includes snapshots, with snapshot picked, when filtered by type snapshot', async () => {
-    await renderAt('/?type=snapshot');
-    await vi.waitFor(() => expect(libraryRequests.at(-1)).toBe('?type=snapshot'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Type: snapshot' }));
-    expect(await screen.findByRole('button', { name: 'snapshot', pressed: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'adr', pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'snapshot' })).not.toBeInTheDocument();
   });
 });

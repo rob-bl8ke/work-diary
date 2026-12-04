@@ -73,10 +73,10 @@ export function isSearching(filters: LibraryFilters): boolean {
 
 /**
  * The values the type menu offers: every type in use, most used first, then any selected type no
- * longer in use, so it can still be unpicked. Snapshots are not counted in use, yet can be picked.
+ * longer in use, so it can still be unpicked.
  */
 export function typeOptions(facets: FacetsDto, filters: LibraryFilters): string[] {
-  return [...new Set([...facets.types.map((f) => f.value), 'snapshot', ...(filters.type ?? [])])];
+  return [...new Set([...facets.types.map((f) => f.value), ...(filters.type ?? [])])];
 }
 
 /** The bounds of the date filter; either may be open. */
