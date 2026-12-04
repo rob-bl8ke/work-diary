@@ -90,6 +90,9 @@ const SUMMARY_COLUMNS = SUMMARY_FIELDS.map((field) => `entries.${field}`).join('
  */
 const NON_ARTIFACT_TYPES = new Set(['event', 'snapshot']);
 
+/** How long after a watcher event a file is read again: longer than chokidar swallows repeats for. */
+const RESYNC_DELAY_MS = 100;
+
 const BODY_COLUMN = 3; // position of body in entries_fts
 const SNIPPET_TOKENS = 24;
 
@@ -132,6 +135,7 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   private readonly root: string;
   private readonly db: Database.Database;
   private watcher?: FSWatcher;
+  private readonly resyncs = new Map<string, NodeJS.Timeout>();
 
   constructor(contentRoot: ContentRootService) {
     this.root = contentRoot.getRoot();
@@ -152,6 +156,8 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
 
   async onModuleDestroy(): Promise<void> {
     await this.watcher?.close();
+    for (const timer of this.resyncs.values()) clearTimeout(timer);
+    this.resyncs.clear();
     this.db.close();
   }
 
@@ -177,7 +183,9 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   private startWatching(): Promise<void> {
     const isMarkdown = (file: string) => file.endsWith('.md');
     const onMarkdownEvent = (file: string) => {
-      if (isMarkdown(file)) this.syncIfOpen(file);
+      if (!isMarkdown(file)) return;
+      this.syncIfOpen(file);
+      this.resyncLater(file);
     };
     const watcher = watch(this.root, {
       ignoreInitial: true,
@@ -198,6 +206,21 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
         resolve();
       });
     });
+  }
+
+  /**
+   * chokidar reports a file's first change and drops those that closely follow, so the read an
+   * event triggers can see older or half-written content with no later event to correct it.
+   */
+  private resyncLater(file: string): void {
+    clearTimeout(this.resyncs.get(file));
+    this.resyncs.set(
+      file,
+      setTimeout(() => {
+        this.resyncs.delete(file);
+        this.syncIfOpen(file);
+      }, RESYNC_DELAY_MS),
+    );
   }
 
   /** A late event can arrive while the app is shutting down and the database is closed. */

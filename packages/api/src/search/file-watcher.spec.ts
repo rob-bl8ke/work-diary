@@ -102,6 +102,20 @@ describe('File watcher live sync (HTTP)', () => {
     });
   });
 
+  it('indexes the last of two edits made in quick succession', async () => {
+    const slug = '2026-10-02T0900-twice';
+    await write(entryFile(slug), markdown(slug, 'firstword'));
+    await eventually(async () => expect(await searchSlugs('firstword')).toEqual([slug]));
+
+    // The second edit follows as soon as the first is indexed, while the watcher is still
+    // swallowing repeat events for the file.
+    await write(entryFile(slug), markdown(slug, 'secondword'));
+    await eventually(async () => expect(await searchSlugs('secondword')).toEqual([slug]));
+    await write(entryFile(slug), markdown(slug, 'thirdword'));
+
+    await eventually(async () => expect(await searchSlugs('thirdword')).toEqual([slug]));
+  });
+
   it('removes a file deleted outside the app from the list and search', async () => {
     const slug = '2026-10-02T0900-doomed';
     await write(entryFile(slug), markdown(slug, 'ephemeral'));
