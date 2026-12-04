@@ -122,6 +122,11 @@ async function openBox() {
   return screen.getByRole('combobox', { name: 'New tag' });
 }
 const options = () => screen.queryAllByRole('option').map((o) => o.textContent);
+/** Opens the library's Tags menu from the trigger reading the one tag filtered on, and returns its tags. */
+async function openTagFilter(tag: string) {
+  await userEvent.click(await screen.findByRole('button', { name: `Tags: ${tag}` }));
+  return screen.getByRole('group', { name: 'Tags' });
+}
 
 describe('tags on a document', () => {
   it('shows them under the title', async () => {
@@ -314,7 +319,7 @@ describe('tags on a document', () => {
     const router = await renderAt();
     await userEvent.click(within(await tagList()).getByRole('link', { name: 'Front End' }));
     expect(router.state.location.search).toEqual({ tags: ['front-end'] });
-    const filter = await screen.findByRole('group', { name: 'Tags' });
+    const filter = await openTagFilter('front-end');
     expect(within(filter).getAllByRole('button', { name: /^Remove tag/ }).map((b) => b.getAttribute('aria-label'))).toEqual([
       'Remove tag front-end',
     ]);
@@ -328,7 +333,7 @@ describe('tags on a document', () => {
     await expectTags('architecture', 'frontend', 'brand-new');
 
     await userEvent.click(within(await tagList()).getByRole('link', { name: 'brand-new' }));
-    const filter = await screen.findByRole('group', { name: 'Tags' });
+    const filter = await openTagFilter('brand-new');
     expect(within(filter).getByRole('button', { name: 'Remove tag brand-new' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Decided on React' })).toBeInTheDocument();
   });

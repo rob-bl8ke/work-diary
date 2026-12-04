@@ -74,7 +74,7 @@ export function isSearching(filters: LibraryFilters): boolean {
   return Boolean(filters.q?.trim()) || activeFilterCount(filters) > 0;
 }
 
-/** The list filters picked from a menu; tags are picked from a tag box instead. */
+/** The list filters picked from a menu of values; tags are picked in a tag box instead. */
 type MenuKey = Exclude<ListKey, 'tags'>;
 export type FilterOptions = Record<MenuKey, string[]>;
 

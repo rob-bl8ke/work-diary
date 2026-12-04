@@ -392,14 +392,13 @@ body {
 .filter-trigger[data-active='true'] {
   color: var(--link);
 }
-.filter-options {
+/* A filter's menu. */
+.filter-popup {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   /* Over the entry cards, which are positioned too. */
   z-index: 3;
-  display: flex;
-  flex-direction: column;
   width: max-content;
   min-width: 100%;
   max-width: min(20rem, 80vw);
@@ -409,6 +408,15 @@ body {
   background: var(--canvas);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
+}
+.filter-options {
+  display: flex;
+  flex-direction: column;
+}
+/* Room for the tag box, so the menu keeps its width while the box opens and closes. */
+.filter-tags {
+  min-width: max(100%, 14rem);
+  padding: 8px;
 }
 .filter-options button {
   /* A long list scrolls rather than squashing its rows. */
@@ -441,7 +449,7 @@ body {
   .filter-menu {
     position: static;
   }
-  .filter-options {
+  .filter-popup {
     top: auto;
     left: 10px;
     right: 0;

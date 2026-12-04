@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
+  forwardRef,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -28,13 +30,33 @@ interface TagEditorProps {
   creatable?: boolean;
 }
 
+export interface TagEditorHandle {
+  /** Closes the box as its own Escape does, saying whether one was open. */
+  closeBox: () => boolean;
+}
+
 /** A list of tags as chips, with the box that adds more: an entry's tags, or the tags the library filters on. */
-export function TagEditor({ tags, onChange, linked = false, addOnBlur = false, creatable = true }: TagEditorProps) {
+export const TagEditor = forwardRef<TagEditorHandle, TagEditorProps>(function TagEditor(
+  { tags, onChange, linked = false, addOnBlur = false, creatable = true },
+  ref,
+) {
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement | null>(null);
   const box = useRef<HTMLInputElement>(null);
   // Set by Escape, so that focus goes back to the button once it is there again.
   const refocus = useRef(false);
+
+  const close = (byKeyboard: boolean) => {
+    refocus.current = byKeyboard;
+    setAdding(false);
+  };
+
+  useImperativeHandle(ref, () => ({
+    closeBox: () => {
+      if (adding) close(true);
+      return adding;
+    },
+  }));
 
   if (!onChange && tags.length === 0) return null;
 
@@ -69,10 +91,7 @@ export function TagEditor({ tags, onChange, linked = false, addOnBlur = false, c
           addOnBlur={addOnBlur}
           creatable={creatable}
           onAdd={(entered) => onChange((current) => reconcileTags(current, [...current, ...entered]))}
-          onClose={(byKeyboard) => {
-            refocus.current = byKeyboard;
-            setAdding(false);
-          }}
+          onClose={close}
         />
       ) : (
         <button
@@ -93,7 +112,7 @@ export function TagEditor({ tags, onChange, linked = false, addOnBlur = false, c
       )}
     </div>
   );
-}
+});
 
 interface TagBoxProps {
   inputRef: React.RefObject<HTMLInputElement>;

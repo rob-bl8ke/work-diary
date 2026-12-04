@@ -1,5 +1,5 @@
 import type { FacetsDto } from '@work-diary/shared';
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   activeFilterCount,
   clearFilters,
@@ -10,7 +10,7 @@ import {
   toggleValue,
   type LibraryFilters,
 } from './filters';
-import { TagEditor } from './TagEditor';
+import { TagEditor, type TagEditorHandle } from './TagEditor';
 
 interface FilterBarProps {
   id: string;
@@ -35,6 +35,7 @@ export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
   })?.id;
 
   const selectedTags = filters.tags ?? [];
+  const tagEditor = useRef<TagEditorHandle>(null);
   // The Type trigger is always there, so the keyboard has somewhere to go when Clear removes itself.
   const typeTrigger = useRef<HTMLButtonElement>(null);
 
@@ -56,6 +57,23 @@ export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
             onToggle={(value) => onChange((current) => toggleValue(current, 'service', value))}
           />
         ) : null}
+        {facets.tags.length > 0 || selectedTags.length > 0 ? (
+          <FilterDropdown label="Tags" selected={selectedTags} takeEscape={() => tagEditor.current?.closeBox() ?? false}>
+            {(menuId) => (
+              // The tag box is itself the group named Tags.
+              <div id={menuId} className="filter-popup filter-tags">
+                <TagEditor
+                  ref={tagEditor}
+                  tags={selectedTags}
+                  creatable={false}
+                  onChange={(change) =>
+                    onChange((current) => replaceValues(current, 'tags', change(current.tags ?? [])))
+                  }
+                />
+              </div>
+            )}
+          </FilterDropdown>
+        ) : null}
         {activeFilterCount(filters) > 0 ? (
           <button
             type="button"
@@ -70,20 +88,7 @@ export function FilterBar({ id, facets, filters, onChange }: FilterBarProps) {
         ) : null}
       </div>
       <div className="filter-extras">
-        {facets.tags.length > 0 || selectedTags.length > 0 ? (
-          // The tag box is itself the group named Tags.
-          <div className="filter-group">
-            <span className="filter-label" aria-hidden="true">
-              Tags
-            </span>
-            <TagEditor
-              tags={selectedTags}
-              creatable={false}
-              onChange={(change) => onChange((current) => replaceValues(current, 'tags', change(current.tags ?? [])))}
-            />
-          </div>
-        ) : null}
-        <div role="group" aria-label="Date" className="filter-group">
+        <div role="group" aria-label="Date">
           <span className="filter-label" aria-hidden="true">
             Date
           </span>
@@ -140,13 +145,43 @@ interface FilterMenuProps {
   triggerRef?: RefObject<HTMLButtonElement>;
 }
 
-/** A list filter as a dropdown: a trigger that reads what is picked, over a menu of toggles. */
+/** A list filter as a dropdown over a menu of toggles. */
 function FilterMenu({ label, values, selected = [], onToggle, triggerRef }: FilterMenuProps) {
+  return (
+    <FilterDropdown label={label} selected={selected} triggerRef={triggerRef}>
+      {(menuId) => (
+        <div id={menuId} role="group" aria-label={label} className="filter-popup filter-options">
+          {values.map((value) => (
+            <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => onToggle(value)}>
+              <span className="filter-check" aria-hidden="true">
+                ✓
+              </span>
+              {value}
+            </button>
+          ))}
+        </div>
+      )}
+    </FilterDropdown>
+  );
+}
+
+interface FilterDropdownProps {
+  label: string;
+  selected: string[];
+  triggerRef?: RefObject<HTMLButtonElement>;
+  /** Lets something open inside the menu take an Escape for itself, by returning true. */
+  takeEscape?: () => boolean;
+  /** The open menu, which must carry the id it is given. */
+  children: (menuId: string) => ReactNode;
+}
+
+/** A filter's trigger, which reads what is picked, and the menu it opens. */
+function FilterDropdown({ label, selected, triggerRef, takeEscape, children }: FilterDropdownProps) {
   const menuId = useId();
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const root = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useDropdown(root, trigger);
+  const [open, setOpen] = useDropdown(root, trigger, takeEscape);
 
   const summary = selected.length > 1 ? selected.length : selected[0];
 
@@ -164,28 +199,21 @@ function FilterMenu({ label, values, selected = [], onToggle, triggerRef }: Filt
         {summary === undefined ? label : `${label}: ${summary}`}
         <span aria-hidden="true">▾</span>
       </button>
-      {open ? (
-        <div id={menuId} role="group" aria-label={label} className="filter-options">
-          {values.map((value) => (
-            <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => onToggle(value)}>
-              <span className="filter-check" aria-hidden="true">
-                ✓
-              </span>
-              {value}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {open ? children(menuId) : null}
     </div>
   );
 }
 
 /**
  * Whether a dropdown is open. While it is, a pointer press or focus landing outside `root` closes it,
- * so only one is ever open, and Escape closes it and returns focus to its trigger.
+ * so only one is ever open, and Escape closes it and returns focus to its trigger, unless `takeEscape`
+ * says something inside the menu took it.
  */
-function useDropdown(root: RefObject<HTMLElement>, trigger: RefObject<HTMLElement>) {
+function useDropdown(root: RefObject<HTMLElement>, trigger: RefObject<HTMLElement>, takeEscape?: () => boolean) {
   const [open, setOpen] = useState(false);
+  // Read through a ref, so a fresh closure each render does not re-attach the listeners.
+  const innerEscape = useRef(takeEscape);
+  innerEscape.current = takeEscape;
 
   useEffect(() => {
     if (!open) return;
@@ -194,10 +222,12 @@ function useDropdown(root: RefObject<HTMLElement>, trigger: RefObject<HTMLElemen
     };
     // Heard on the document, as focus is on the body once a picked value that had it is gone.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      // Closes the menu only, not a dialog or navigation around it.
+      // An Escape that cancels composing a character is the input method's.
+      if (e.key !== 'Escape' || e.isComposing) return;
+      // Closes the menu, or what is open in it, only: not a dialog or navigation around it.
       e.preventDefault();
       e.stopPropagation();
+      if (innerEscape.current?.()) return;
       setOpen(false);
       trigger.current?.focus();
     };
