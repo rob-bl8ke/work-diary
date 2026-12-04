@@ -505,6 +505,41 @@ body {
   overflow-wrap: anywhere;
 }
 
+.delimiters summary {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.delimiters summary code {
+  margin-left: 6px;
+}
+
+.delimiter-fields {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.delimiter-fields .variable-field {
+  flex: 1 1 0;
+  min-width: 0;
+  /* Words, where a variable's label is its name. */
+  font-family: inherit;
+}
+
+.delimiter-fields .field {
+  font-family: var(--mono-font);
+}
+
+.delimiters .field:disabled {
+  color: var(--text-secondary);
+}
+
+.delimiters > .variable-warning {
+  margin-top: 8px;
+}
+
 .variable-preview {
   /* Takes nearly all the spare width, and the whole row once it would be narrower than this. */
   flex: 999 1 340px;

@@ -1,3 +1,5 @@
+import type { DelimiterFields } from './delimiters';
+
 export type EntryType = 'event' | 'adr' | 'plan' | 'note' | 'template' | 'snapshot';
 
 export interface BaseFrontmatter {
@@ -35,13 +37,13 @@ export interface NoteFrontmatter extends BaseFrontmatter {
   'source-events'?: string[];
 }
 
-export interface TemplateFrontmatter extends BaseFrontmatter {
+export interface TemplateFrontmatter extends BaseFrontmatter, DelimiterFields {
   type: 'template';
   status?: string;
   'source-events'?: string[];
 }
 
-export interface SnapshotFrontmatter extends BaseFrontmatter {
+export interface SnapshotFrontmatter extends BaseFrontmatter, DelimiterFields {
   type: 'snapshot';
   'snapshot-of': string;
   'snapshot-date': string;
@@ -56,7 +58,7 @@ export type EntryFrontmatter =
   | SnapshotFrontmatter;
 
 /** POST /entries request body */
-export interface CreateEntryDto {
+export interface CreateEntryDto extends DelimiterFields {
   type: EntryType;
   title: string;
   tags?: string[];
@@ -73,7 +75,7 @@ export interface CreateEntryDto {
   'snapshot-date'?: string;
 }
 
-/** PUT /entries/:slug request body */
+/** PUT /entries/:slug request body. A delimiter field sent as '' is removed. */
 export interface UpdateEntryDto {
   frontmatter: Partial<EntryFrontmatter>;
   body: string;
@@ -259,4 +261,5 @@ export function linkedSlug(href: string): string | undefined {
   return isSlug(stem) ? stem : undefined;
 }
 
+export * from './delimiters';
 export * from './placeholders';

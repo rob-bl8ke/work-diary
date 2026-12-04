@@ -240,6 +240,19 @@ describe('POST /ai/enhance/:slug', () => {
       for (const topic of topics) expect(system).toContain(topic);
     });
 
+    it.each([
+      ['the defaults when it sets none', {}, '{{name}}'],
+      ['its own delimiters', { 'delimiter-prefix': '@{', 'delimiter-suffix': '}' }, '@{name}'],
+    ])('tells the model how a template writes its placeholders: %s', async (_, fields, example) => {
+      const { provider, requests } = stubProvider('ok');
+      await startApp(provider);
+
+      const { system } = await requestFor(await createEntry({ type: 'template', ...fields }), requests);
+
+      expect(system).toContain(`placeholders such as ${example}`);
+      if (example !== '{{name}}') expect(system).not.toContain('{{');
+    });
+
     it('uses a different system prompt for each type', async () => {
       const { provider, requests } = stubProvider('ok');
       await startApp(provider);

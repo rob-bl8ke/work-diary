@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { extractVariables, toTagList,type EntryFrontmatter, type EntryResponseDto } from '@work-diary/shared';
+import {
+  delimiterProblem,
+  delimitersInForce,
+  extractVariables,
+  toTagList,
+  writtenDelimiters,
+  type Delimiters,
+  type EntryFrontmatter,
+  type EntryResponseDto,
+} from '@work-diary/shared';
 import { useBlocker } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDrawer, useEntryLinks } from './ContextDrawer';
@@ -31,7 +40,11 @@ interface Draft {
   title: string;
   /** What the editor holds: for a snapshot, the annotations only. */
   body: string;
+  /** As the frontmatter writes them, '' for one left out. Only a template's can be edited. */
+  delimiters: Delimiters;
 }
+
+const sameDelimiters = (a: Delimiters, b: Delimiters) => a.prefix === b.prefix && a.suffix === b.suffix;
 
 /**
  * What editing starts from, and what it leaves alone: a snapshot keeps its frozen text and the
@@ -40,7 +53,7 @@ interface Draft {
 function editingOf({ frontmatter, body }: EntryResponseDto): { original: Draft; frozen: string; titleFixed: boolean } {
   const { frozen, editable } = splitEditable(frontmatter.type, body);
   // A hand-written file may give no title, or a number for one.
-  const original = { title: String(frontmatter.title ?? ''), body: editable };
+  const original = { title: String(frontmatter.title ?? ''), body: editable, delimiters: writtenDelimiters(frontmatter) };
   return { original, frozen, titleFixed: frontmatter.type === 'snapshot' };
 }
 
@@ -101,12 +114,17 @@ export function Document({ slug }: { slug: string }) {
   });
   const save = useMutation({
     scope: writeScope,
-    mutationFn: ({ title, body }: Draft) =>
+    mutationFn: ({ title, body, delimiters }: Draft) =>
       saveEntry(
         slug,
         frozen ? `${frozen}\n\n${body}` : body,
-        // An untouched title is not sent, so a hand-written one stays as it is in the file.
-        title === original?.title ? {} : { title: title.trim() },
+        // What is untouched is not sent, so a hand-written value stays as it is in the file.
+        {
+          ...(title === original?.title ? {} : { title: title.trim() }),
+          ...(original && sameDelimiters(delimiters, original.delimiters)
+            ? {}
+            : { 'delimiter-prefix': delimiters.prefix, 'delimiter-suffix': delimiters.suffix }),
+        },
       ),
     onSuccess: (saved) => {
       queryClient.setQueryData(['entry', slug], saved);
@@ -123,13 +141,23 @@ export function Document({ slug }: { slug: string }) {
   };
   // Only a template has variables. They are read from the draft while there is one.
   const templateBody = entry.data?.frontmatter.type === 'template' ? (draft?.body ?? entry.data.body) : undefined;
-  const variableCount = useMemo(() => extractVariables(templateBody ?? '').length, [templateBody]);
+  const delimiters = draft?.delimiters ?? original?.delimiters ?? { prefix: '', suffix: '' };
+  const { prefix, suffix } = delimitersInForce(delimiters);
+  const variableCount = useMemo(
+    () => extractVariables(templateBody ?? '', { prefix, suffix }).length,
+    [templateBody, prefix, suffix],
+  );
 
   const editing = draft !== null;
   const editingTitle = editing && !titleFixed;
   const untitled = editingTitle && draft.title.trim() === '';
+  const delimitersChanged = editing && original !== undefined && !sameDelimiters(draft.delimiters, original.delimiters);
+  // The API would refuse them. A bad pair already in the file is not sent, so does not stop a save.
+  const delimitersInvalid =
+    delimitersChanged && delimiterProblem(draft.delimiters.prefix, draft.delimiters.suffix) !== undefined;
   // Leaving mid-edit (a drawer link, the library, back) would throw the draft away.
-  const unsaved = editing && original !== undefined && (draft.title !== original.title || draft.body !== original.body);
+  const unsaved =
+    delimitersChanged || (editing && original !== undefined && (draft.title !== original.title || draft.body !== original.body));
   const leaving = useBlocker({
     shouldBlockFn: () => unsaved,
     enableBeforeUnload: () => unsaved,
@@ -155,7 +183,7 @@ export function Document({ slug }: { slug: string }) {
         ) : null}
         {editing && !confirming ? (
           <>
-            <button type="button" data-primary disabled={save.isPending || untitled} onClick={() => save.mutate(draft)}>
+            <button type="button" data-primary disabled={save.isPending || untitled || delimitersInvalid} onClick={() => save.mutate(draft)}>
               Save
             </button>
             <button type="button" disabled={save.isPending} onClick={() => setDraft(null)}>
@@ -235,6 +263,10 @@ export function Document({ slug }: { slug: string }) {
                         <TemplateVariables
                           body={templateBody}
                           shown={view === 'variables'}
+                          delimiters={delimiters}
+                          onDelimitersChange={
+                            editing ? (next) => setDraft((d) => d && { ...d, delimiters: next }) : undefined
+                          }
                           brokenLinks={links.data?.brokenLinks}
                         />
                       ),

@@ -1,9 +1,10 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
+import { DEFAULT_DELIMITERS, type Delimiters } from './delimiters';
 import { applyTransforms, isTransform, parsePipeline, type TransformCall } from './transforms';
 
-/** One `{{name}}` in a body, or `{{name | fn | fn(arg)}}`. */
+/** One `{{name}}` in a body, or `{{name | fn | fn(arg)}}`, between whichever delimiters are in force. */
 export interface Placeholder {
   name: string;
   /** What its value passes through, in the order written. */
@@ -13,11 +14,29 @@ export interface Placeholder {
   end: number;
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
  * A name that looks like an identifier, then any piped transforms, with spaces or tabs allowed
- * inside the delimiters. Quotes in a transform may hold anything but a line break.
+ * inside the delimiters. Neither the name nor a transform runs into a delimiter, and outside
+ * quotes a transform holds no braces. Quotes may hold anything but a line break.
  */
-const PLACEHOLDER = /\{\{[ \t]*([A-Za-z_][\w.-]*)[ \t]*((?:\|(?:"[^"\r\n]*"|'[^'\r\n]*'|[^|{}"'\r\n])*)*)\}\}/g;
+function placeholderPattern({ prefix, suffix }: Delimiters): RegExp {
+  const open = escapeRegExp(prefix);
+  const close = escapeRegExp(suffix);
+  const within = `(?!${open}|${close})`;
+  const name = `[A-Za-z_](?:(?!${close})[\\w.-])*`;
+  const quoted = `"[^"\\r\\n]*"|'[^'\\r\\n]*'`;
+  // Where a delimiter is written with a parenthesis, a transform's call is taken whole, so that
+  // its own are not read as one. A `(` then only ever starts such a group: were it also a plain
+  // character, an unclosed run of them would take exponential time to give up on.
+  const parenthesised = /^[()]/.test(prefix) || /^[()]/.test(suffix);
+  const call = parenthesised ? `\\((?:${quoted}|(?!${close})[^()|{}"'\\r\\n])*\\)|` : '';
+  const plain = `${within}[^${parenthesised ? '(' : ''}|{}"'\\r\\n]`;
+  const argument = `${quoted}|${call}${plain}`;
+  const pipeline = `(?:${within}\\|(?:${argument})*)*`;
+  return new RegExp(`${open}[ \\t]*(${name})[ \\t]*(${pipeline})${close}`, 'g');
+}
 
 type MarkdownNode = ReturnType<typeof fromMarkdown> | ReturnType<typeof fromMarkdown>['children'][number];
 
@@ -40,8 +59,8 @@ function mermaidFences(body: string): { start: number; end: number }[] {
 }
 
 /** Every placeholder of a template's body, in the order written. Mermaid fences hold none. */
-export function findPlaceholders(body: string): Placeholder[] {
-  const matches = [...body.matchAll(PLACEHOLDER)];
+export function findPlaceholders(body: string, delimiters: Delimiters = DEFAULT_DELIMITERS): Placeholder[] {
+  const matches = [...body.matchAll(placeholderPattern(delimiters))];
   // Parsing is only worth it when there is something it could rule out.
   if (matches.length === 0) return [];
   const skipped = mermaidFences(body);
@@ -56,13 +75,13 @@ export function findPlaceholders(body: string): Placeholder[] {
 }
 
 /** The variables a body asks for: each distinct placeholder name, in the order first written. */
-export function extractVariables(body: string): string[] {
-  return [...new Set(findPlaceholders(body).map((placeholder) => placeholder.name))];
+export function extractVariables(body: string, delimiters?: Delimiters): string[] {
+  return [...new Set(findPlaceholders(body, delimiters).map((placeholder) => placeholder.name))];
 }
 
 /** The names piped to in a body that are no built-in transform, each once, in the order written. */
-export function findUnknownTransforms(body: string): string[] {
-  const names = findPlaceholders(body).flatMap((placeholder) => placeholder.transforms.map((call) => call.name));
+export function findUnknownTransforms(body: string, delimiters?: Delimiters): string[] {
+  const names = findPlaceholders(body, delimiters).flatMap((placeholder) => placeholder.transforms.map((call) => call.name));
   return [...new Set(names.filter((name) => !isTransform(name)))];
 }
 
@@ -71,10 +90,10 @@ export function findUnknownTransforms(body: string): string[] {
  * placeholder stays as written if its variable is blank and has no `default`, or it pipes to an
  * unknown transform.
  */
-export function renderPlaceholders(body: string, values: ReadonlyMap<string, string>): string {
+export function renderPlaceholders(body: string, values: ReadonlyMap<string, string>, delimiters?: Delimiters): string {
   let rendered = '';
   let copied = 0;
-  for (const placeholder of findPlaceholders(body)) {
+  for (const placeholder of findPlaceholders(body, delimiters)) {
     const filled = applyTransforms(values.get(placeholder.name) ?? '', placeholder.transforms);
     if (filled === undefined) continue;
     rendered += body.slice(copied, placeholder.start) + filled;

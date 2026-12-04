@@ -9,7 +9,7 @@ import type {
   EntryFrontmatter,
   BaseFrontmatter,
 } from '@work-diary/shared';
-import { reconcileTags, tagText, toTagList } from '@work-diary/shared';
+import { DELIMITER_FIELDS, delimiterProblem, isUnsetDelimiter, reconcileTags, tagText, toTagList } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { parseMarkdown, stringifyMarkdown } from '../content-root/frontmatter';
 import { EntryIndexService } from '../search/entry-index.service';
@@ -84,14 +84,52 @@ function frozenBody(snapshotBody: string): string {
 /** What makes a snapshot the snapshot of that artifact at that time; it never changes. */
 const FROZEN_FIELDS = ['type', 'snapshot-of', 'snapshot-date'] as const;
 
-/** A snapshot may only gain annotations: its frozen body, its tags and the fields that identify it stay as they were. */
+/** The types that may set delimiters: a template, and a snapshot, which keeps those its body was written with. */
+const DELIMITED_TYPES: readonly unknown[] = ['template', 'snapshot'];
+
+/** Frontmatter read as written: a hand-written file may hold anything in any field. */
+type Fields = Record<string, unknown>;
+
+const setsDelimiters = (fields: Fields) => DELIMITER_FIELDS.some((field) => !isUnsetDelimiter(fields[field]));
+
+/** `frontmatter` without those of the delimiter fields in `fields` that hold nothing. */
+function dropUnsetDelimiters(frontmatter: Fields, fields: readonly string[] = DELIMITER_FIELDS): Fields {
+  const kept = { ...frontmatter };
+  for (const field of fields) {
+    if (isUnsetDelimiter(kept[field])) delete kept[field];
+  }
+  return kept;
+}
+
+/**
+ * Refuses a request that would give delimiters to a type that has none, or leave a pair that
+ * cannot be used. `next` is the frontmatter as it would be written. A file that already holds
+ * either, written by hand, can still be edited by a request that leaves them alone.
+ */
+function assertDelimitersAllowed(next: Fields, requested: Fields, retyped: boolean): void {
+  if (DELIMITED_TYPES.includes(next['type'])) {
+    const named = DELIMITER_FIELDS.some((field) => requested[field] !== undefined);
+    const problem = named ? delimiterProblem(next['delimiter-prefix'], next['delimiter-suffix']) : undefined;
+    if (problem) throw new BadRequestException(problem);
+  } else if (setsDelimiters(requested) || (retyped && setsDelimiters(next))) {
+    throw new BadRequestException('Only a template can set delimiters');
+  }
+}
+
+/** A snapshot may only gain annotations: its frozen body, its tags and the fields that identify it or read its body stay as they were. */
 function assertSnapshotStaysFrozen(existing: EntryResponseDto, dto: UpdateEntryDto): void {
-  const frozenFields = existing.frontmatter as unknown as Record<string, unknown>;
+  const frozenFields = existing.frontmatter as unknown as Fields;
   for (const field of FROZEN_FIELDS) {
-    const next = (dto.frontmatter as Record<string, unknown> | undefined)?.[field];
+    const next = (dto.frontmatter as Fields | undefined)?.[field];
     if (next !== undefined && next !== frozenFields[field]) {
       throw new BadRequestException(`A snapshot's "${field}" cannot be changed`);
     }
+  }
+  for (const field of DELIMITER_FIELDS) {
+    const next = (dto.frontmatter as Fields | undefined)?.[field];
+    // Sent empty means removed, which changes nothing where there was none.
+    const same = isUnsetDelimiter(next) ? isUnsetDelimiter(frozenFields[field]) : next === frozenFields[field];
+    if (next !== undefined && !same) throw new BadRequestException(`A snapshot's "${field}" cannot be changed`);
   }
   const nextTags = dto.frontmatter?.tags;
   if (nextTags !== undefined && !isDeepStrictEqual(nextTags, frozenFields['tags'])) {
@@ -137,6 +175,10 @@ export class EntriesService {
     if (dto['superseded-by'] !== undefined) extra['superseded-by'] = dto['superseded-by'];
     if (dto['snapshot-of'] !== undefined) extra['snapshot-of'] = dto['snapshot-of'];
     if (dto['snapshot-date'] !== undefined) extra['snapshot-date'] = dto['snapshot-date'];
+    for (const field of DELIMITER_FIELDS) {
+      if (!isUnsetDelimiter(dto[field])) extra[field] = dto[field];
+    }
+    assertDelimitersAllowed({ type: dto.type, ...extra }, extra, false);
 
     const body = dto.body ?? '';
     const { slug, frontmatter } = await this.writeNew(
@@ -197,15 +239,19 @@ export class EntriesService {
       throw new BadRequestException(`Snapshot "${snapshotSlug}" does not say what it is of`);
     }
     // Throws 404 before anything is written when the artifact is gone.
-    await this.findOne(liveSlug);
+    const live = await this.findOne(liveSlug);
 
     const stamp = isoDate(now).replace('T', ' ');
     await this.createSnapshot(liveSlug, `Pre-restore backup ${stamp}`, now);
 
-    return this.update(liveSlug, {
-      frontmatter: { tags: fm.tags, service: fm.service } as Partial<EntryFrontmatter>,
-      body: frozenBody(snapshot.body),
-    });
+    let restored: Fields = { ...live.frontmatter, tags: fm.tags, service: fm.service };
+    // The body's placeholders are written in the snapshot's delimiters, or in the defaults if it
+    // sets none. Its fields are copied as they are: what a file holds is not judged on the way back.
+    if (restored['type'] === 'template') {
+      for (const field of DELIMITER_FIELDS) restored[field] = (fm as unknown as Fields)[field];
+      restored = dropUnsetDelimiters(restored);
+    }
+    return this.write(liveSlug, restored as unknown as EntryFrontmatter, frozenBody(snapshot.body));
   }
 
   /** The entry's file exactly as written, whether or not its frontmatter can be parsed. */
@@ -228,19 +274,19 @@ export class EntriesService {
 
   async update(slug: string, dto: UpdateEntryDto): Promise<EntryResponseDto> {
     const existing = await this.findOne(slug);
-    const filePath = this.slugToPath(slug);
-    if (existing.frontmatter.type === 'snapshot') assertSnapshotStaysFrozen(existing, dto);
+    const requested = (dto.frontmatter ?? {}) as Fields;
+    // A delimiter field sent empty is removed.
+    const next = dropUnsetDelimiters(
+      { ...existing.frontmatter, ...requested },
+      DELIMITER_FIELDS.filter((field) => requested[field] !== undefined),
+    );
+    if (existing.frontmatter.type === 'snapshot') {
+      assertSnapshotStaysFrozen(existing, dto);
+    } else {
+      assertDelimitersAllowed(next, requested, next['type'] !== existing.frontmatter.type);
+    }
 
-    const updatedFrontmatter = {
-      ...existing.frontmatter,
-      ...dto.frontmatter,
-    } as EntryFrontmatter;
-
-    const fileContent = stringifyMarkdown(dto.body, updatedFrontmatter);
-    await fs.writeFile(filePath, fileContent, 'utf-8');
-    this.index.syncFile(filePath);
-
-    return { slug, frontmatter: updatedFrontmatter, body: dto.body };
+    return this.write(slug, next as unknown as EntryFrontmatter, dto.body);
   }
 
   /**
@@ -340,6 +386,14 @@ export class EntriesService {
       throw err;
     }
     this.index.syncFile(filePath);
+  }
+
+  /** Replaces an entry's file. */
+  private async write(slug: string, frontmatter: EntryFrontmatter, body: string): Promise<EntryResponseDto> {
+    const filePath = this.slugToPath(slug);
+    await fs.writeFile(filePath, stringifyMarkdown(body, frontmatter), 'utf-8');
+    this.index.syncFile(filePath);
+    return { slug, frontmatter, body };
   }
 
   /**

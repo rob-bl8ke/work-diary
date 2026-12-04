@@ -24,6 +24,12 @@ The research notes (`docs/research/bootstrap-content.md`) use "template" for the
 
 A spot in a template's body, written `{{name}}` by default, that stands for a value supplied when the template is filled in. The same name may appear in several placeholders. It may pipe the value through transforms: `{{name | trim | upper}}`.
 
+## Delimiters
+
+The prefix and suffix that open and close a template's placeholders: `{{` and `}}` unless the template sets its own pair, as one whose content already uses `{{ }}` (Helm, Jinja, Handlebars) does. A snapshot keeps the delimiters its frozen body was written with.
+
+**Key fields**: `delimiter-prefix` and `delimiter-suffix`, both or neither
+
 ## Transform
 
 A built-in change a placeholder makes to its variable's value on the way in, such as `upper` or `replace(".", "_")`. Transforms apply left to right, and each placeholder has its own. There are no user-defined ones.

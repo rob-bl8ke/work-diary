@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -31,7 +31,11 @@ const server = setupServer(
   http.put('*/entries/:slug', async ({ request }) => {
     const dto = (await request.json()) as UpdateEntryDto;
     puts.push(dto);
-    stored = { ...stored, body: dto.body };
+    // As the API does: a field sent empty is removed.
+    const frontmatter = Object.fromEntries(
+      Object.entries({ ...stored.frontmatter, ...dto.frontmatter }).filter(([name, value]) => !name.startsWith('delimiter-') || value !== ''),
+    ) as unknown as EntryResponseDto['frontmatter'];
+    stored = { ...stored, frontmatter, body: dto.body };
     return HttpResponse.json(stored);
   }),
 );
@@ -47,11 +51,19 @@ function entryOf(type: string, body: string): EntryResponseDto {
   return { slug: SLUG, frontmatter: frontmatter as unknown as EntryResponseDto['frontmatter'], body };
 }
 
-async function open(body: string, type = 'template') {
+let router: ReturnType<typeof createAppRouter>;
+
+async function open(body: string, type = 'template', fields: object = {}) {
   stored = entryOf(type, body);
+  Object.assign(stored.frontmatter, fields);
+  return show();
+}
+
+/** Loads the app afresh on whatever is stored. */
+async function show() {
   // Installs a clipboard stub on navigator that the tests read back.
   const user = userEvent.setup();
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [`/entries/${SLUG}`] }));
+  router = createAppRouter(createMemoryHistory({ initialEntries: [`/entries/${SLUG}`] }));
   render(
     <Providers queryClient={createAppQueryClient()}>
       <RouterProvider router={router} />
@@ -67,7 +79,8 @@ type User = ReturnType<typeof userEvent.setup>;
 const tab = (name: RegExp) => screen.getByRole('tab', { name });
 const showVariables = (user: User) => user.click(tab(/^Variables/));
 const panel = () => screen.getByRole('tabpanel', { name: /^Variables/ });
-const fields = () => within(panel()).queryAllByRole('textbox');
+/** The variables' own fields, not those that set the delimiters. */
+const fields = () => within(panel()).queryAllByRole('textbox').filter((box) => !box.closest('details'));
 const field = (name: string) => within(panel()).getByRole('textbox', { name });
 const preview = () => within(panel()).getByRole('region', { name: 'Preview' });
 const copy = async (user: User) => {
@@ -233,5 +246,139 @@ describe('while the template is edited', () => {
 
     expect(await edit(user)).toBeVisible();
     expect(tab(/^Document$/)).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+const CUSTOM = { 'delimiter-prefix': '@{', 'delimiter-suffix': '}' };
+const section = () => within(panel()).getByRole('group', { name: /^Delimiters/ });
+const prefix = () => within(section()).getByRole('textbox', { name: 'Prefix' });
+const suffix = () => within(section()).getByRole('textbox', { name: 'Suffix' });
+const unfold = (user: User) => user.click(within(section()).getByText('Delimiters'));
+const save = () => screen.getByRole('button', { name: 'Save' });
+
+/** Edits the template and replaces its delimiters, leaving the Variables tab showing. */
+async function setDelimiters(user: User, opening: string, closing: string) {
+  await edit(user);
+  await showVariables(user);
+  await unfold(user);
+  for (const [box, value] of [[prefix(), opening], [suffix(), closing]] as const) {
+    await user.clear(box);
+    // To user-event an opening brace or bracket starts a key name, unless doubled.
+    if (value) await user.type(box, value.replace(/[{[]/g, '$&$&'));
+  }
+}
+
+describe('the Delimiters section', () => {
+  it('is folded, and shows the defaults of a template that sets none', async () => {
+    const user = await open('{{svc}}');
+    await showVariables(user);
+
+    expect(section()).toHaveTextContent('{{ }}');
+    expect(prefix()).not.toBeVisible();
+
+    await unfold(user);
+    expect(prefix()).toBeVisible();
+    expect(prefix()).toHaveValue('');
+    expect(prefix()).toHaveAttribute('placeholder', '{{');
+    expect(suffix()).toHaveAttribute('placeholder', '}}');
+  });
+
+  it('shows a template’s own delimiters, which only editing can change', async () => {
+    const user = await open('@{svc}', 'template', CUSTOM);
+    await showVariables(user);
+    await unfold(user);
+
+    expect(section()).toHaveTextContent('@{ }');
+    expect(prefix()).toHaveValue('@{');
+    expect(prefix()).toBeDisabled();
+    expect(suffix()).toBeDisabled();
+
+    await edit(user);
+    await showVariables(user);
+    expect(prefix()).toBeEnabled();
+    expect(suffix()).toBeEnabled();
+  });
+
+  it('applies to the draft at once, and is saved to the frontmatter, where a reload finds it', async () => {
+    const user = await open('Deploy @{svc} with {{helm}}');
+    expect(tab(/^Variables/)).toHaveAccessibleName('Variables 1');
+
+    await setDelimiters(user, '@{', '}');
+    await user.type(field('svc'), 'api');
+    expect(fields()).toHaveLength(1);
+    expect(preview()).toHaveTextContent('Deploy api with {{helm}}');
+    expect(puts).toHaveLength(0);
+
+    await user.click(save());
+    await screen.findByRole('button', { name: 'Edit' });
+    expect(puts).toEqual([{ frontmatter: CUSTOM, body: 'Deploy @{svc} with {{helm}}' }]);
+
+    cleanup();
+    const again = await show();
+    await showVariables(again);
+    expect(section()).toHaveTextContent('@{ }');
+    expect(field('svc')).toHaveValue('');
+    expect(preview()).toHaveTextContent('Deploy @{svc} with {{helm}}');
+  });
+
+  it('returns the template to {{ }} when both are cleared', async () => {
+    const user = await open('@{svc} {{env}}', 'template', CUSTOM);
+
+    await setDelimiters(user, '', '');
+    expect(fields()).toHaveLength(1);
+    expect(field('env')).toBeInTheDocument();
+    await user.click(save());
+    await screen.findByRole('button', { name: 'Edit' });
+
+    expect(puts[0]!.frontmatter).toEqual({ 'delimiter-prefix': '', 'delimiter-suffix': '' });
+    expect(section()).toHaveTextContent('{{ }}');
+  });
+
+  it.each([
+    ['@{', '', 'Set both delimiters, or neither.'],
+    ['%%', '%%', 'The prefix and suffix must differ.'],
+    ['01234567890', '}', 'A delimiter may be at most 10 characters.'],
+  ])('says why %j and %j cannot be used, and will not save them', async (opening, closing, reason) => {
+    const user = await open('{{svc}}');
+
+    await setDelimiters(user, opening, closing);
+
+    expect(within(panel()).getByRole('alert')).toHaveTextContent(reason);
+    expect(save()).toBeDisabled();
+    // Folding the section away does not hide why.
+    await unfold(user);
+    expect(prefix()).not.toBeVisible();
+    expect(within(panel()).getByRole('alert')).toBeVisible();
+    // The defaults stand until the pair is usable.
+    expect(field('svc')).toBeInTheDocument();
+  });
+
+  it('does not stop the body of a file with a hand-written bad pair being saved', async () => {
+    const user = await open('{{svc}}', 'template', { 'delimiter-prefix': '@{' });
+    await user.type(await edit(user), ' now');
+
+    await user.click(save());
+    await screen.findByRole('button', { name: 'Edit' });
+
+    expect(puts).toEqual([{ frontmatter: {}, body: '{{svc}} now' }]);
+  });
+
+  it('is guarded like the body against leaving with a change unsaved', async () => {
+    const user = await open('{{svc}}');
+    await setDelimiters(user, '@{', '}');
+
+    void router.navigate({ to: '/' });
+
+    expect(await screen.findByText('Discard your unsaved changes?')).toBeVisible();
+  });
+
+  it('is dropped by Cancel', async () => {
+    const user = await open('{{svc}}');
+    await setDelimiters(user, '@{', '}');
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(section()).toHaveTextContent('{{ }}');
+    expect(field('svc')).toBeInTheDocument();
   });
 });

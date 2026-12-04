@@ -1,6 +1,7 @@
-import { extractVariables, findUnknownTransforms, renderPlaceholders } from '@work-diary/shared';
+import { delimitersInForce, extractVariables, findUnknownTransforms, renderPlaceholders, type Delimiters } from '@work-diary/shared';
 import { useId, useMemo, useState } from 'react';
 import { CopyButton } from './CopyButton';
+import { DelimiterSettings } from './DelimiterSettings';
 import { MarkdownBody } from './MarkdownBody';
 
 interface TemplateVariablesProps {
@@ -8,6 +9,10 @@ interface TemplateVariablesProps {
   body: string;
   /** Whether its tab is the one on screen. */
   shown: boolean;
+  /** The template's delimiters as written, '' for one it leaves out. */
+  delimiters: Delimiters;
+  /** Absent unless the template is being edited. */
+  onDelimitersChange?: (delimiters: Delimiters) => void;
   brokenLinks?: readonly string[];
 }
 
@@ -16,13 +21,17 @@ interface TemplateVariablesProps {
  * The values live only as long as this does, and are never saved. A name that leaves the body and
  * returns, as one does while it is being retyped, finds its value again.
  */
-export function TemplateVariables({ body, shown, brokenLinks }: TemplateVariablesProps) {
+export function TemplateVariables({ body, shown, delimiters, onDelimitersChange, brokenLinks }: TemplateVariablesProps) {
   const [values, setValues] = useState<ReadonlyMap<string, string>>(new Map());
-  const names = useMemo(() => extractVariables(body), [body]);
-  const unknown = useMemo(() => findUnknownTransforms(body), [body]);
+  const { prefix, suffix } = delimitersInForce(delimiters);
+  const names = useMemo(() => extractVariables(body, { prefix, suffix }), [body, prefix, suffix]);
+  const unknown = useMemo(() => findUnknownTransforms(body, { prefix, suffix }), [body, prefix, suffix]);
   // Out of sight the preview is not drawn, so typing in the editor does not redraw it, diagrams
   // and all, and the page never holds two copies of the body.
-  const rendered = useMemo(() => (shown ? renderPlaceholders(body, values) : undefined), [shown, body, values]);
+  const rendered = useMemo(
+    () => (shown ? renderPlaceholders(body, values, { prefix, suffix }) : undefined),
+    [shown, body, values, prefix, suffix],
+  );
   const previewTitle = useId();
 
   return (
@@ -42,7 +51,7 @@ export function TemplateVariables({ body, shown, brokenLinks }: TemplateVariable
         ))}
         {names.length === 0 ? (
           <p className="variable-hint">
-            No placeholders yet. Write <code>{'{{name}}'}</code> in the template to get a field for it.
+            No placeholders yet. Write <code>{`${prefix}name${suffix}`}</code> in the template to get a field for it.
           </p>
         ) : null}
         {/* Always there, so that a screen reader hears a warning that appears. */}
@@ -51,6 +60,7 @@ export function TemplateVariables({ body, shown, brokenLinks }: TemplateVariable
             ? `Unknown transform${unknown.length > 1 ? 's' : ''}: ${unknown.join(', ')}. A placeholder that uses one is left as written.`
             : null}
         </p>
+        <DelimiterSettings written={delimiters} onChange={onDelimitersChange} />
       </div>
       <section className="variable-preview" aria-labelledby={previewTitle}>
         <div className="variable-preview-bar">
