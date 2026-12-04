@@ -3,6 +3,8 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 export interface Tab {
   id: string;
   label: string;
+  /** A count shown beside the label. */
+  badge?: number;
   content: ReactNode;
 }
 
@@ -11,6 +13,9 @@ interface TabsProps {
   label: string;
   /** At least one; the first is selected to begin with. */
   tabs: Tab[];
+  /** The id of the selected tab, for a caller that needs to know it or move it. */
+  selected?: string;
+  onSelect?: (id: string) => void;
 }
 
 /** Where each key moves to from the tab at `at`, in a strip of `count`; Left and Right wrap round. */
@@ -25,9 +30,14 @@ const MOVES: Record<string, (at: number, count: number) => number> = {
  * Content split into tabs (the ARIA tabs pattern, selecting as focus moves). A lone tab is just
  * its content, with no strip. Every panel stays mounted while hidden, so it keeps its state.
  */
-export function Tabs({ label, tabs }: TabsProps) {
+export function Tabs({ label, tabs, selected: given, onSelect }: TabsProps) {
   const prefix = useId();
-  const [chosen, setChosen] = useState<string>();
+  const [own, setOwn] = useState<string>();
+  const chosen = given ?? own;
+  const choose = (id: string) => {
+    setOwn(id);
+    onSelect?.(id);
+  };
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   // The chosen tab may no longer apply.
   const selected = tabs.find((tab) => tab.id === chosen) ?? tabs[0];
@@ -41,7 +51,7 @@ export function Tabs({ label, tabs }: TabsProps) {
     if (!move || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     const next = tabs[move(at, tabs.length)]!;
-    setChosen(next.id);
+    choose(next.id);
     buttons.current.get(next.id)?.focus();
   };
 
@@ -63,10 +73,16 @@ export function Tabs({ label, tabs }: TabsProps) {
               aria-controls={panelId(tab.id)}
               aria-selected={tab === selected}
               tabIndex={tab === selected ? 0 : -1}
-              onClick={() => setChosen(tab.id)}
+              onClick={() => choose(tab.id)}
               onKeyDown={(event) => onKeyDown(event, at)}
             >
               {tab.label}
+              {tab.badge === undefined ? null : (
+                <>
+                  {' '}
+                  <span className="tab-badge">{tab.badge}</span>
+                </>
+              )}
             </button>
           ))}
         </div>

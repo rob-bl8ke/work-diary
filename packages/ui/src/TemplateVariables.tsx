@@ -1,0 +1,57 @@
+import { extractVariables, renderPlaceholders } from '@work-diary/shared';
+import { useId, useMemo, useState } from 'react';
+import { CopyButton } from './CopyButton';
+import { MarkdownBody } from './MarkdownBody';
+
+interface TemplateVariablesProps {
+  /** The template as it now reads: the draft while it is edited. */
+  body: string;
+  /** Whether its tab is the one on screen. */
+  shown: boolean;
+  brokenLinks?: readonly string[];
+}
+
+/**
+ * Filling a template in: a field for each variable, beside the body rendered with their values.
+ * The values live only as long as this does, and are never saved. A name that leaves the body and
+ * returns, as one does while it is being retyped, finds its value again.
+ */
+export function TemplateVariables({ body, shown, brokenLinks }: TemplateVariablesProps) {
+  const [values, setValues] = useState<ReadonlyMap<string, string>>(new Map());
+  const names = useMemo(() => extractVariables(body), [body]);
+  // Out of sight the preview is not drawn, so typing in the editor does not redraw it, diagrams
+  // and all, and the page never holds two copies of the body.
+  const rendered = useMemo(() => (shown ? renderPlaceholders(body, values) : undefined), [shown, body, values]);
+  const previewTitle = useId();
+
+  return (
+    <div className="template-variables">
+      <div className="variable-fields">
+        {names.map((name) => (
+          <label key={name} className="variable-field">
+            {name}
+            <input
+              className="field"
+              autoComplete="off"
+              spellCheck={false}
+              value={values.get(name) ?? ''}
+              onChange={(e) => setValues(new Map(values).set(name, e.target.value))}
+            />
+          </label>
+        ))}
+        {names.length === 0 ? (
+          <p className="variable-hint">
+            No placeholders yet. Write <code>{'{{name}}'}</code> in the template to get a field for it.
+          </p>
+        ) : null}
+      </div>
+      <section className="variable-preview" aria-labelledby={previewTitle}>
+        <div className="variable-preview-bar">
+          <h2 id={previewTitle}>Preview</h2>
+          <CopyButton label="Copy rendered Markdown" text={() => rendered ?? ''} />
+        </div>
+        {rendered === undefined ? null : <MarkdownBody brokenLinks={brokenLinks}>{rendered}</MarkdownBody>}
+      </section>
+    </div>
+  );
+}

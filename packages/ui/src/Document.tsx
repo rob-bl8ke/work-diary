@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toTagList, type EntryFrontmatter, type EntryResponseDto } from '@work-diary/shared';
+import { findPlaceholders, toTagList, type EntryFrontmatter, type EntryResponseDto } from '@work-diary/shared';
 import { useBlocker } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDrawer, useEntryLinks } from './ContextDrawer';
 import { useEditRequest } from './editRequest';
 import { MarkdownBody } from './MarkdownBody';
 import { PageTitle } from './PageTitle';
 import { Tabs } from './Tabs';
 import { TagEditor, type TagChange } from './TagEditor';
+import { TemplateVariables } from './TemplateVariables';
 import { fetchEntry, saveEntry, saveTags } from './api';
 
 // Monaco is large: it loads only when someone edits.
@@ -114,6 +115,17 @@ export function Document({ slug }: { slug: string }) {
     },
   });
 
+  const [view, setView] = useState('document');
+  const startEditing = (from: Draft) => {
+    // The editor is on the Document tab.
+    setView('document');
+    setDraft(from);
+  };
+  const isTemplate = entry.data?.frontmatter.type === 'template';
+  // A template's variables are read from the draft while there is one.
+  const templateBody = isTemplate ? (draft?.body ?? entry.data!.body) : '';
+  const placeholderCount = useMemo(() => findPlaceholders(templateBody).length, [templateBody]);
+
   const editing = draft !== null;
   const editingTitle = editing && !titleFixed;
   const untitled = editingTitle && draft.title.trim() === '';
@@ -138,7 +150,7 @@ export function Document({ slug }: { slug: string }) {
           </button>
         ) : null}
         {original && !editing && !confirming ? (
-          <button type="button" onClick={() => setDraft(original)}>
+          <button type="button" onClick={() => startEditing(original)}>
             {frozen ? 'Edit annotations' : 'Edit'}
           </button>
         ) : null}
@@ -190,6 +202,8 @@ export function Document({ slug }: { slug: string }) {
           </PageTitle>
           <Tabs
             label="Document views"
+            selected={view}
+            onSelect={setView}
             tabs={[
               {
                 id: 'document',
@@ -212,6 +226,22 @@ export function Document({ slug }: { slug: string }) {
                   </>
                 ),
               },
+              ...(isTemplate
+                ? [
+                    {
+                      id: 'variables',
+                      label: 'Variables',
+                      badge: placeholderCount,
+                      content: (
+                        <TemplateVariables
+                          body={templateBody}
+                          shown={view === 'variables'}
+                          brokenLinks={links.data?.brokenLinks}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
         </>

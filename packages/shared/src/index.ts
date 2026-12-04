@@ -258,3 +258,5 @@ export function linkedSlug(href: string): string | undefined {
   const stem = decoded.endsWith('.md') ? decoded.slice(0, -'.md'.length) : '';
   return isSlug(stem) ? stem : undefined;
 }
+
+export * from './placeholders';

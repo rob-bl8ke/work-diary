@@ -452,6 +452,77 @@ body {
   border-bottom-color: var(--accent);
 }
 
+.tab-badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  background: var(--surface-selected);
+  border-radius: 9px;
+}
+
+/* Filling a template in: fields beside the preview, or above it where there is no room. */
+.template-variables {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.variable-fields {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.variable-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--mono-font);
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.variable-field .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.variable-hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.variable-preview {
+  /* Takes nearly all the spare width, and the whole row once it would be narrower than this. */
+  flex: 999 1 340px;
+  min-width: 0;
+  padding: 0 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.variable-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.variable-preview-bar h2 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .document-body {
   font-size: 1.0625rem;
   line-height: 1.6;

@@ -1,0 +1,201 @@
+import { render, screen, within } from '@testing-library/react';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EntryResponseDto, UpdateEntryDto } from '@work-diary/shared';
+import { createAppRouter } from './router';
+import { createAppQueryClient, Providers } from './providers';
+
+// Monaco needs a real browser; a textarea stands in for its value/onChange contract.
+vi.mock('./BodyEditor', () => ({
+  default: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+    <textarea aria-label="Editor" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
+// So does Mermaid.
+vi.mock('./openMermaidFrame', () => ({ openMermaidFrame: async () => async () => '<svg/>' }));
+
+const SLUG = '2026-10-02T1430-deploy';
+let stored: EntryResponseDto;
+let puts: UpdateEntryDto[];
+
+const server = setupServer(
+  http.get('*/ai/status', () => HttpResponse.json({ configured: false })),
+  http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
+  http.get('*/entries/:slug/snapshots', () => HttpResponse.json([])),
+  http.get('*/entries', () => HttpResponse.json([])),
+  http.get('*/facets', () => HttpResponse.json({ tags: [], types: [], services: [] })),
+  http.get('*/entries/:slug', () => HttpResponse.json(stored)),
+  http.put('*/entries/:slug', async ({ request }) => {
+    const dto = (await request.json()) as UpdateEntryDto;
+    puts.push(dto);
+    stored = { ...stored, body: dto.body };
+    return HttpResponse.json(stored);
+  }),
+);
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeEach(() => {
+  puts = [];
+});
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+
+function entryOf(type: string, body: string): EntryResponseDto {
+  const frontmatter = { id: SLUG, date: '2026-10-02T14:30', type, title: 'Deploy', tags: [], service: '', author: '' };
+  return { slug: SLUG, frontmatter: frontmatter as unknown as EntryResponseDto['frontmatter'], body };
+}
+
+async function open(body: string, type = 'template') {
+  stored = entryOf(type, body);
+  // Installs a clipboard stub on navigator that the tests read back.
+  const user = userEvent.setup();
+  const router = createAppRouter(createMemoryHistory({ initialEntries: [`/entries/${SLUG}`] }));
+  render(
+    <Providers queryClient={createAppQueryClient()}>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+  await router.load();
+  await screen.findByRole('heading', { level: 1, name: 'Deploy' });
+  return user;
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+
+const tab = (name: RegExp) => screen.getByRole('tab', { name });
+const showVariables = (user: User) => user.click(tab(/^Variables/));
+const panel = () => screen.getByRole('tabpanel', { name: /^Variables/ });
+const fields = () => within(panel()).queryAllByRole('textbox');
+const field = (name: string) => within(panel()).getByRole('textbox', { name });
+const preview = () => within(panel()).getByRole('region', { name: 'Preview' });
+const copy = async (user: User) => {
+  await user.click(within(preview()).getByRole('button', { name: 'Copy rendered Markdown' }));
+  return navigator.clipboard.readText();
+};
+
+async function edit(user: User) {
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  return screen.findByRole('textbox', { name: 'Editor' });
+}
+
+describe('the tabs of a document', () => {
+  it('are Document and Variables for a template, which reads as written', async () => {
+    await open('Deploy {{svc}}');
+
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(tab(/^Document$/)).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: 'Document' })).toHaveTextContent('Deploy {{svc}}');
+  });
+
+  it.each(['note', 'event', 'adr', 'plan', 'snapshot'])('are absent for a %s, braces and all', async (type) => {
+    await open('Deploy {{svc}}', type);
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.getByText('Deploy {{svc}}')).toBeVisible();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('badges Variables with the number of placeholders', async () => {
+    await open('{{svc}} {{env}} {{svc}}');
+
+    expect(tab(/^Variables/)).toHaveAccessibleName('Variables 3');
+  });
+});
+
+describe('the Variables tab', () => {
+  it('has one field per distinct name', async () => {
+    const user = await open('{{svc}} {{env}} {{svc}}');
+    await showVariables(user);
+
+    expect(fields()).toHaveLength(2);
+    expect(field('svc')).toHaveValue('');
+    expect(field('env')).toHaveValue('');
+  });
+
+  it('previews the rendered Markdown as values are typed, leaving blank ones as written', async () => {
+    const user = await open('Deploy **{{svc}}** to {{env}} as {{svc}}');
+    await showVariables(user);
+
+    await user.type(field('svc'), 'api');
+
+    expect(within(preview()).getByText('api', { selector: 'strong' })).toBeInTheDocument();
+    expect(preview()).toHaveTextContent('Deploy api to {{env}} as api');
+  });
+
+  it('copies the rendered Markdown', async () => {
+    const user = await open('# {{svc}}\n\n```bash\nkubectl get {{svc}} -n {{env}}\n```');
+    await showVariables(user);
+    await user.type(field('svc'), 'api');
+
+    expect(await copy(user)).toBe('# api\n\n```bash\nkubectl get api -n {{env}}\n```');
+  });
+
+  it('asks nothing of PowerShell hashtables, spaced names or Mermaid, and alters none', async () => {
+    const body = '`@{ Force = $true }` {{a b}}\n\n```mermaid\ngraph TD\n  A{{hexagon}}\n```';
+    const user = await open(body);
+    expect(tab(/^Variables/)).toHaveAccessibleName('Variables 0');
+    await showVariables(user);
+
+    expect(fields()).toHaveLength(0);
+    expect(panel()).toHaveTextContent('No placeholders yet');
+    expect(await copy(user)).toBe(body);
+  });
+});
+
+describe('while the template is edited', () => {
+  it('reads the unsaved draft, so a placeholder just typed has a field', async () => {
+    const user = await open('Deploy ');
+    const editor = await edit(user);
+    await user.type(editor, '{{{{svc}}');
+    await showVariables(user);
+
+    await user.type(field('svc'), 'api');
+
+    expect(preview()).toHaveTextContent('Deploy api');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(puts).toHaveLength(0);
+  });
+
+  it('keeps the values of names that still exist as the body changes', async () => {
+    const user = await open('{{svc}} {{env}}');
+    await showVariables(user);
+    await user.type(field('svc'), 'api');
+    await user.type(field('env'), 'qa');
+
+    await user.click(tab(/^Document$/));
+    const editor = await edit(user);
+    await user.clear(editor);
+    await user.type(editor, '{{{{svc}} {{{{region}}');
+    await showVariables(user);
+
+    expect(fields()).toHaveLength(2);
+    expect(field('svc')).toHaveValue('api');
+    expect(field('region')).toHaveValue('');
+  });
+
+  it('saves the template as written, never the values', async () => {
+    const user = await open('{{svc}}');
+    await showVariables(user);
+    await user.type(field('svc'), 'api');
+    await user.click(tab(/^Document$/));
+    await user.type(await edit(user), ' now');
+    await showVariables(user);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Edit' });
+
+    expect(puts).toEqual([{ frontmatter: {}, body: '{{svc}} now' }]);
+    expect(field('svc')).toHaveValue('api');
+    expect(preview()).toHaveTextContent('api now');
+  });
+
+  it('brings the editor into view when Edit is pressed on the Variables tab', async () => {
+    const user = await open('{{svc}}');
+    await showVariables(user);
+
+    expect(await edit(user)).toBeVisible();
+    expect(tab(/^Document$/)).toHaveAttribute('aria-selected', 'true');
+  });
+});
