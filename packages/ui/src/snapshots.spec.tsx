@@ -206,15 +206,17 @@ describe('viewing a snapshot', () => {
 });
 
 describe('library', () => {
-  it('leaves snapshots out by default, yet always offers the snapshot chip', async () => {
+  it('leaves snapshots out by default, yet always offers the snapshot type', async () => {
     await renderAt('/?type=adr');
     await vi.waitFor(() => expect(libraryRequests.at(-1)).toBe('?type=adr'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Type: adr' }));
     expect(await screen.findByRole('button', { name: 'snapshot', pressed: false })).toBeInTheDocument();
   });
 
-  it('includes snapshots, with the chip pressed, when filtered by type snapshot', async () => {
+  it('includes snapshots, with snapshot picked, when filtered by type snapshot', async () => {
     await renderAt('/?type=snapshot');
     await vi.waitFor(() => expect(libraryRequests.at(-1)).toBe('?type=snapshot'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Type: snapshot' }));
     expect(await screen.findByRole('button', { name: 'snapshot', pressed: true })).toBeInTheDocument();
   });
 });

@@ -2,21 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { SNIPPET_MATCH_END, SNIPPET_MATCH_START, type FacetsDto } from '@work-diary/shared';
+import { SNIPPET_MATCH_END, SNIPPET_MATCH_START } from '@work-diary/shared';
 import { fetchFacets, searchEntries, type LibraryItem } from './api';
-import {
-  activeFilterCount,
-  DATE_PRESETS,
-  filterOptions,
-  isSearching,
-  presetRange,
-  searchParams,
-  replaceValues,
-  toggleValue,
-  type LibraryFilters,
-} from './filters';
+import { FilterBar } from './FilterBar';
+import { activeFilterCount, isSearching, searchParams, type LibraryFilters } from './filters';
 import { PageTitle } from './PageTitle';
-import { TagEditor } from './TagEditor';
 
 /** First guess at a card's height; each rendered card is then measured. */
 const ESTIMATED_ROW_HEIGHT = 116;
@@ -104,7 +94,7 @@ export function Library({ filters, onFiltersChange: changeUrl }: LibraryProps) {
         </button>
       </div>
       {panelOpen && facets.data ? (
-        <FilterPanel id="library-filters" facets={facets.data} filters={filters} onChange={onFiltersChange} />
+        <FilterBar id="library-filters" facets={facets.data} filters={filters} onChange={onFiltersChange} />
       ) : null}
       {panelOpen && facets.isError ? <p role="alert">Could not load the filters.</p> : null}
       {!searching ? (
@@ -126,136 +116,6 @@ export function Library({ filters, onFiltersChange: changeUrl }: LibraryProps) {
         </>
       )}
     </section>
-  );
-}
-
-interface FilterPanelProps {
-  id: string;
-  facets: FacetsDto;
-  filters: LibraryFilters;
-  onChange: (update: (current: LibraryFilters) => LibraryFilters) => void;
-}
-
-function FilterPanel({ id, facets, filters, onChange }: FilterPanelProps) {
-  const options = filterOptions(facets, filters);
-  const now = new Date();
-  const setDates = (from: string | undefined, to: string | undefined) =>
-    onChange(({ from: _f, to: _t, ...rest }) => ({
-      ...rest,
-      ...(from ? { from } : {}),
-      ...(to ? { to } : {}),
-    }));
-  const activePreset = DATE_PRESETS.find((p) => {
-    const r = presetRange(p.id, now);
-    return r.from === filters.from && r.to === filters.to;
-  })?.id;
-
-  const selectedTags = filters.tags ?? [];
-
-  return (
-    <div id={id} className="filter-panel">
-      <ChipGroup
-        label="Type"
-        values={options.type}
-        selected={filters.type}
-        onToggle={(value) => onChange((current) => toggleValue(current, 'type', value))}
-      />
-      {facets.tags.length > 0 || selectedTags.length > 0 ? (
-        // The tag box is itself the group named Tags.
-        <div className="filter-group">
-          <span className="filter-label" aria-hidden="true">
-            Tags
-          </span>
-          <TagEditor
-            tags={selectedTags}
-            creatable={false}
-            onChange={(change) => onChange((current) => replaceValues(current, 'tags', change(current.tags ?? [])))}
-          />
-        </div>
-      ) : null}
-      <ChipGroup
-        label="Service"
-        values={options.service}
-        selected={filters.service}
-        onToggle={(value) => onChange((current) => toggleValue(current, 'service', value))}
-      />
-      <div role="group" aria-label="Date" className="filter-group">
-        <span className="filter-label" aria-hidden="true">
-          Date
-        </span>
-        <div className="chips">
-          {DATE_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="chip"
-              aria-pressed={activePreset === p.id}
-              onClick={() => {
-                if (activePreset === p.id) setDates(undefined, undefined);
-                else {
-                  const r = presetRange(p.id, now);
-                  setDates(r.from, r.to);
-                }
-              }}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        <div className="date-range">
-          <label>
-            From
-            <input
-              type="date"
-              className="field"
-              value={filters.from ?? ''}
-              onChange={(e) => setDates(e.target.value || undefined, filters.to)}
-            />
-          </label>
-          <label>
-            To
-            <input
-              type="date"
-              className="field"
-              value={filters.to ?? ''}
-              onChange={(e) => setDates(filters.from, e.target.value || undefined)}
-            />
-          </label>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface ChipGroupProps {
-  label: string;
-  values: string[];
-  selected: string[] | undefined;
-  onToggle: (value: string) => void;
-}
-
-/** A list filter as a row of toggle chips, one per value; absent when there are no values. */
-function ChipGroup({ label, values, selected, onToggle }: ChipGroupProps) {
-  if (values.length === 0) return null;
-  return (
-    <div role="group" aria-label={label} className="filter-group">
-      <span className="filter-label" aria-hidden="true">
-        {label}
-      </span>
-      <div className="chips">
-        {values.map((value) => (
-          <button
-            key={value}
-            type="button"
-            className="chip"
-            aria-pressed={selected?.includes(value) ?? false}
-            onClick={() => onToggle(value)}
-          >
-            {value}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

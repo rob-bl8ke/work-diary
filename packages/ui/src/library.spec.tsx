@@ -251,16 +251,23 @@ describe('library entry list', () => {
 describe('library filters', () => {
   const openFilters = async () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Filters/ }));
-    await screen.findByRole('group', { name: 'Type' });
+    await screen.findByRole('button', { name: /^Type/ });
   };
-  const chip = (group: string, name: string) =>
+  type MenuName = 'Type' | 'Service';
+  /** The dropdown trigger of a filter, whatever it currently reads. */
+  const trigger = (name: MenuName) => screen.getByRole('button', { name: new RegExp(`^${name}(:|$)`) });
+  const openMenu = async (name: MenuName) => userEvent.click(trigger(name));
+  const menu = (name: MenuName) => screen.queryByRole('group', { name });
+  const groupButton = (group: string, name: string) =>
     within(screen.getByRole('group', { name: group })).getByRole('button', { name });
-  const chipNames = (group: string) =>
+  const buttonTexts = (group: string) =>
     within(screen.getByRole('group', { name: group }))
       .getAllByRole('button')
       .map((button) => button.textContent);
+  /** The values a menu lists, by the name each is read as: its check mark is not part of it. */
+  const optionNames = (name: MenuName) => buttonTexts(name).map((text) => text?.replace('✓', ''));
   const tagBox = async () => {
-    await userEvent.click(chip('Tags', 'Add tag'));
+    await userEvent.click(groupButton('Tags', 'Add tag'));
     return screen.getByRole('combobox', { name: 'New tag' });
   };
   const suggestions = () =>
@@ -276,19 +283,53 @@ describe('library filters', () => {
     return Object.fromEntries([...new Set(params.keys())].map((key) => [key, params.getAll(key)]));
   };
 
-  it('offers every type, tag and service in use before anything is searched', async () => {
+  it('offers every type and service in use before anything is searched', async () => {
     await renderAt('/');
     await openFilters();
-    expect(chipNames('Type')).toEqual(['adr', 'note', 'snapshot']);
-    expect(chipNames('Service')).toEqual(['api', 'web']);
+    await openMenu('Type');
+    expect(optionNames('Type')).toEqual(['adr', 'note', 'snapshot']);
+    await openMenu('Service');
+    expect(optionNames('Service')).toEqual(['api', 'web']);
     expect(searches).toEqual([]);
+  });
+
+  it.each([
+    ['/', 'Type', 'Service'],
+    ['/?type=note&service=api', 'Type: note', 'Service: api'],
+    ['/?type=note&type=adr&service=api&service=web&service=old', 'Type: 2', 'Service: 3'],
+  ])('at %s the triggers read %s and %s', async (path, type, service) => {
+    await renderAt(path);
+    if (path === '/') await openFilters();
+    expect(await screen.findByRole('button', { name: type })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: service })).toBeInTheDocument();
+  });
+
+  it('marks a trigger as active only when its filter has a value', async () => {
+    await renderAt('/?type=note');
+    expect(await screen.findByRole('button', { name: 'Type: note' })).toHaveAttribute('data-active', 'true');
+    expect(trigger('Service')).toHaveAttribute('data-active', 'false');
+  });
+
+  it('has no Service trigger when there are no services to offer', async () => {
+    server.use(http.get('/api/facets', () => HttpResponse.json({ ...facets, services: [] })));
+    await renderAt('/');
+    await openFilters();
+    expect(screen.queryByRole('button', { name: /^Service/ })).toBeNull();
+  });
+
+  it('offers snapshot under Type even when no type is in use', async () => {
+    server.use(http.get('/api/facets', () => HttpResponse.json({ ...facets, types: [] })));
+    await renderAt('/');
+    await openFilters();
+    await openMenu('Type');
+    expect(optionNames('Type')).toEqual(['snapshot']);
   });
 
   it('lists only the selected tags, each removable, with a box to add more', async () => {
     await renderAt('/?tags=auth');
     await screen.findByRole('group', { name: 'Tags' });
-    expect(chipNames('Tags')).toEqual(['×', '+ Add tag']);
-    expect(chip('Tags', 'Remove tag auth')).toBeInTheDocument();
+    expect(buttonTexts('Tags')).toEqual(['×', '+ Add tag']);
+    expect(groupButton('Tags', 'Remove tag auth')).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Tags' })).queryByText('perf')).toBeNull();
   });
 
@@ -301,10 +342,11 @@ describe('library filters', () => {
     );
     const { router } = await renderAt('/');
     await openFilters();
-    await userEvent.click(chip('Type', 'note'));
+    await openMenu('Type');
+    await userEvent.click(groupButton('Type', 'note'));
     await waitFor(() => expect(titles()).toEqual(['Older note']));
     expect(lastSearch()).toEqual({ type: ['note'] });
-    expect(chip('Type', 'note')).toHaveAttribute('aria-pressed', 'true');
+    expect(groupButton('Type', 'note')).toHaveAttribute('aria-pressed', 'true');
     expect(router.state.location.search).toEqual({ type: ['note'] });
   });
 
@@ -331,8 +373,10 @@ describe('library filters', () => {
   it('always lists the selected values, even ones no longer in use', async () => {
     await renderAt('/?tags=gone&service=old-api');
     await screen.findByRole('group', { name: 'Tags' });
-    expect(chip('Tags', 'Remove tag gone')).toBeInTheDocument();
-    expect(chipNames('Service')).toEqual(['api', 'web', 'old-api']);
+    expect(groupButton('Tags', 'Remove tag gone')).toBeInTheDocument();
+    await openMenu('Service');
+    expect(optionNames('Service')).toEqual(['api', 'web', 'old-api']);
+    expect(groupButton('Service', 'old-api')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('adds a tag filter picked from the suggestions, most used first with counts', async () => {
@@ -346,7 +390,7 @@ describe('library filters', () => {
 
     await waitFor(() => expect(lastSearch()).toEqual({ tags: ['perf'] }));
     expect(router.state.location.search).toEqual({ tags: ['perf'] });
-    expect(chip('Tags', 'Remove tag perf')).toBeInTheDocument();
+    expect(groupButton('Tags', 'Remove tag perf')).toBeInTheDocument();
     // A tag already filtered on is not suggested again.
     expect(suggestions()).toEqual(['auth2']);
   });
@@ -376,13 +420,13 @@ describe('library filters', () => {
 
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('combobox', { name: 'New tag' })).toBeNull();
-    expect(chip('Tags', 'Add tag')).toHaveFocus();
+    expect(groupButton('Tags', 'Add tag')).toHaveFocus();
   });
 
   it('removes a tag filter with its ×, keeping the others', async () => {
     const { router } = await renderAt('/?tags=auth&tags=perf');
     await screen.findByRole('group', { name: 'Tags' });
-    await userEvent.click(chip('Tags', 'Remove tag auth'));
+    await userEvent.click(groupButton('Tags', 'Remove tag auth'));
     await waitFor(() => expect(router.state.location.search).toEqual({ tags: ['perf'] }));
     await waitFor(() => expect(lastSearch()).toEqual({ tags: ['perf'] }));
     expect(within(screen.getByRole('group', { name: 'Tags' })).queryByText('auth')).toBeNull();
@@ -391,7 +435,8 @@ describe('library filters', () => {
   it('includes snapshots by picking the snapshot type', async () => {
     await renderAt('/');
     await openFilters();
-    await userEvent.click(chip('Type', 'snapshot'));
+    await openMenu('Type');
+    await userEvent.click(groupButton('Type', 'snapshot'));
     await waitFor(() => expect(searches).toHaveLength(1));
     expect(lastSearch()).toEqual({ type: ['snapshot'] });
   });
@@ -407,21 +452,148 @@ describe('library filters', () => {
   it('applies a date preset and marks it pressed', async () => {
     await renderAt('/');
     await openFilters();
-    await userEvent.click(chip('Date', 'Today'));
-    expect(chip('Date', 'Today')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(groupButton('Date', 'Today'));
+    expect(groupButton('Date', 'Today')).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(searches).toHaveLength(1));
     const { from, to } = lastSearch();
     expect(from).toEqual(to);
-    await userEvent.click(chip('Date', 'Today'));
+    await userEvent.click(groupButton('Date', 'Today'));
     expect(await screen.findByText('Search or pick a filter')).toBeInTheDocument();
   });
 
   it('restores every filter from the URL on reload', async () => {
     await renderAt('/?type=adr&tags=auth&from=2026-09-15&to=2026-12-31');
     await waitFor(() => expect(titles()).toEqual(['Decided on React', 'Older note']));
-    expect(chip('Type', 'adr')).toHaveAttribute('aria-pressed', 'true');
-    expect(chip('Tags', 'Remove tag auth')).toBeInTheDocument();
+    await openMenu('Type');
+    expect(groupButton('Type', 'adr')).toHaveAttribute('aria-pressed', 'true');
+    expect(groupButton('Tags', 'Remove tag auth')).toBeInTheDocument();
     expect(screen.getByLabelText('From')).toHaveValue('2026-09-15');
+  });
+
+  it('starts every menu closed, even when the filters come from the URL', async () => {
+    await renderAt('/?type=note&service=api');
+    await screen.findByRole('button', { name: 'Type: note' });
+    for (const name of ['Type', 'Service'] as const) {
+      expect(trigger(name)).toHaveAttribute('aria-expanded', 'false');
+      expect(menu(name)).toBeNull();
+    }
+  });
+
+  it('keeps a menu open while values are picked, and closes it on its trigger', async () => {
+    const { router } = await renderAt('/');
+    await openFilters();
+    await openMenu('Type');
+    await userEvent.click(groupButton('Type', 'adr'));
+    await userEvent.click(groupButton('Type', 'note'));
+    await waitFor(() => expect(router.state.location.search).toEqual({ type: ['adr', 'note'] }));
+    expect(trigger('Type')).toHaveAttribute('aria-expanded', 'true');
+    await openMenu('Type');
+    expect(menu('Type')).toBeNull();
+    expect(trigger('Type')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('has only one menu open at a time', async () => {
+    await renderAt('/');
+    await openFilters();
+    await openMenu('Type');
+    await openMenu('Service');
+    expect(menu('Type')).toBeNull();
+    expect(menu('Service')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['its trigger', () => trigger('Type')],
+    ['one of its values', () => groupButton('Type', 'adr')],
+  ])('closes a menu on Escape from %s, returning focus to the trigger', async (_from, from) => {
+    await renderAt('/');
+    await openFilters();
+    await openMenu('Type');
+    from().focus();
+    await userEvent.keyboard('{Escape}');
+    expect(menu('Type')).toBeNull();
+    expect(trigger('Type')).toHaveFocus();
+  });
+
+  it('closes a menu on Escape after the picked value that had focus is gone', async () => {
+    await renderAt('/?service=old-api');
+    await screen.findByRole('button', { name: 'Service: old-api' });
+    await openMenu('Service');
+    await userEvent.click(groupButton('Service', 'old-api'));
+    await waitFor(() => expect(optionNames('Service')).toEqual(['api', 'web']));
+    await userEvent.keyboard('{Escape}');
+    expect(menu('Service')).toBeNull();
+    expect(trigger('Service')).toHaveFocus();
+  });
+
+  it('closes only the menu on Escape, leaving the navigation open', async () => {
+    await renderAt('/');
+    await openFilters();
+    const navToggle = screen.getByRole('button', { name: 'Open navigation' });
+    await userEvent.click(navToggle);
+    await openMenu('Type');
+    await userEvent.keyboard('{Escape}');
+    expect(menu('Type')).toBeNull();
+    expect(navToggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('starts a menu closed when its trigger comes back after going away', async () => {
+    server.use(http.get('/api/facets', () => HttpResponse.json({ ...facets, services: [] })));
+    const { router } = await renderAt('/?service=old-api');
+    await screen.findByRole('button', { name: 'Service: old-api' });
+    await openMenu('Service');
+    await userEvent.click(groupButton('Service', 'old-api'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Service/ })).toBeNull());
+
+    await router.navigate({ to: '/', search: { service: ['old-api'] } });
+    await screen.findByRole('button', { name: 'Service: old-api' });
+    expect(menu('Service')).toBeNull();
+  });
+
+  it('closes a menu on a pointer press outside it, even on something that takes no focus', async () => {
+    await renderAt('/');
+    await openFilters();
+    await openMenu('Type');
+    await userEvent.pointer({ keys: '[MouseLeft>]', target: screen.getByText('Search or pick a filter') });
+    expect(menu('Type')).toBeNull();
+    await userEvent.pointer({ keys: '[/MouseLeft]' });
+  });
+
+  it('closes a menu when focus lands outside it', async () => {
+    await renderAt('/');
+    await openFilters();
+    await openMenu('Type');
+    await userEvent.tab();
+    // Focus is on the first value, inside the menu.
+    expect(menu('Type')).toBeInTheDocument();
+    screen.getByRole('searchbox').focus();
+    await waitFor(() => expect(menu('Type')).toBeNull());
+  });
+
+  it('offers no Clear while no filter is active, search text or not', async () => {
+    await renderAt('/?q=react');
+    await screen.findByText('React', { selector: 'mark' });
+    await openFilters();
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+  });
+
+  it('clears every filter, keeping the search text', async () => {
+    const { router } = await renderAt('/?q=react&type=adr&tags=auth&service=api&from=2026-09-15&to=2026-12-31');
+    await userEvent.click(await screen.findByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ q: 'react' }));
+    await waitFor(() => expect(lastSearch()).toEqual({ q: ['react'] }));
+    expect(screen.getByRole('searchbox')).toHaveValue('react');
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+    // The pressed button is gone: the keyboard stays among the filters.
+    expect(trigger('Type')).toHaveFocus();
+  });
+
+  it('keeps search text still being typed when the filters are cleared', async () => {
+    const { router } = await renderAt('/?type=adr');
+    await screen.findByRole('button', { name: 'Clear' });
+    await userEvent.type(screen.getByRole('searchbox'), 'react');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ q: 'react' }));
+    expect(screen.getByRole('searchbox')).toHaveValue('react');
   });
 
   it('keeps filters when returning from an entry', async () => {
@@ -430,15 +602,16 @@ describe('library filters', () => {
     await screen.findByRole('region', { name: 'Document' });
     history.back();
     await waitFor(() => expect(titles()).toEqual(['Decided on React', 'Older note']));
-    expect(chip('Type', 'note')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: 'Type: note' })).toBeInTheDocument();
   });
 
-  it('keeps the filter panel closed until asked, and shows how many filters are active', async () => {
+  it('keeps the filters hidden until asked, and shows how many filters are active', async () => {
     await renderAt('/');
     await screen.findByText('Search or pick a filter');
-    expect(screen.queryByRole('group', { name: 'Type' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Type/ })).toBeNull();
     await openFilters();
-    await userEvent.click(chip('Type', 'adr'));
+    await openMenu('Type');
+    await userEvent.click(groupButton('Type', 'adr'));
     await addTagFilter('au', 'auth');
     expect(await screen.findByRole('button', { name: /^Filters\s*2$/ })).toBeInTheDocument();
   });

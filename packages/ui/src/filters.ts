@@ -64,17 +64,22 @@ export function activeFilterCount(filters: LibraryFilters): number {
   return LIST_KEYS.reduce((n, key) => n + (filters[key]?.length ?? 0), filters.from || filters.to ? 1 : 0);
 }
 
+/** Drops every filter. The search text stays. */
+export function clearFilters({ q }: LibraryFilters): LibraryFilters {
+  return q === undefined ? {} : { q };
+}
+
 /** Whether the filters ask for anything: search text, or any filter. With neither, the library shows nothing. */
 export function isSearching(filters: LibraryFilters): boolean {
   return Boolean(filters.q?.trim()) || activeFilterCount(filters) > 0;
 }
 
-/** The list filters picked from chips; tags are picked from a tag box instead. */
-type ChipKey = Exclude<ListKey, 'tags'>;
-export type FilterOptions = Record<ChipKey, string[]>;
+/** The list filters picked from a menu; tags are picked from a tag box instead. */
+type MenuKey = Exclude<ListKey, 'tags'>;
+export type FilterOptions = Record<MenuKey, string[]>;
 
 /**
- * Chip values for each chip filter: every value in use, most used first, then any selected value
+ * The values each filter menu offers: every value in use, most used first, then any selected value
  * no longer in use, so it can still be unpicked. Snapshots are not counted in use, yet can be picked.
  */
 export function filterOptions(facets: FacetsDto, filters: LibraryFilters): FilterOptions {
@@ -82,7 +87,7 @@ export function filterOptions(facets: FacetsDto, filters: LibraryFilters): Filte
     type: [...facets.types.map((f) => f.value), 'snapshot'],
     service: facets.services.map((f) => f.value),
   };
-  const withSelected = (key: ChipKey) => [...new Set([...inUse[key], ...(filters[key] ?? [])])];
+  const withSelected = (key: MenuKey) => [...new Set([...inUse[key], ...(filters[key] ?? [])])];
   return { type: withSelected('type'), service: withSelected('service') };
 }
 
