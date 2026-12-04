@@ -11,10 +11,12 @@ import {
   isSearching,
   presetRange,
   searchParams,
+  replaceValues,
   toggleValue,
   type LibraryFilters,
 } from './filters';
 import { PageTitle } from './PageTitle';
+import { TagEditor } from './TagEditor';
 
 /** First guess at a card's height; each rendered card is then measured. */
 const ESTIMATED_ROW_HEIGHT = 116;
@@ -127,12 +129,6 @@ export function Library({ filters, onFiltersChange: changeUrl }: LibraryProps) {
   );
 }
 
-const CHIP_GROUPS = [
-  { key: 'type', label: 'Type' },
-  { key: 'tags', label: 'Tags' },
-  { key: 'service', label: 'Service' },
-] as const;
-
 interface FilterPanelProps {
   id: string;
   facets: FacetsDto;
@@ -154,30 +150,35 @@ function FilterPanel({ id, facets, filters, onChange }: FilterPanelProps) {
     return r.from === filters.from && r.to === filters.to;
   })?.id;
 
+  const selectedTags = filters.tags ?? [];
+
   return (
     <div id={id} className="filter-panel">
-      {CHIP_GROUPS.map(({ key, label }) =>
-        options[key].length > 0 ? (
-          <div key={key} role="group" aria-label={label} className="filter-group">
-            <span className="filter-label" aria-hidden="true">
-              {label}
-            </span>
-            <div className="chips">
-              {options[key].map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="chip"
-                  aria-pressed={filters[key]?.includes(value) ?? false}
-                  onClick={() => onChange((current) => toggleValue(current, key, value))}
-                >
-                  {value}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null,
-      )}
+      <ChipGroup
+        label="Type"
+        values={options.type}
+        selected={filters.type}
+        onToggle={(value) => onChange((current) => toggleValue(current, 'type', value))}
+      />
+      {facets.tags.length > 0 || selectedTags.length > 0 ? (
+        // The tag box is itself the group named Tags.
+        <div className="filter-group">
+          <span className="filter-label" aria-hidden="true">
+            Tags
+          </span>
+          <TagEditor
+            tags={selectedTags}
+            creatable={false}
+            onChange={(change) => onChange((current) => replaceValues(current, 'tags', change(current.tags ?? [])))}
+          />
+        </div>
+      ) : null}
+      <ChipGroup
+        label="Service"
+        values={options.service}
+        selected={filters.service}
+        onToggle={(value) => onChange((current) => toggleValue(current, 'service', value))}
+      />
       <div role="group" aria-label="Date" className="filter-group">
         <span className="filter-label" aria-hidden="true">
           Date
@@ -221,6 +222,38 @@ function FilterPanel({ id, facets, filters, onChange }: FilterPanelProps) {
             />
           </label>
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface ChipGroupProps {
+  label: string;
+  values: string[];
+  selected: string[] | undefined;
+  onToggle: (value: string) => void;
+}
+
+/** A list filter as a row of toggle chips, one per value; absent when there are no values. */
+function ChipGroup({ label, values, selected, onToggle }: ChipGroupProps) {
+  if (values.length === 0) return null;
+  return (
+    <div role="group" aria-label={label} className="filter-group">
+      <span className="filter-label" aria-hidden="true">
+        {label}
+      </span>
+      <div className="chips">
+        {values.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className="chip"
+            aria-pressed={selected?.includes(value) ?? false}
+            onClick={() => onToggle(value)}
+          >
+            {value}
+          </button>
+        ))}
       </div>
     </div>
   );

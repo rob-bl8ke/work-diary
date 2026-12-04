@@ -15,10 +15,12 @@ interface TagEditorProps {
   linked?: boolean;
   /** Adds what is still in the box when it loses focus, for a form that is about to be submitted. */
   addOnBlur?: boolean;
+  /** Offers to create a tag not yet in use; without it, only tags in use can be added. */
+  creatable?: boolean;
 }
 
-/** An entry's tags as chips, with the box that adds more. */
-export function TagEditor({ tags, onChange, linked = false, addOnBlur = false }: TagEditorProps) {
+/** A list of tags as chips, with the box that adds more: an entry's tags, or the tags the library filters on. */
+export function TagEditor({ tags, onChange, linked = false, addOnBlur = false, creatable = true }: TagEditorProps) {
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement | null>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -56,6 +58,7 @@ export function TagEditor({ tags, onChange, linked = false, addOnBlur = false }:
           inputRef={box}
           tags={tags}
           addOnBlur={addOnBlur}
+          creatable={creatable}
           onAdd={(entered) => onChange((current) => reconcileTags(current, [...current, ...entered]))}
           onClose={(byKeyboard) => {
             refocus.current = byKeyboard;
@@ -87,11 +90,12 @@ interface TagBoxProps {
   inputRef: React.RefObject<HTMLInputElement>;
   tags: string[];
   addOnBlur: boolean;
+  creatable: boolean;
   onAdd: (entered: string[]) => void;
   onClose: (byKeyboard: boolean) => void;
 }
 
-function TagBox({ inputRef, tags, addOnBlur, onAdd, onClose }: TagBoxProps) {
+function TagBox({ inputRef, tags, addOnBlur, creatable, onAdd, onClose }: TagBoxProps) {
   const listId = useId();
   const [text, setText] = useState('');
   /** The option picked with the arrow keys; -1 leaves Enter to add what was typed. */
@@ -106,19 +110,26 @@ function TagBox({ inputRef, tags, addOnBlur, onAdd, onClose }: TagBoxProps) {
   const suggestions = usage
     .filter(({ value }) => !present.has(value) && value.includes(typed))
     .map(({ value, count }) => ({ tag: value, count }));
-  const isNew = typed !== '' && !present.has(typed) && !usage.some(({ value }) => value === typed);
+  const inUse = (tag: string) => usage.some(({ value }) => value === normaliseTag(tag));
+  const isNew = creatable && typed !== '' && !present.has(typed) && !inUse(typed);
   // Out of use, the box keeps its text but puts the suggestions away.
   const options: { tag: string; count?: number }[] = focused
     ? [...suggestions, ...(isNew ? [{ tag: typed }] : [])]
     : [];
 
-  // Not checked against the tags shown: a removal not yet saved may still be among them.
+  /**
+   * Adds what was entered, saying whether anything was. Not checked against the tags shown: a
+   * removal not yet saved may still be among them.
+   */
   const add = (entered: string[]) => {
-    if (entered.some((tag) => tag.trim() !== '')) onAdd(entered);
+    const added = entered.filter((tag) => tag.trim() !== '' && (creatable || inUse(tag)));
+    if (added.length > 0) onAdd(added);
+    return added.length > 0;
   };
 
+  // Enter leaves what cannot be added in the box, to be corrected; a comma adds what it can of the list.
   const take = (entered: string) => {
-    add([entered]);
+    if (!add([entered])) return;
     setText('');
     setActive(-1);
   };

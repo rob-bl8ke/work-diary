@@ -69,20 +69,21 @@ export function isSearching(filters: LibraryFilters): boolean {
   return Boolean(filters.q?.trim()) || activeFilterCount(filters) > 0;
 }
 
-export type FilterOptions = Record<ListKey, string[]>;
+/** The list filters picked from chips; tags are picked from a tag box instead. */
+type ChipKey = Exclude<ListKey, 'tags'>;
+export type FilterOptions = Record<ChipKey, string[]>;
 
 /**
- * Chip values for each list filter: every value in use, most used first, then any selected value
+ * Chip values for each chip filter: every value in use, most used first, then any selected value
  * no longer in use, so it can still be unpicked. Snapshots are not counted in use, yet can be picked.
  */
 export function filterOptions(facets: FacetsDto, filters: LibraryFilters): FilterOptions {
   const inUse: FilterOptions = {
     type: [...facets.types.map((f) => f.value), 'snapshot'],
-    tags: facets.tags.map((f) => f.value),
     service: facets.services.map((f) => f.value),
   };
-  const withSelected = (key: ListKey) => [...new Set([...inUse[key], ...(filters[key] ?? [])])];
-  return { type: withSelected('type'), tags: withSelected('tags'), service: withSelected('service') };
+  const withSelected = (key: ChipKey) => [...new Set([...inUse[key], ...(filters[key] ?? [])])];
+  return { type: withSelected('type'), service: withSelected('service') };
 }
 
 export type DatePreset = 'today' | 'week' | 'month' | '30d' | '90d';
@@ -111,7 +112,11 @@ export function presetRange(preset: DatePreset, now: Date): { from: string; to: 
 /** Adds the value to a list filter, or removes it (dropping the key when emptied). */
 export function toggleValue(filters: LibraryFilters, key: ListKey, value: string): LibraryFilters {
   const current = filters[key] ?? [];
-  const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
+  return replaceValues(filters, key, current.includes(value) ? current.filter((v) => v !== value) : [...current, value]);
+}
+
+/** Replaces the values of a list filter, dropping the key when there are none. */
+export function replaceValues(filters: LibraryFilters, key: ListKey, values: string[]): LibraryFilters {
   const { [key]: _old, ...rest } = filters;
-  return next.length > 0 ? { ...rest, [key]: next } : rest;
+  return values.length > 0 ? { ...rest, [key]: values } : rest;
 }

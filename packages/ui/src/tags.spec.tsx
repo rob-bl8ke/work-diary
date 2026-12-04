@@ -309,14 +309,15 @@ describe('tags on a document', () => {
     expect(router.state.location.search).toEqual({ tags: ['frontend'] });
   });
 
-  it('links a tag written by hand under its normalised name, so the library shows one chip for it', async () => {
+  it('links a tag written by hand under its normalised name, so the library filters on one tag', async () => {
     stored = entry('note', ['Front End']);
     const router = await renderAt();
     await userEvent.click(within(await tagList()).getByRole('link', { name: 'Front End' }));
     expect(router.state.location.search).toEqual({ tags: ['front-end'] });
-    const chips = await screen.findByRole('group', { name: 'Tags' });
-    expect(within(chips).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['front-end', 'testing', 'frontend']);
-    expect(within(chips).getByRole('button', { name: 'front-end' })).toHaveAttribute('aria-pressed', 'true');
+    const filter = await screen.findByRole('group', { name: 'Tags' });
+    expect(within(filter).getAllByRole('button', { name: /^Remove tag/ }).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Remove tag front-end',
+    ]);
   });
 
   it('shows the change in the library and its filters without a reload', async () => {
@@ -327,8 +328,8 @@ describe('tags on a document', () => {
     await expectTags('architecture', 'frontend', 'brand-new');
 
     await userEvent.click(within(await tagList()).getByRole('link', { name: 'brand-new' }));
-    const chips = await screen.findByRole('group', { name: 'Tags' });
-    expect(await within(chips).findByRole('button', { name: 'brand-new' })).toHaveAttribute('aria-pressed', 'true');
+    const filter = await screen.findByRole('group', { name: 'Tags' });
+    expect(within(filter).getByRole('button', { name: 'Remove tag brand-new' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Decided on React' })).toBeInTheDocument();
   });
 

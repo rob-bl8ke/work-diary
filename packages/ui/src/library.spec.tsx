@@ -259,6 +259,17 @@ describe('library filters', () => {
     within(screen.getByRole('group', { name: group }))
       .getAllByRole('button')
       .map((button) => button.textContent);
+  const tagBox = async () => {
+    await userEvent.click(chip('Tags', 'Add tag'));
+    return screen.getByRole('combobox', { name: 'New tag' });
+  };
+  const suggestions = () =>
+    screen.queryAllByRole('option').map((option) => option.textContent);
+  /** Types into the tag box and picks the suggestion of that tag. */
+  const addTagFilter = async (typed: string, tag: string) => {
+    await userEvent.type(await tagBox(), typed);
+    await userEvent.click(await screen.findByRole('option', { name: new RegExp(`^${tag}\\d`) }));
+  };
   /** The params of the last search, each with all its values. */
   const lastSearch = () => {
     const params = searches.at(-1)!;
@@ -269,9 +280,16 @@ describe('library filters', () => {
     await renderAt('/');
     await openFilters();
     expect(chipNames('Type')).toEqual(['adr', 'note', 'snapshot']);
-    expect(chipNames('Tags')).toEqual(['auth', 'perf']);
     expect(chipNames('Service')).toEqual(['api', 'web']);
     expect(searches).toEqual([]);
+  });
+
+  it('lists only the selected tags, each removable, with a box to add more', async () => {
+    await renderAt('/?tags=auth');
+    await screen.findByRole('group', { name: 'Tags' });
+    expect(chipNames('Tags')).toEqual(['×', '+ Add tag']);
+    expect(chip('Tags', 'Remove tag auth')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Tags' })).queryByText('perf')).toBeNull();
   });
 
   it('asks the API for the entries of a picked type and shows what it returns', async () => {
@@ -313,9 +331,61 @@ describe('library filters', () => {
   it('always lists the selected values, even ones no longer in use', async () => {
     await renderAt('/?tags=gone&service=old-api');
     await screen.findByRole('group', { name: 'Tags' });
-    expect(chipNames('Tags')).toEqual(['auth', 'perf', 'gone']);
-    expect(chip('Tags', 'gone')).toHaveAttribute('aria-pressed', 'true');
+    expect(chip('Tags', 'Remove tag gone')).toBeInTheDocument();
     expect(chipNames('Service')).toEqual(['api', 'web', 'old-api']);
+  });
+
+  it('adds a tag filter picked from the suggestions, most used first with counts', async () => {
+    const { router } = await renderAt('/');
+    await openFilters();
+    const box = await tagBox();
+    await waitFor(() => expect(suggestions()).toEqual(['auth2', 'perf1']));
+    await userEvent.type(box, 'pe');
+    expect(suggestions()).toEqual(['perf1']);
+    await userEvent.click(screen.getByRole('option', { name: /^perf/ }));
+
+    await waitFor(() => expect(lastSearch()).toEqual({ tags: ['perf'] }));
+    expect(router.state.location.search).toEqual({ tags: ['perf'] });
+    expect(chip('Tags', 'Remove tag perf')).toBeInTheDocument();
+    // A tag already filtered on is not suggested again.
+    expect(suggestions()).toEqual(['auth2']);
+  });
+
+  it('never offers to create a tag, nor adds one that is not in use', async () => {
+    const { router } = await renderAt('/');
+    await openFilters();
+    const box = await tagBox();
+    await userEvent.type(box, 'nope');
+    expect(suggestions()).toEqual([]);
+    expect(screen.queryByText(/Create/)).toBeNull();
+    await userEvent.type(box, '{Enter}');
+    await userEvent.type(box, 'x,auth,');
+    await waitFor(() => expect(router.state.location.search).toEqual({ tags: ['auth'] }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(router.state.location.search).toEqual({ tags: ['auth'] });
+  });
+
+  it('picks a suggestion with the arrow keys and Enter, and closes the box with Escape', async () => {
+    const { router } = await renderAt('/');
+    await openFilters();
+    const box = await tagBox();
+    await waitFor(() => expect(suggestions()).toEqual(['auth2', 'perf1']));
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    await waitFor(() => expect(router.state.location.search).toEqual({ tags: ['perf'] }));
+    expect(box).toHaveValue('');
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('combobox', { name: 'New tag' })).toBeNull();
+    expect(chip('Tags', 'Add tag')).toHaveFocus();
+  });
+
+  it('removes a tag filter with its ×, keeping the others', async () => {
+    const { router } = await renderAt('/?tags=auth&tags=perf');
+    await screen.findByRole('group', { name: 'Tags' });
+    await userEvent.click(chip('Tags', 'Remove tag auth'));
+    await waitFor(() => expect(router.state.location.search).toEqual({ tags: ['perf'] }));
+    await waitFor(() => expect(lastSearch()).toEqual({ tags: ['perf'] }));
+    expect(within(screen.getByRole('group', { name: 'Tags' })).queryByText('auth')).toBeNull();
   });
 
   it('includes snapshots by picking the snapshot type', async () => {
@@ -350,7 +420,7 @@ describe('library filters', () => {
     await renderAt('/?type=adr&tags=auth&from=2026-09-15&to=2026-12-31');
     await waitFor(() => expect(titles()).toEqual(['Decided on React', 'Older note']));
     expect(chip('Type', 'adr')).toHaveAttribute('aria-pressed', 'true');
-    expect(chip('Tags', 'auth')).toHaveAttribute('aria-pressed', 'true');
+    expect(chip('Tags', 'Remove tag auth')).toBeInTheDocument();
     expect(screen.getByLabelText('From')).toHaveValue('2026-09-15');
   });
 
@@ -369,7 +439,7 @@ describe('library filters', () => {
     expect(screen.queryByRole('group', { name: 'Type' })).toBeNull();
     await openFilters();
     await userEvent.click(chip('Type', 'adr'));
-    await userEvent.click(chip('Tags', 'auth'));
+    await addTagFilter('au', 'auth');
     expect(await screen.findByRole('button', { name: /^Filters\s*2$/ })).toBeInTheDocument();
   });
 });
