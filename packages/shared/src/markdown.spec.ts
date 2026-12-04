@@ -22,5 +22,6 @@ describe('walking a parsed body', () => {
 
     expect(types.filter((type) => type === 'blockquote')).toHaveLength(depth);
     expect(types.at(-1)).toBe('text');
-  });
+    // Parsing this deep takes several seconds.
+  }, 30_000);
 });

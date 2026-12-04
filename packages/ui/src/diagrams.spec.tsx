@@ -15,12 +15,13 @@ vi.mock('./BodyEditor', () => ({
 // The stand-in for Mermaid. `downloads` counts how often the app fetched it.
 const mermaidDouble = vi.hoisted(() => ({
   downloads: 0,
-  initialize: vi.fn(),
+  // Mermaid is configured once, when first loaded, so this is a list rather than a mock that is cleared between tests.
+  configs: [] as unknown[],
   render: vi.fn(),
 }));
 vi.mock('mermaid', () => {
   mermaidDouble.downloads += 1;
-  return { default: { initialize: mermaidDouble.initialize, render: mermaidDouble.render } };
+  return { default: { initialize: (config: unknown) => mermaidDouble.configs.push(config), render: mermaidDouble.render } };
 });
 // jsdom loads no frames, so the frame Mermaid runs in is replaced by the module it would load.
 vi.mock('./openMermaidFrame', () => ({
@@ -117,7 +118,7 @@ describe('Mermaid diagrams in the reading view', () => {
     await renderEntry();
 
     await screen.findByRole('img', { name: 'Mermaid diagram' });
-    expect(mermaidDouble.initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: 'strict', startOnLoad: false }));
+    expect(mermaidDouble.configs).toEqual([expect.objectContaining({ securityLevel: 'strict', startOnLoad: false })]);
   });
 
   // jsdom loads no frames and enforces no policy, so this only guards the policy a browser was seen to enforce.
