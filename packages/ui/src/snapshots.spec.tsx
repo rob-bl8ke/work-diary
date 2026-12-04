@@ -154,26 +154,21 @@ describe('saving a snapshot', () => {
 });
 
 describe('viewing a snapshot', () => {
-  it('restores it and opens the live artifact for editing', async () => {
+  it('restores it and opens the live artifact in read mode', async () => {
     const router = await renderAt(`/entries/${SNAP}`);
     const panel = await drawer();
     expect(panel.queryByRole('button', { name: 'Save snapshot' })).not.toBeInTheDocument();
     expect(await panel.findByRole('link', { name: ADR })).toHaveAttribute('href', `/entries/${ADR}`);
 
     await userEvent.click(panel.getByRole('button', { name: 'Restore this version' }));
-    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('Frozen text');
-    expect(restored).toEqual([SNAP]);
-    expect(router.state.location.pathname).toBe(`/entries/${ADR}`);
-
-    // Only that visit starts in the editor.
-    router.history.back();
-    await screen.findByRole('button', { name: 'Edit annotations' });
-    router.history.forward();
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
+    expect(screen.getByText('Frozen text')).toBeInTheDocument();
+    expect(restored).toEqual([SNAP]);
+    expect(router.state.location.pathname).toBe(`/entries/${ADR}`);
   });
 
-  it('opens the editor on the restored text when the artifact was read just before', async () => {
+  it('shows and edits the restored text when the artifact was read just before', async () => {
     const router = await renderAt(`/entries/${ADR}`);
     await screen.findByText('Live body');
     await router.navigate({ to: '/entries/$slug', params: { slug: SNAP } });
@@ -186,6 +181,7 @@ describe('viewing a snapshot', () => {
     );
 
     await userEvent.click(await (await drawer()).findByRole('button', { name: 'Restore this version' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('Frozen text');
   });
 

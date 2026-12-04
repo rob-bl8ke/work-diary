@@ -91,7 +91,7 @@ Flow:
 1. User clicks "Restore this version".
 2. The app automatically creates a new snapshot of the **current** live artifact titled "Pre-restore backup YYYY-MM-DD HH:MM" before overwriting. This prevents silent data loss.
 3. The live artifact's body is replaced with the snapshot's frozen body (above `## Annotations`). Frontmatter fields (`title`, `tags`, `service`, body template) are restored from the snapshot.
-4. The user is navigated to the restored live artifact in editing state.
+4. The user is navigated to the restored live artifact in reading state.
 
 ---
 

@@ -61,7 +61,7 @@ export function Document({ slug }: { slug: string }) {
   const links = useEntryLinks(slug);
   const [draft, setDraft] = useState<Draft | null>(null);
   const { original, frozen = '', titleFixed = false } = entry.data ? editingOf(entry.data) : {};
-  // Quick capture and restoring a snapshot land here ready to write.
+  // Quick capture lands here ready to write.
   const editRequest = useEditRequest(slug);
   useEffect(() => {
     if (editRequest.pending && entry.data) {

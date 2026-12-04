@@ -2,7 +2,7 @@
 
 declare module '@tanstack/history' {
   interface HistoryState {
-    /** Set by quick capture and snapshot restore: the slug of the entry to open straight into the editor, once. */
+    /** Set by quick capture: the slug of the entry to open straight into the editor, once. */
     edit?: string;
   }
 }

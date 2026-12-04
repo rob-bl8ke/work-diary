@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { useOpenInEditor } from './editRequest';
 import {
   addSourceEvent,
   createSnapshot,
@@ -349,16 +348,16 @@ function Enhance({ slug }: { slug: string }) {
 /** Shown while a snapshot is open: where it came from, and putting it back. */
 function SnapshotActions({ slug, source }: { slug: string; source: string }) {
   const queryClient = useQueryClient();
-  const openInEditor = useOpenInEditor();
+  const navigate = useNavigate();
   const restore = useMutation({
     mutationFn: () => restoreSnapshot(slug),
     onSuccess: async (restored) => {
       await queryClient.invalidateQueries();
-      // The editor starts from what the page holds on arrival, so hold the restored artifact, not a
-      // copy read before the restore. A read still under way could put that copy back.
+      // The page shows what it holds on arrival, and Edit starts from it, so hold the restored
+      // artifact, not a copy read before the restore. A read still under way could put that copy back.
       await queryClient.cancelQueries({ queryKey: ['entry', restored.slug] });
       queryClient.setQueryData(['entry', restored.slug], restored);
-      openInEditor(restored.slug);
+      void navigate({ to: '/entries/$slug', params: { slug: restored.slug } });
     },
   });
 

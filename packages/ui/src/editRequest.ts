@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useState } from 'react';
 
-/** Opens an entry straight into the editor: where quick capture and restoring a snapshot land. */
+/** Opens an entry straight into the editor: where quick capture lands. */
 export function useOpenInEditor() {
   const navigate = useNavigate();
   return useCallback(
