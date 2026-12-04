@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -40,21 +40,35 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-async function renderAt(path: string) {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
-  render(
+async function renderApp(history: RouterHistory) {
+  const router = createAppRouter(history);
+  const view = render(
     <Providers queryClient={createAppQueryClient()}>
       <RouterProvider router={router} />
     </Providers>,
   );
   await router.load();
-  return router;
+  return { router, unmount: view.unmount };
 }
+
+const renderAt = async (path: string) => (await renderApp(createMemoryHistory({ initialEntries: [path] }))).router;
 
 const openModal = async () => {
   await userEvent.keyboard('{Alt>}n{/Alt}');
   return screen.findByRole('dialog', { name: 'Quick capture' });
 };
+
+async function capture(title: string) {
+  await openModal();
+  await userEvent.type(screen.getByLabelText('Title'), title);
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+  return screen.findByRole('textbox', { name: 'Editor' });
+}
+
+async function expectReadMode() {
+  expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
+}
 
 describe('quick capture', () => {
   it('opens with Alt+N from the library', async () => {
@@ -103,6 +117,55 @@ describe('quick capture', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(posts).toEqual([{ type: 'event', title: 'Chose Postgres', tags: ['db', 'infra'], service: 'api' }]);
     expect(router.state.location.pathname).toBe(`/entries/${SLUG}`);
+  });
+
+  it('reopens the new entry in read mode on returning with Back', async () => {
+    const router = await renderAt('/');
+    await capture('Chose Postgres');
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
+    await screen.findByRole('button', { name: 'Change shortcut' });
+
+    router.history.back();
+    await expectReadMode();
+  });
+
+  it('reopens the new entry in read mode on returning with Forward', async () => {
+    const router = await renderAt('/');
+    await capture('Chose Postgres');
+    router.history.back();
+    await screen.findByRole('region', { name: 'Library' });
+
+    router.history.forward();
+    await expectReadMode();
+  });
+
+  it('shows the new entry in read mode after a reload', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/'] });
+    const first = await renderApp(history);
+    await capture('Chose Postgres');
+    first.unmount();
+
+    // A reload starts the app afresh on the same history entry.
+    await renderApp(history);
+    await expectReadMode();
+  });
+
+  it('lands in the editor when capturing from another document', async () => {
+    created = { slug: 'other', frontmatter: { id: 'other', date: '2026-10-02T14:30', type: 'note', title: 'Other', tags: [], service: '', author: '' }, body: 'Other body' };
+    await renderAt('/entries/other');
+    await screen.findByText('Other body');
+
+    expect(await capture('Chose Postgres')).toHaveValue('');
+  });
+
+  it('still asks before discarding unsaved changes made in the new entry', async () => {
+    await renderAt('/');
+    await userEvent.type(await capture('Chose Postgres'), 'half a thought');
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
+
+    expect(await screen.findByText('Discard your unsaved changes?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole('textbox', { name: 'Editor' })).toHaveValue('half a thought');
   });
 
   it('does not submit without a title', async () => {

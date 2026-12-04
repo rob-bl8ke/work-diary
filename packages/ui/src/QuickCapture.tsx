@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EntryType } from '@work-diary/shared';
 import { createEntry } from './api';
+import { useOpenInEditor } from './editRequest';
 import { matchesShortcut, useQuickCaptureShortcut } from './shortcuts';
 import { TagEditor } from './TagEditor';
 
@@ -33,7 +33,7 @@ export function QuickCapture() {
 }
 
 function CaptureDialog({ onClose }: { onClose: () => void }) {
-  const navigate = useNavigate();
+  const openInEditor = useOpenInEditor();
   const queryClient = useQueryClient();
   const [type, setType] = useState<EntryType>('note');
   const [title, setTitle] = useState('');
@@ -50,7 +50,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
       void queryClient.invalidateQueries({ queryKey: ['library'] });
       void queryClient.invalidateQueries({ queryKey: ['facets'] });
       onClose();
-      void navigate({ to: '/entries/$slug', params: { slug: entry.slug }, state: { edit: true } });
+      openInEditor(entry.slug);
     },
   });
 

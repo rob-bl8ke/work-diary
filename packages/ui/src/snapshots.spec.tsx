@@ -159,6 +159,13 @@ describe('viewing a snapshot', () => {
     expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('Live body');
     expect(restored).toEqual([SNAP]);
     expect(router.state.location.pathname).toBe(`/entries/${ADR}`);
+
+    // Only that visit starts in the editor.
+    router.history.back();
+    await screen.findByRole('button', { name: 'Edit annotations' });
+    router.history.forward();
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
   });
 
   it('only lets the Annotations section be edited', async () => {

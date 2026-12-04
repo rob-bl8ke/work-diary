@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useOpenInEditor } from './editRequest';
 import {
   addSourceEvent,
   createSnapshot,
@@ -348,12 +349,12 @@ function Enhance({ slug }: { slug: string }) {
 /** Shown while a snapshot is open: where it came from, and putting it back. */
 function SnapshotActions({ slug, source }: { slug: string; source: string }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const openInEditor = useOpenInEditor();
   const restore = useMutation({
     mutationFn: () => restoreSnapshot(slug),
     onSuccess: async (restored) => {
       await queryClient.invalidateQueries();
-      void navigate({ to: '/entries/$slug', params: { slug: restored.slug }, state: { edit: true } });
+      openInEditor(restored.slug);
     },
   });
 

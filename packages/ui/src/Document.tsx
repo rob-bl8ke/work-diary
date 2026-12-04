@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toTagList, type EntryFrontmatter, type EntryResponseDto } from '@work-diary/shared';
-import { useBlocker, useLocation } from '@tanstack/react-router';
+import { useBlocker } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDrawer, useEntryLinks } from './ContextDrawer';
+import { useEditRequest } from './editRequest';
 import { MarkdownBody } from './MarkdownBody';
 import { PageTitle } from './PageTitle';
 import { TagEditor, type TagChange } from './TagEditor';
@@ -58,17 +59,16 @@ export function Document({ slug }: { slug: string }) {
   const entry = useQuery({ queryKey: ['entry', slug], queryFn: () => fetchEntry(slug) });
   // Tells which of the body's links are broken.
   const links = useEntryLinks(slug);
-  // Quick capture lands here ready to write.
-  const startEditing = useLocation({ select: (l) => l.state.edit === true });
   const [draft, setDraft] = useState<Draft | null>(null);
   const { original, frozen = '', titleFixed = false } = entry.data ? editingOf(entry.data) : {};
-  const [started, setStarted] = useState(false);
+  // Quick capture and restoring a snapshot land here ready to write.
+  const editRequest = useEditRequest(slug);
   useEffect(() => {
-    if (startEditing && !started && entry.data) {
-      setStarted(true);
+    if (editRequest.pending && entry.data) {
+      editRequest.done();
       setDraft(editingOf(entry.data).original);
     }
-  }, [startEditing, started, entry.data]);
+  }, [editRequest.pending, editRequest.done, entry.data]);
   // Writes to one entry run one at a time, so none is made from a file another is about to replace.
   const writeScope = { id: `entry-write:${slug}` };
   /** Everywhere else that may be showing the old title or tags, or an old search match or tag count. */
