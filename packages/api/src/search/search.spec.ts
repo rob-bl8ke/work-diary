@@ -368,7 +368,7 @@ describe('Search index (HTTP)', () => {
     try {
       return db
         .prepare(
-          'SELECT artifact_slug, event_slug FROM links ORDER BY artifact_slug, event_slug',
+          "SELECT source_slug AS artifact_slug, target_slug AS event_slug FROM refs WHERE kind = 'source-event' ORDER BY artifact_slug, event_slug",
         )
         .all() as { artifact_slug: string; event_slug: string }[];
     } finally {

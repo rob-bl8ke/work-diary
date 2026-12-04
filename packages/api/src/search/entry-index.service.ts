@@ -51,14 +51,19 @@ const SCHEMA = `
   DROP TABLE IF EXISTS entries_fts;
   CREATE VIRTUAL TABLE entries_fts USING fts5(title, tags, body);
 
+  -- The table refs replaced, which an index from an older version still holds.
   DROP TABLE IF EXISTS links;
-  CREATE TABLE links (
-    artifact_path TEXT NOT NULL,
-    artifact_slug TEXT NOT NULL,
-    event_slug    TEXT NOT NULL,
-    PRIMARY KEY (artifact_path, event_slug)
+
+  -- References written in frontmatter.
+  DROP TABLE IF EXISTS refs;
+  CREATE TABLE refs (
+    source_path TEXT NOT NULL,
+    source_slug TEXT NOT NULL,
+    target_slug TEXT NOT NULL,
+    kind        TEXT NOT NULL, -- a ReferenceKind
+    PRIMARY KEY (source_path, kind, target_slug)
   );
-  CREATE INDEX links_event_slug ON links (event_slug);
+  CREATE INDEX refs_target_slug ON refs (target_slug);
 
   -- Links written in bodies, snapshots' included: theirs can be broken, though they are no backlinks.
   DROP TABLE IF EXISTS body_links;
@@ -84,11 +89,27 @@ const SUMMARY_FIELDS = [
 ] as const satisfies readonly (keyof EntrySummaryDto)[];
 const SUMMARY_COLUMNS = SUMMARY_FIELDS.map((field) => `entries.${field}`).join(', ');
 
-/**
- * Events and snapshots are no live artifacts. Their `source-events` are not indexed either: events
- * are what gets cited, and a snapshot is a frozen copy whose list would repeat the live artifact's.
- */
+/** What sort of reference an entry's frontmatter makes: one kind for each field that holds them. */
+type ReferenceKind = 'source-event' | 'related-adr' | 'superseded-by';
+
+const IS_SOURCE_EVENT = `refs.kind = '${'source-event' satisfies ReferenceKind}'`;
+
+/** Events and snapshots are no live artifacts. */
 const NON_ARTIFACT_TYPES = new Set(['event', 'snapshot']);
+
+/**
+ * The references an entry's frontmatter makes. A snapshot makes none: it is a frozen copy whose
+ * fields would repeat the live artifact's. An event's `source-events` are left out too: events are
+ * what gets cited.
+ */
+function references(entry: ParsedEntry): [ReferenceKind, string[]][] {
+  if (entry.type === 'snapshot') return [];
+  return [
+    ['source-event', entry.type === 'event' ? [] : entry.sourceEvents],
+    ['related-adr', entry.relatedAdrs],
+    ['superseded-by', entry.supersededBy],
+  ];
+}
 
 /** How long after a watcher event a file is read again: longer than chokidar swallows repeats for. */
 const RESYNC_DELAY_MS = 100;
@@ -354,14 +375,15 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
   links(slug: string): EntryLinksDto | undefined {
     if (this.typeOf(slug) === undefined) return undefined;
     const cited = this.db
-      .prepare('SELECT event_slug FROM links WHERE artifact_slug = ? ORDER BY rowid')
-      .all(slug) as { event_slug: string }[];
+      .prepare(`SELECT target_slug FROM refs WHERE source_slug = ? AND ${IS_SOURCE_EVENT} ORDER BY rowid`)
+      .pluck()
+      .all(slug) as string[];
     const findCited = this.db.prepare(
       'SELECT slug, title, date FROM entries WHERE slug = ? ORDER BY path LIMIT 1',
     );
-    const sourceEvents = cited.map(({ event_slug }): SourceEventDto => {
-      const found = findCited.get(event_slug) as Pick<EntrySummaryDto, 'slug' | 'title' | 'date'> | undefined;
-      return found ? { found: true, ...found } : { found: false, slug: event_slug };
+    const sourceEvents = cited.map((eventSlug): SourceEventDto => {
+      const found = findCited.get(eventSlug) as Pick<EntrySummaryDto, 'slug' | 'title' | 'date'> | undefined;
+      return found ? { found: true, ...found } : { found: false, slug: eventSlug };
     });
 
     // The UNION lists a document once, however many ways it refers here.
@@ -369,10 +391,12 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       this.db
         .prepare(
           `SELECT ${SUMMARY_COLUMNS},
-             EXISTS (SELECT 1 FROM links WHERE artifact_path = entries.path AND event_slug = @slug) AS cites
+             EXISTS (
+               SELECT 1 FROM refs WHERE source_path = entries.path AND target_slug = @slug AND ${IS_SOURCE_EVENT}
+             ) AS cites
            FROM entries
            WHERE entries.path IN (
-             SELECT artifact_path FROM links WHERE event_slug = @slug
+             SELECT source_path FROM refs WHERE target_slug = @slug AND ${IS_SOURCE_EVENT}
              UNION
              SELECT source_path FROM body_links WHERE target_slug = @slug AND source_slug != @slug
            )
@@ -445,11 +469,12 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     );
     for (const target of bodyLinks(entry.body)) bodyLink.run(indexPath, entry.slug, target);
 
-    if (NON_ARTIFACT_TYPES.has(entry.type)) return;
-    const link = this.db.prepare(
-      'INSERT OR IGNORE INTO links (artifact_path, artifact_slug, event_slug) VALUES (?, ?, ?)',
+    const insertReference = this.db.prepare(
+      'INSERT OR IGNORE INTO refs (source_path, source_slug, target_slug, kind) VALUES (?, ?, ?, ?)',
     );
-    for (const eventSlug of entry.sourceEvents) link.run(indexPath, entry.slug, eventSlug);
+    for (const [kind, targets] of references(entry)) {
+      for (const target of targets) insertReference.run(indexPath, entry.slug, target, kind);
+    }
   }
 
   private deleteRows(indexPath: string): void {
@@ -457,7 +482,7 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
       .prepare('DELETE FROM entries_fts WHERE rowid IN (SELECT id FROM entries WHERE path = ?)')
       .run(indexPath);
     this.db.prepare('DELETE FROM entries WHERE path = ?').run(indexPath);
-    this.db.prepare('DELETE FROM links WHERE artifact_path = ?').run(indexPath);
+    this.db.prepare('DELETE FROM refs WHERE source_path = ?').run(indexPath);
     this.db.prepare('DELETE FROM body_links WHERE source_path = ?').run(indexPath);
   }
 

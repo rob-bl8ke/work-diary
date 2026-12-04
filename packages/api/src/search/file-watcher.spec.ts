@@ -59,7 +59,9 @@ describe('File watcher live sync (HTTP)', () => {
     try {
       return db
         .prepare(
-          "SELECT artifact_slug, event_slug FROM links WHERE artifact_slug LIKE '2026-10-02T0900-%' ORDER BY artifact_slug, event_slug",
+          `SELECT source_slug AS artifact_slug, target_slug AS event_slug FROM refs
+           WHERE kind = 'source-event' AND source_slug LIKE '2026-10-02T0900-%'
+           ORDER BY artifact_slug, event_slug`,
         )
         .all() as { artifact_slug: string; event_slug: string }[];
     } finally {
@@ -129,7 +131,7 @@ describe('File watcher live sync (HTTP)', () => {
     });
   });
 
-  it('updates the links table when source-events change outside the app', async () => {
+  it('updates the indexed references when source-events change outside the app', async () => {
     const slug = '2026-10-02T0900-plan';
     await write(entryFile(slug), markdown(slug, 'plan', ['source-events: [ev-a]']));
     await eventually(() => expect(readLinks()).toEqual([{ artifact_slug: slug, event_slug: 'ev-a' }]));
