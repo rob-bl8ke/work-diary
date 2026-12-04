@@ -354,6 +354,10 @@ function SnapshotActions({ slug, source }: { slug: string; source: string }) {
     mutationFn: () => restoreSnapshot(slug),
     onSuccess: async (restored) => {
       await queryClient.invalidateQueries();
+      // The editor starts from what the page holds on arrival, so hold the restored artifact, not a
+      // copy read before the restore. A read still under way could put that copy back.
+      await queryClient.cancelQueries({ queryKey: ['entry', restored.slug] });
+      queryClient.setQueryData(['entry', restored.slug], restored);
       openInEditor(restored.slug);
     },
   });

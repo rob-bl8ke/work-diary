@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntrySummaryDto } from '@work-diary/shared';
@@ -29,6 +29,13 @@ let created: { slug: string; title: unknown }[];
 let restored: string[];
 let puts: { slug: string; body: string }[];
 let libraryRequests: string[];
+let liveBody: string;
+
+const liveEntry = (slug: string) => ({
+  slug,
+  frontmatter: { id: slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
+  body: liveBody,
+});
 
 const server = setupServer(
   http.get('*/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
@@ -41,7 +48,8 @@ const server = setupServer(
   }),
   http.post('*/entries/:slug/restore', ({ params }) => {
     restored.push(params.slug as string);
-    return HttpResponse.json({ slug: ADR }, { status: 201 });
+    liveBody = 'Frozen text';
+    return HttpResponse.json(liveEntry(ADR), { status: 201 });
   }),
   http.put('*/entries/:slug', async ({ params, request }) => {
     const { body } = (await request.json()) as { body: string };
@@ -51,11 +59,7 @@ const server = setupServer(
   http.get('*/entries/:slug', ({ params }) =>
     params.slug === SNAP
       ? HttpResponse.json({ slug: SNAP, frontmatter: snapFm(), body: 'Frozen text\n\n## Annotations\n\nold note' })
-      : HttpResponse.json({
-          slug: params.slug,
-          frontmatter: { id: params.slug, date: '2026-10-03T11:00', type: 'adr', title: 'Decided', tags: [], service: '', author: '' },
-          body: 'Live body',
-        }),
+      : HttpResponse.json(liveEntry(params.slug as string)),
   ),
   http.get('*/search', ({ request }) => {
     libraryRequests.push(new URL(request.url).search);
@@ -74,6 +78,7 @@ beforeEach(() => {
   restored = [];
   puts = [];
   libraryRequests = [];
+  liveBody = 'Live body';
 });
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -156,7 +161,7 @@ describe('viewing a snapshot', () => {
     expect(await panel.findByRole('link', { name: ADR })).toHaveAttribute('href', `/entries/${ADR}`);
 
     await userEvent.click(panel.getByRole('button', { name: 'Restore this version' }));
-    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('Live body');
+    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('Frozen text');
     expect(restored).toEqual([SNAP]);
     expect(router.state.location.pathname).toBe(`/entries/${ADR}`);
 
@@ -166,6 +171,22 @@ describe('viewing a snapshot', () => {
     router.history.forward();
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Editor' })).not.toBeInTheDocument();
+  });
+
+  it('opens the editor on the restored text when the artifact was read just before', async () => {
+    const router = await renderAt(`/entries/${ADR}`);
+    await screen.findByText('Live body');
+    await router.navigate({ to: '/entries/$slug', params: { slug: SNAP } });
+    // Reading it afresh takes a while, so only what the page already holds is there on arrival.
+    server.use(
+      http.get(`*/entries/${ADR}`, async () => {
+        await delay(100);
+        return HttpResponse.json(liveEntry(ADR));
+      }),
+    );
+
+    await userEvent.click(await (await drawer()).findByRole('button', { name: 'Restore this version' }));
+    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('Frozen text');
   });
 
   it('only lets the Annotations section be edited', async () => {
