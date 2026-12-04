@@ -463,19 +463,24 @@ body {
   border-radius: 9px;
 }
 
-/* Filling a template in: fields beside the preview, or above it where there is no room. */
+/* Filling a template in: the fields above the preview, which has the whole width. */
 .template-variables {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  flex-direction: column;
   gap: 24px;
 }
 
 .variable-fields {
-  display: flex;
-  flex: 1 1 180px;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  /* Keeps the inputs of a row level when one name runs to more lines than the next. */
+  align-items: end;
+  gap: 12px 16px;
+}
+
+/* The hint, the warning and the Delimiters section each take a row of their own. */
+.variable-fields > :not(.variable-field) {
+  grid-column: 1 / -1;
 }
 
 .variable-field {
@@ -518,6 +523,8 @@ body {
 .delimiter-fields {
   display: flex;
   gap: 8px;
+  /* A delimiter is a few characters, however wide the column. */
+  max-width: 320px;
   margin: 8px 0;
 }
 
@@ -541,9 +548,6 @@ body {
 }
 
 .variable-preview {
-  /* Takes nearly all the spare width, and the whole row once it would be narrower than this. */
-  flex: 999 1 340px;
-  min-width: 0;
   padding: 0 16px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;

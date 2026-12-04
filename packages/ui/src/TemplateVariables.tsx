@@ -17,7 +17,7 @@ interface TemplateVariablesProps {
 }
 
 /**
- * Filling a template in: a field for each variable, beside the body rendered with their values.
+ * Filling a template in: a field for each variable, above the body rendered with their values.
  * The values live only as long as this does, and are never saved. A name that leaves the body and
  * returns, as one does while it is being retyped, finds its value again.
  */

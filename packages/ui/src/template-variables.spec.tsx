@@ -127,6 +127,19 @@ describe('the Variables tab', () => {
     expect(field('env')).toHaveValue('');
   });
 
+  it('is tabbed through from the fields, to the Delimiters, to the Preview', async () => {
+    const user = await open('{{svc}} {{env}}');
+    await showVariables(user);
+
+    await user.click(field('svc'));
+    await user.tab();
+    expect(field('env')).toHaveFocus();
+    await user.tab();
+    expect(within(panel()).getByText('Delimiters').closest('summary')).toHaveFocus();
+    await user.tab();
+    expect(within(preview()).getByRole('button', { name: 'Copy rendered Markdown' })).toHaveFocus();
+  });
+
   it('previews the rendered Markdown as values are typed, leaving blank ones as written', async () => {
     const user = await open('Deploy **{{svc}}** to {{env}} as {{svc}}');
     await showVariables(user);
