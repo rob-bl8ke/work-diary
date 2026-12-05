@@ -122,7 +122,9 @@ async function openBox() {
   await userEvent.click(within(await tagList()).getByRole('button', { name: 'Add tag' }));
   return screen.getByRole('combobox', { name: 'New tag' });
 }
-const options = () => screen.queryAllByRole('option').map((o) => o.textContent);
+// Those of the tag suggestions: quick capture has a select with options of its own.
+const options = () =>
+  screen.queryAllByRole('listbox').flatMap((list) => within(list).queryAllByRole('option').map((o) => o.textContent));
 /** Opens the library's Tags menu from the trigger reading the one tag filtered on, and returns its tags. */
 async function openTagFilter(tag: string) {
   await userEvent.click(await screen.findByRole('button', { name: `Tags: ${tag}` }));

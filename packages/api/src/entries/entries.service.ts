@@ -8,6 +8,7 @@ import type {
   EntryResponseDto,
   EntryFrontmatter,
   BaseFrontmatter,
+  StarterFrontmatter,
   DeleteBlockedDto,
   DeleteCheckDto,
 } from '@work-diary/shared';
@@ -176,11 +177,14 @@ export class EntriesService {
 
   async create(dto: CreateEntryDto, options: CreateOptions = {}): Promise<EntryResponseDto> {
     const now = options.now ?? new Date();
+    const starter = dto.starter === undefined ? undefined : await this.readStarter(dto.type, dto.starter);
+    const starterTags = toTagList(starter?.frontmatter.tags);
     const base: Omit<BaseFrontmatter, 'id'> = {
       date: isoDate(now),
       type: dto.type,
       title: dto.title,
-      tags: reconcileTags([], toTagList(dto.tags)),
+      // A starter's tags keep their spelling; those sent are normalised and merged into them.
+      tags: reconcileTags(starterTags, [...starterTags, ...toTagList(dto.tags)]),
       author: dto.author ?? '',
     };
 
@@ -196,8 +200,10 @@ export class EntriesService {
       if (!isUnsetDelimiter(dto[field])) extra[field] = dto[field];
     }
     assertDelimitersAllowed({ type: dto.type, ...extra }, extra, false);
+    const guidance = starter?.frontmatter['enhance-instruction'];
+    if (guidance !== undefined) extra['enhance-instruction'] = guidance;
 
-    const body = dto.body ?? '';
+    const body = dto.body ?? starter?.body ?? '';
     const { slug, frontmatter } = await this.writeNew(
       generateSlug(options.slugTitle ?? dto.title, now),
       body,
@@ -205,6 +211,16 @@ export class EntriesService {
     );
 
     return toResponse(slug, frontmatter, body);
+  }
+
+  /** The starter a new entry is to be made from, refused unless it can be. */
+  private async readStarter(type: string, slug: unknown): Promise<{ frontmatter: StarterFrontmatter; body: string }> {
+    if (type !== 'note') throw new BadRequestException('Only a note can be created from a starter');
+    if (typeof slug !== 'string') throw new BadRequestException('"starter" must be a slug');
+    const starter = await this.findOne(slug);
+    if (starter.frontmatter.type !== 'starter') throw new BadRequestException(`"${slug}" is not a starter`);
+    if (starter.archived) throw new BadRequestException(`"${slug}" is archived: unarchive it to start from it`);
+    return { frontmatter: starter.frontmatter, body: starter.body };
   }
 
   /**

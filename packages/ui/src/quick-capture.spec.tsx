@@ -1,10 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CreateEntryDto, EntryResponseDto } from '@work-diary/shared';
+import type { CreateEntryDto, EntryResponseDto, EntrySummaryDto } from '@work-diary/shared';
 import { createAppRouter } from './router';
 import { createAppQueryClient, Providers } from './providers';
 
@@ -17,9 +17,21 @@ vi.mock('./BodyEditor', () => ({
 const SLUG = '2026-10-02T1430-chose-postgres';
 let posts: CreateEntryDto[] = [];
 let created: EntryResponseDto;
+/** The starters the API has, archived ones left out as it leaves them out unless asked. */
+let starters: EntrySummaryDto[] = [];
+let searches: string[] = [];
+
+const starter = (slug: string, title: string): EntrySummaryDto => ({
+  slug, date: '2026-10-01T09:00', type: 'starter', title, tags: [], author: '', archived: false,
+});
+const INCIDENT = '2026-10-01T0900-incident-review';
 
 const server = setupServer(
   http.get('/api/entries', () => HttpResponse.json([])),
+  http.get('/api/search', ({ request }) => {
+    searches.push(new URL(request.url).search);
+    return HttpResponse.json({ items: starters.map((s) => ({ ...s, snippet: '' })), total: starters.length });
+  }),
   http.get('/api/entries/:slug', () => HttpResponse.json(created)),
   http.post('/api/entries', async ({ request }) => {
     const dto = (await request.json()) as CreateEntryDto;
@@ -27,7 +39,7 @@ const server = setupServer(
     created = {
       slug: SLUG,
       frontmatter: { id: SLUG, date: '2026-10-02T14:30', type: dto.type, title: dto.title, tags: dto.tags ?? [], author: '' } as EntryResponseDto['frontmatter'],
-      body: '',
+      body: dto.starter ? '## What happened' : '',
       archived: false,
     };
     return HttpResponse.json(created, { status: 201 });
@@ -38,6 +50,8 @@ afterEach(() => {
   localStorage.clear();
   server.resetHandlers();
   posts = [];
+  starters = [];
+  searches = [];
 });
 afterAll(() => server.close());
 
@@ -85,10 +99,10 @@ describe('quick capture', () => {
     expect(await openModal()).toBeInTheDocument();
   });
 
-  it('E, A, P, N, T pre-select the entry type', async () => {
+  it('E, A, P, N, S, T pre-select the entry type', async () => {
     await renderAt('/');
     await openModal();
-    for (const [key, name] of [['e', 'Event'], ['a', 'ADR'], ['p', 'Plan'], ['n', 'Note'], ['t', 'Template']] as const) {
+    for (const [key, name] of [['e', 'Event'], ['a', 'ADR'], ['p', 'Plan'], ['n', 'Note'], ['s', 'Starter'], ['t', 'Template']] as const) {
       await userEvent.keyboard(key);
       expect(screen.getByRole('radio', { name })).toBeChecked();
     }
@@ -128,6 +142,18 @@ describe('quick capture', () => {
 
     expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('');
     expect(posts).toEqual([{ type: 'template', title: 'Release steps' }]);
+    expect(router.state.location.pathname).toBe(`/entries/${SLUG}`);
+  });
+
+  it('creates a starter and opens it ready to write', async () => {
+    const router = await renderAt('/');
+    await openModal();
+    await userEvent.keyboard('s');
+    await userEvent.type(screen.getByLabelText('Title'), 'Incident review');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('');
+    expect(posts).toEqual([{ type: 'starter', title: 'Incident review' }]);
     expect(router.state.location.pathname).toBe(`/entries/${SLUG}`);
   });
 
@@ -207,6 +233,117 @@ describe('quick capture', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(posts).toEqual([]);
+  });
+});
+
+describe('quick capture starter choice', () => {
+  const choice = () => screen.getByRole('combobox', { name: 'Start from' });
+  const pick = async (title: string) => {
+    await screen.findByRole('option', { name: title });
+    await userEvent.selectOptions(choice(), title);
+  };
+
+  it('offers the starters that are not archived to a note, with none chosen', async () => {
+    starters = [starter(INCIDENT, 'Incident review'), starter('2026-10-01T0901-retro', 'Retro')];
+    await renderAt('/');
+    await openModal();
+
+    await screen.findByRole('option', { name: 'Retro' });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['None', 'Incident review', 'Retro']);
+    expect(choice()).toHaveDisplayValue('None');
+    expect(searches).toEqual(['?type=starter']);
+  });
+
+  it('creates a note from the chosen starter and opens it in the editor', async () => {
+    starters = [starter(INCIDENT, 'Incident review')];
+    await renderAt('/');
+    await openModal();
+    await userEvent.type(screen.getByLabelText('Title'), 'Queue outage');
+    await pick('Incident review');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Editor' })).toHaveValue('## What happened');
+    expect(posts).toEqual([{ type: 'note', title: 'Queue outage', starter: INCIDENT }]);
+  });
+
+  it('creates a plain note when the choice is put back to none', async () => {
+    starters = [starter(INCIDENT, 'Incident review')];
+    await renderAt('/');
+    await openModal();
+    await pick('Incident review');
+    await userEvent.selectOptions(choice(), 'None');
+    await userEvent.type(screen.getByLabelText('Title'), 'Plain');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await screen.findByRole('textbox', { name: 'Editor' });
+    expect(posts).toEqual([{ type: 'note', title: 'Plain' }]);
+  });
+
+  it('is offered to a note only, and is not sent with another type', async () => {
+    starters = [starter(INCIDENT, 'Incident review')];
+    await renderAt('/');
+    await openModal();
+    await pick('Incident review');
+    await userEvent.click(screen.getByRole('radio', { name: 'Event' }));
+    expect(screen.queryByRole('combobox', { name: 'Start from' })).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Title'), 'Standup');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByRole('textbox', { name: 'Editor' });
+    expect(posts).toEqual([{ type: 'event', title: 'Standup' }]);
+  });
+
+  it('keeps letters typed on the choice from changing the type', async () => {
+    starters = [starter(INCIDENT, 'Incident review')];
+    await renderAt('/');
+    await openModal();
+    choice().focus();
+    await userEvent.keyboard('e');
+
+    expect(screen.getByRole('radio', { name: 'Note' })).toBeChecked();
+  });
+
+  it('lists the starters afresh each time it opens', async () => {
+    await renderAt('/');
+    await openModal();
+    await waitFor(() => expect(searches).toHaveLength(1));
+    await userEvent.keyboard('{Escape}');
+
+    // Written since, perhaps outside the app.
+    starters = [starter(INCIDENT, 'Incident review')];
+    await openModal();
+    expect(await screen.findByRole('option', { name: 'Incident review' })).toBeInTheDocument();
+  });
+
+  it('says so when the chosen starter has gone by the time of creating', async () => {
+    starters = [starter(INCIDENT, 'Incident review')];
+    server.use(
+      http.post('/api/entries', () => {
+        // Archived since it was listed.
+        starters = [];
+        return new HttpResponse(null, { status: 400 });
+      }),
+    );
+    await renderAt('/');
+    await openModal();
+    await userEvent.type(screen.getByLabelText('Title'), 'Queue outage');
+    await pick('Incident review');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByText('The chosen starter is no longer available.')).toHaveAttribute('role', 'alert');
+    expect(choice()).toHaveDisplayValue('None');
+  });
+
+  it('says so when the starters cannot be listed, and still creates a note', async () => {
+    server.use(http.get('/api/search', () => new HttpResponse(null, { status: 500 })));
+    await renderAt('/');
+    await openModal();
+    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent('Could not load starters.');
+
+    await userEvent.type(screen.getByLabelText('Title'), 'Plain');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByRole('textbox', { name: 'Editor' });
+    expect(posts).toEqual([{ type: 'note', title: 'Plain' }]);
   });
 });
 

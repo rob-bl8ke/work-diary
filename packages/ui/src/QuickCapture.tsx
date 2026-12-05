@@ -1,16 +1,19 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EntryType } from '@work-diary/shared';
-import { createEntry } from './api';
+import { createEntry, searchEntries } from './api';
 import { useOpenInEditor } from './editRequest';
 import { matchesShortcut, useQuickCaptureShortcut } from './shortcuts';
 import { TagEditor } from './TagEditor';
+
+const STARTERS_KEY = ['library', 'starters'];
 
 const TYPES: { value: EntryType; label: string; key: string }[] = [
   { value: 'event', label: 'Event', key: 'e' },
   { value: 'adr', label: 'ADR', key: 'a' },
   { value: 'plan', label: 'Plan', key: 'p' },
   { value: 'note', label: 'Note', key: 'n' },
+  { value: 'starter', label: 'Starter', key: 's' },
   { value: 'template', label: 'Template', key: 't' },
 ];
 
@@ -43,8 +46,25 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const typeRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
+  const [starterSlug, setStarterSlug] = useState('');
+  // What a note can start from. Asked on each opening, as files are also written outside the app.
+  const starters = useQuery({
+    queryKey: STARTERS_KEY,
+    queryFn: () => searchEntries({ type: ['starter'] }),
+    enabled: type === 'note',
+    staleTime: 0,
+    // A note can be created without them, so a failure is said at once.
+    retry: false,
+  });
+  const offered = starters.data?.items ?? [];
+  // One that is no longer offered is no longer chosen, which is said so that it is not missed.
+  const chosenStarter = offered.some((s) => s.slug === starterSlug) ? starterSlug : '';
+  const starterGone = starterSlug !== '' && chosenStarter === '';
+
   const create = useMutation({
     mutationFn: createEntry,
+    // The chosen starter may have been archived or deleted since it was listed.
+    onError: () => queryClient.invalidateQueries({ queryKey: STARTERS_KEY }),
     onSuccess: (entry) => {
       queryClient.setQueryData(['entry', entry.slug], entry);
       void queryClient.invalidateQueries({ queryKey: ['library'] });
@@ -54,7 +74,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
     },
   });
 
-  // Focus starts on the type group so E/A/P/N/T work immediately; Tab moves on to the title.
+  // Focus starts on the type group so E/A/P/N/S/T work immediately; Tab moves on to the title.
   useEffect(() => typeRefs.current['note']?.focus(), []);
 
   // Nothing typed: just close. Otherwise ask first.
@@ -69,7 +89,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
         return;
       }
       // Letters are text while typing in a field, and plain button presses elsewhere.
-      if (e.target instanceof HTMLButtonElement) return;
+      if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLSelectElement) return;
       if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const match = TYPES.find((t) => t.key === e.key.toLowerCase());
@@ -91,6 +111,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
       type,
       title: title.trim(),
       ...(tags.length > 0 ? { tags } : {}),
+      ...(type === 'note' && chosenStarter ? { starter: chosenStarter } : {}),
     });
   };
 
@@ -98,7 +119,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
     <div className="modal-backdrop">
       <form className="modal" role="dialog" aria-modal="true" aria-label="Quick capture" onSubmit={submit}>
         <fieldset className="capture-types">
-          <legend>Type (press E, A, P, N or T)</legend>
+          <legend>Type (press E, A, P, N, S or T)</legend>
           {TYPES.map((t) => (
             <label key={t.value}>
               <input
@@ -118,6 +139,21 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
           Title
           <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
+        {type === 'note' ? (
+          <label className="capture-field">
+            Start from
+            <select value={chosenStarter} onChange={(e) => setStarterSlug(e.target.value)}>
+              <option value="">None</option>
+              {offered.map((s) => (
+                <option key={s.slug} value={s.slug}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {type === 'note' && starters.isError ? <p role="alert">Could not load starters.</p> : null}
+        {type === 'note' && starterGone ? <p role="alert">The chosen starter is no longer available.</p> : null}
         <button
           type="button"
           className="capture-toggle"

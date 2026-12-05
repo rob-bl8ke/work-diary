@@ -1033,7 +1033,8 @@ body {
   color: var(--text-secondary);
 }
 
-.capture-field input {
+.capture-field input,
+.capture-field select {
   font: inherit;
   padding: 6px 8px;
   border: 1px solid var(--border-subtle);

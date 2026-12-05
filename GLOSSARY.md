@@ -12,7 +12,7 @@ Immutability covers what the event records, not how it is filed: its tags may ch
 
 A structured, living document purposefully composed and revisited over time. Examples: ADRs, implementation plans, architectural notes, decision histories. An artifact may have a lifecycle status and may reference the events it emerged from. Unlike events, artifacts evolve — they are edited, their status changes, and they may be snapshotted. An artifact that is finished with may be archived. One that should never have existed may be deleted, along with its snapshots, as long as no other entry references it.
 
-**Frontmatter type values**: `adr`, `plan`, `note`, `template`, `snapshot`, or any custom string
+**Frontmatter type values**: `adr`, `plan`, `note`, `starter`, `template`, `snapshot`, or any custom string
 
 ## Archived
 
@@ -25,9 +25,18 @@ _Avoid_: deleted, retired, closed
 
 An artifact whose body holds placeholders, to be filled in on demand to produce rendered Markdown. Filling a template in never changes the template itself. It is a type of its own, not a kind of note.
 
-The research notes (`docs/research/bootstrap-content.md`) use "template" for the starter body of a new ADR. That is a different idea: it is copied into a new entry once, and is not a Template.
+The research notes (`docs/research/bootstrap-content.md`) use "template" for the opening body of a new ADR. That is a different idea, now called a Starter: it is copied into a new entry once, and is not a Template.
 
 **Frontmatter type value**: `template`
+
+## Starter
+
+An artifact that gives a new note its beginning. A note created from a starter gets a copy of its body, its tags (alongside any given for the note) and its guidance (the optional `enhance-instruction` field), under a title of its own; nothing else is copied. The copy is made once: the note keeps no pointer to the starter, and later changes to either leave the other alone. An archived starter cannot be started from.
+
+A starter is not a Template: it is copied once into a new note, whereas a Template is filled in and copied out. `{{name}}` in a starter is plain text.
+
+**Frontmatter type value**: `starter`
+_Avoid_: template, boilerplate, skeleton
 
 ## Placeholder
 

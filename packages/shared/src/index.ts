@@ -1,6 +1,6 @@
 import type { DelimiterFields } from './delimiters';
 
-export type EntryType = 'event' | 'adr' | 'plan' | 'note' | 'template' | 'snapshot';
+export type EntryType = 'event' | 'adr' | 'plan' | 'note' | 'template' | 'starter' | 'snapshot';
 
 export interface BaseFrontmatter {
   id: string;
@@ -36,7 +36,12 @@ export interface PlanFrontmatter extends ArchivableFrontmatter {
   'source-events'?: string[];
 }
 
-export interface NoteFrontmatter extends ArchivableFrontmatter {
+/** What tells AI Enhance what kind of note an entry is, or a starter's notes are; "guidance" in the UI. */
+interface Guided {
+  'enhance-instruction'?: string;
+}
+
+export interface NoteFrontmatter extends ArchivableFrontmatter, Guided {
   type: 'note';
   status?: string;
   'source-events'?: string[];
@@ -44,6 +49,13 @@ export interface NoteFrontmatter extends ArchivableFrontmatter {
 
 export interface TemplateFrontmatter extends ArchivableFrontmatter, DelimiterFields {
   type: 'template';
+  status?: string;
+  'source-events'?: string[];
+}
+
+/** Copied once into a new note. */
+export interface StarterFrontmatter extends ArchivableFrontmatter, Guided {
+  type: 'starter';
   status?: string;
   'source-events'?: string[];
 }
@@ -60,6 +72,7 @@ export type EntryFrontmatter =
   | PlanFrontmatter
   | NoteFrontmatter
   | TemplateFrontmatter
+  | StarterFrontmatter
   | SnapshotFrontmatter;
 
 /** POST /api/entries request body */
@@ -69,6 +82,11 @@ export interface CreateEntryDto extends DelimiterFields {
   tags?: string[];
   author?: string;
   body?: string;
+  /**
+   * The slug of a starter to begin a note from: the note gets its body (unless `body` is sent),
+   * its tags besides those sent, and its `enhance-instruction`.
+   */
+  starter?: string;
   // Type-specific optional fields
   status?: string;
   'decision-date'?: string;
