@@ -10,7 +10,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import type { CreateEntryDto, UpdateEntryDto, UpdateTagsDto } from '@work-diary/shared';
+import type { CreateEntryDto, UpdateEntryDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
 import { EntriesService } from './entries.service';
 import { EntryIndexService } from '../search/entry-index.service';
 import { asksForArchived } from '../search/archived-param';
@@ -94,6 +94,12 @@ export class EntriesController {
   @Put(':slug/tags')
   updateTags(@Param('slug') slug: string, @Body() dto: Partial<UpdateTagsDto>) {
     return this.entries.updateTags(slug, dto?.tags);
+  }
+
+  /** Sets or removes what tells Enhance about a note, without rewriting its body. */
+  @Put(':slug/guidance')
+  setGuidance(@Param('slug') slug: string, @Body() dto: Partial<UpdateGuidanceDto>) {
+    return this.entries.setGuidance(slug, dto?.guidance);
   }
 
   @Put(':slug')

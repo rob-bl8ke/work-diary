@@ -107,7 +107,7 @@ describe('the tabs of a document', () => {
 
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(screen.getByText('Deploy {{svc}}')).toBeVisible();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Document' })).queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('badges Variables with the number of variables, however often each is placed', async () => {

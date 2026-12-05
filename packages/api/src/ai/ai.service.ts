@@ -6,7 +6,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { delimitersOf, type AiNotConfiguredDto } from '@work-diary/shared';
+import { delimitersOf, guidanceOf, type AiNotConfiguredDto } from '@work-diary/shared';
 import { parseMarkdown } from '../content-root/frontmatter';
 import { EntriesService } from '../entries/entries.service';
 import { parseEntry } from '../search/parse-entry';
@@ -24,7 +24,8 @@ function timeoutMs(): number {
 
 function parseArtifact(slug: string, raw: string) {
   try {
-    return { ...parseEntry(`${slug}.md`, raw), delimiters: delimitersOf(parseMarkdown(raw).data) };
+    const { data } = parseMarkdown(raw);
+    return { ...parseEntry(`${slug}.md`, raw), delimiters: delimitersOf(data), guidance: guidanceOf(data) };
   } catch {
     // Left unhandled, the parser's message, which quotes the file, would be logged as an error.
     throw new UnprocessableEntityException(`The frontmatter of "${slug}" cannot be read`);
@@ -52,13 +53,13 @@ export class AiService {
       throw new ServiceUnavailableException(body);
     }
     const raw = await this.entries.readRaw(slug);
-    const { type, sourceEvents, delimiters } = parseArtifact(slug, raw);
+    const { type, sourceEvents, delimiters, guidance } = parseArtifact(slug, raw);
     if (!isEnhanceable(type)) {
       throw new BadRequestException('Only adr, plan, note, template and starter entries can be enhanced');
     }
     const events = await Promise.all(sourceEvents.map((event) => this.readSourceEvent(event)));
     const provider = this.provider;
-    const request = { system: systemPrompt(type, delimiters), prompt: userPrompt(raw, events) };
+    const request = { system: systemPrompt(type, delimiters, guidance), prompt: userPrompt(raw, events) };
     return withIdleTimeout(
       (cancelled) => provider.stream(request, cancelled),
       timeoutMs(),

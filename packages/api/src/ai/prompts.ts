@@ -23,8 +23,12 @@ export function isEnhanceable(type: string): type is EnhanceableType {
   return Object.prototype.hasOwnProperty.call(TYPE_RULES, type);
 }
 
-export function systemPrompt(type: EnhanceableType, delimiters: Delimiters): string {
-  const rules = TYPE_RULES[type];
+/**
+ * `guidance` is the artifact's own, or ''. Only a note's replaces its instruction: a starter's
+ * is meant for the notes made from it.
+ */
+export function systemPrompt(type: EnhanceableType, delimiters: Delimiters, guidance: string): string {
+  const rules = type === 'note' && guidance !== '' ? guidance : TYPE_RULES[type];
   return `${SHARED_RULES}\n\n${typeof rules === 'string' ? rules : rules(delimiters)}`;
 }
 

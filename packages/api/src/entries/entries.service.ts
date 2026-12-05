@@ -12,12 +12,12 @@ import type {
   DeleteBlockedDto,
   DeleteCheckDto,
 } from '@work-diary/shared';
-import { DELIMITER_FIELDS, delimiterProblem, isArchivable, isArchived, isUnsetDelimiter, reconcileTags, tagText, toTagList } from '@work-diary/shared';
+import { DELIMITER_FIELDS, GUIDANCE_FIELD, delimiterProblem, guidanceOf, isArchivable, isArchived, isGuided, isUnsetDelimiter, reconcileTags, tagText, toTagList } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { parseMarkdown, stringifyMarkdown } from '../content-root/frontmatter';
 import { EntryIndexService } from '../search/entry-index.service';
 import { toList } from '../search/parse-entry';
-import { spliceArchived, spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
+import { spliceArchived, spliceGuidance, spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
 
 function padded(n: number): string {
   return String(n).padStart(2, '0');
@@ -200,8 +200,8 @@ export class EntriesService {
       if (!isUnsetDelimiter(dto[field])) extra[field] = dto[field];
     }
     assertDelimitersAllowed({ type: dto.type, ...extra }, extra, false);
-    const guidance = starter?.frontmatter['enhance-instruction'];
-    if (guidance !== undefined) extra['enhance-instruction'] = guidance;
+    const guidance = starter?.frontmatter[GUIDANCE_FIELD];
+    if (guidance !== undefined) extra[GUIDANCE_FIELD] = guidance;
 
     const body = dto.body ?? starter?.body ?? '';
     const { slug, frontmatter } = await this.writeNew(
@@ -373,6 +373,33 @@ export class EntriesService {
     if (!alreadyThere) {
       const data = archived ? { ...parsed.data, archived } : withoutField(parsed.data, 'archived');
       await this.writeFileText(slug, spliceArchived(raw, archived) ?? stringifyMarkdown(parsed.content, data));
+      parsed.data = data;
+    }
+    return toResponse(slug, parsed.data as EntryFrontmatter, parsed.content.trim());
+  }
+
+  /**
+   * Sets the guidance of a note or starter, or removes it where blank; unchanged is a no-op.
+   * Where possible only the `enhance-instruction` lines of the file change; any other YAML shape
+   * is rewritten by the serializer.
+   */
+  async setGuidance(slug: string, requested: unknown): Promise<EntryResponseDto> {
+    if (typeof requested !== 'string') throw new BadRequestException('"guidance" must be a string');
+    const raw = await this.readRaw(slug);
+    const parsed = parseMarkdown(raw);
+    if (!isGuided(parsed.data['type'])) {
+      throw new BadRequestException('Only a note or a starter has guidance');
+    }
+    assertNotArchived(slug, parsed.data);
+    const guidance = requested.replace(/\r\n?/g, '\n').trim();
+
+    const alreadyThere = guidance === '' ? !(GUIDANCE_FIELD in parsed.data) : guidance === guidanceOf(parsed.data);
+    if (!alreadyThere) {
+      const data =
+        guidance === ''
+          ? withoutField(parsed.data, GUIDANCE_FIELD)
+          : { ...parsed.data, [GUIDANCE_FIELD]: guidance };
+      await this.writeFileText(slug, spliceGuidance(raw, guidance) ?? stringifyMarkdown(parsed.content, data));
       parsed.data = data;
     }
     return toResponse(slug, parsed.data as EntryFrontmatter, parsed.content.trim());

@@ -253,6 +253,45 @@ describe('POST /api/ai/enhance/:slug', () => {
       if (example !== '{{name}}') expect(system).not.toContain('{{');
     });
 
+    describe('guidance', () => {
+      const GUIDANCE = 'This is an incident review. Keep it blameless.';
+      const NOTE_RULES = 'The artifact is a note. Improve the clarity';
+
+      /** The system prompt for a hand-written entry of `type` with this `enhance-instruction` line. */
+      async function systemFor(type: string, line: string): Promise<string> {
+        const { provider, requests } = stubProvider('ok');
+        await startApp(provider);
+        await writeEntry('2025-01-01T0800-incident', ['---', `type: ${type}`, line, '---', 'Body.']);
+        return (await requestFor('2025-01-01T0800-incident', requests)).system;
+      }
+
+      it("replaces the default note instruction with a note's guidance, under the shared rules", async () => {
+        const system = await systemFor('note', `enhance-instruction: ${GUIDANCE}`);
+
+        expect(system).toContain(GUIDANCE);
+        expect(system).not.toContain(NOTE_RULES);
+        expect(system).toContain('Reply with the complete revised Markdown body');
+      });
+
+      it.each(["enhance-instruction: '  '", 'enhance-instruction: 42', 'status: draft'])(
+        'keeps the default note instruction where a note has no guidance: %s',
+        async (line) => {
+          expect(await systemFor('note', line)).toContain(NOTE_RULES);
+        },
+      );
+
+      it.each([
+        ['starter', 'Do not fill it in'],
+        ['template', 'Keep every placeholder'],
+        ['adr', 'architecture decision record'],
+      ])('leaves the %s instruction alone', async (type, rules) => {
+        const system = await systemFor(type, `enhance-instruction: ${GUIDANCE}`);
+
+        expect(system).toContain(rules);
+        expect(system).not.toContain(GUIDANCE);
+      });
+    });
+
     it('uses a different system prompt for each type', async () => {
       const { provider, requests } = stubProvider('ok');
       await startApp(provider);

@@ -36,9 +36,23 @@ export interface PlanFrontmatter extends ArchivableFrontmatter {
   'source-events'?: string[];
 }
 
+/** The frontmatter field that holds an entry's guidance. */
+export const GUIDANCE_FIELD = 'enhance-instruction';
+
 /** What tells AI Enhance what kind of note an entry is, or a starter's notes are; "guidance" in the UI. */
 interface Guided {
-  'enhance-instruction'?: string;
+  [GUIDANCE_FIELD]?: string;
+}
+
+/** Whether entries of this type carry guidance. */
+export function isGuided(type: unknown): boolean {
+  return type === 'note' || type === 'starter';
+}
+
+/** The entry's guidance, trimmed; '' where it has none, or a hand-written file holds something that is not text. */
+export function guidanceOf(frontmatter: object): string {
+  const value = (frontmatter as Guided)[GUIDANCE_FIELD];
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 export interface NoteFrontmatter extends ArchivableFrontmatter, Guided {
@@ -101,6 +115,11 @@ export interface CreateEntryDto extends DelimiterFields {
 export interface UpdateEntryDto {
   frontmatter: Partial<EntryFrontmatter>;
   body: string;
+}
+
+/** PUT /api/entries/:slug/guidance request body. Blank guidance removes the field. */
+export interface UpdateGuidanceDto {
+  guidance: string;
 }
 
 /** Returned by GET /api/entries/:slug, POST, PUT */

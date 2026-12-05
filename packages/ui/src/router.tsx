@@ -9,6 +9,7 @@ import {
 import { useState } from 'react';
 import { ContextDrawer, DrawerContext } from './ContextDrawer';
 import { parseFilters } from './filters';
+import { GuidanceDrafts } from './Guidance';
 import { Document } from './Document';
 import { Library } from './Library';
 import { Settings } from './Settings';
@@ -22,9 +23,11 @@ const rootRoute = createRootRoute({
     const showDrawer = slug !== undefined && open;
     return (
       <DrawerContext.Provider value={{ open: showDrawer, setOpen }}>
-        <Shell drawer={showDrawer ? <ContextDrawer slug={slug} /> : undefined}>
-          <Outlet />
-        </Shell>
+        <GuidanceDrafts slug={slug} onAsk={() => setOpen(true)}>
+          <Shell drawer={showDrawer ? <ContextDrawer slug={slug} /> : undefined}>
+            <Outlet />
+          </Shell>
+        </GuidanceDrafts>
       </DrawerContext.Provider>
     );
   },

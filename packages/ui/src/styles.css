@@ -1318,6 +1318,58 @@ body {
   min-width: 0;
 }
 
+.guidance {
+  margin-bottom: 10px;
+}
+
+.guidance summary {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.guidance textarea {
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
+.guidance textarea[readonly] {
+  color: var(--text-secondary);
+}
+
+.guidance-copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.guidance-copy .field {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 8px;
+  font-size: 0.85rem;
+}
+
+.guidance-copy p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.guidance-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.guidance-confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .enhance-preview {
   margin-top: 12px;
 }

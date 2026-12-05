@@ -38,6 +38,13 @@ A starter is not a Template: it is copied once into a new note, whereas a Templa
 **Frontmatter type value**: `starter`
 _Avoid_: template, boilerplate, skeleton
 
+## Guidance
+
+The saved instruction that tells AI Enhance what kind of note it is looking at. A note's guidance takes the place of the default note instruction; the rules shared by every Enhance still apply. A starter's guidance is meant for the notes made from it, so enhancing the starter itself ignores it. Only the user writes it: the AI never does.
+
+**Key field**: `enhance-instruction`, on notes and starters
+_Avoid_: prompt, instruction (in the UI)
+
 ## Placeholder
 
 A spot in a template's body, written `{{name}}` by default, that stands for a value supplied when the template is filled in. The same name may appear in several placeholders. It may pipe the value through transforms: `{{name | trim | upper}}`.

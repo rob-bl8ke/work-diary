@@ -1,4 +1,4 @@
-import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResponseDto, SearchResultDto, UpdateTagsDto } from '@work-diary/shared';
+import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
 import { searchParams, type LibraryFilters } from './filters';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
@@ -49,6 +49,18 @@ export async function saveEntry(slug: string, body: string, changes: Partial<Ent
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ frontmatter: changes, body }),
+  });
+  if (!res.ok) throw new Error(`PUT ${url} responded ${res.status}`);
+  return (await res.json()) as EntryResponseDto;
+}
+
+/** Sets the guidance of a note or starter, or removes it where blank, leaving the body as it is on disk. */
+export async function saveGuidance(slug: string, guidance: string): Promise<EntryResponseDto> {
+  const url = `${entryUrl(slug)}/guidance`;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guidance } satisfies UpdateGuidanceDto),
   });
   if (!res.ok) throw new Error(`PUT ${url} responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;

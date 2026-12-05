@@ -1,12 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EntryType } from '@work-diary/shared';
-import { createEntry, searchEntries } from './api';
+import { createEntry } from './api';
 import { useOpenInEditor } from './editRequest';
 import { matchesShortcut, useQuickCaptureShortcut } from './shortcuts';
+import { STARTERS_KEY, useStarters } from './starters';
 import { TagEditor } from './TagEditor';
 
-const STARTERS_KEY = ['library', 'starters'];
 
 const TYPES: { value: EntryType; label: string; key: string }[] = [
   { value: 'event', label: 'Event', key: 'e' },
@@ -47,15 +47,8 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
   const typeRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const [starterSlug, setStarterSlug] = useState('');
-  // What a note can start from. Asked on each opening, as files are also written outside the app.
-  const starters = useQuery({
-    queryKey: STARTERS_KEY,
-    queryFn: () => searchEntries({ type: ['starter'] }),
-    enabled: type === 'note',
-    staleTime: 0,
-    // A note can be created without them, so a failure is said at once.
-    retry: false,
-  });
+  // What a note can start from.
+  const starters = useStarters(type === 'note');
   const offered = starters.data?.items ?? [];
   // One that is no longer offered is no longer chosen, which is said so that it is not missed.
   const chosenStarter = offered.some((s) => s.slug === starterSlug) ? starterSlug : '';

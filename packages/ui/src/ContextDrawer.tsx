@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { EntrySummaryDto } from '@work-diary/shared';
@@ -6,18 +6,17 @@ import {
   addSourceEvent,
   checkDelete,
   createSnapshot,
-  fetchAiStatus,
   fetchEntry,
   fetchEntryLinks,
   searchEntries,
   fetchSnapshots,
   removeSourceEvent,
   restoreSnapshot,
-  saveEntry,
-  streamEnhance,
 } from './api';
+import { AiSection } from './AiSection';
 import { DeleteDialog } from './DeleteDialog';
-import { refreshElsewhere } from './entryWrites';
+import { refreshElsewhere, rereadRefused } from './entryWrites';
+import { GuidanceLeavePrompt } from './Guidance';
 
 /** Pause after the last keystroke before the picker searches. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -36,12 +35,6 @@ export function useDrawer() {
 export function useEntryLinks(slug: string) {
   // Always stale: files are also edited outside the app, so each visit asks again.
   return useQuery({ queryKey: ['entry-links', slug], queryFn: () => fetchEntryLinks(slug), staleTime: 0 });
-}
-
-/** A write to an artifact may be refused because it has since been archived: reads again what says so. */
-function rereadRefused(queryClient: QueryClient, artifact: string) {
-  void queryClient.invalidateQueries({ queryKey: ['entry', artifact] });
-  void queryClient.invalidateQueries({ queryKey: ['entry-links'] });
 }
 
 /** Traceability for the open entry: the events it came from, and the entries that refer to it. */
@@ -74,8 +67,10 @@ export function ContextDrawer({ slug }: { slug: string }) {
           ×
         </button>
       </div>
+      {/* First, so that it is in view whatever else the drawer holds. */}
+      <GuidanceLeavePrompt />
       {liveArtifact ? <VersionHistory key={slug} slug={slug} /> : null}
-      {liveArtifact ? <Enhance slug={slug} archived={archived} /> : null}
+      {liveArtifact && entry.data ? <AiSection entry={entry.data} /> : null}
       {snapshotOf !== undefined ? <SnapshotActions slug={slug} source={snapshotOf} /> : null}
       {/* Until the entry's type is known, an event would flash a Source Events section. */}
       {entry.isPending || links.isPending ? <p>Loading…</p> : null}
@@ -291,125 +286,6 @@ function VersionHistory({ slug }: { slug: string }) {
           onClose={closeDelete}
           onDeleted={() => afterDelete(deleteCheck.variables.slug)}
         />
-      ) : null}
-    </section>
-  );
-}
-
-const NOT_CONFIGURED_HINT = 'Configure AI in .env to enable';
-
-type Reply = { text: string; status: 'streaming' | 'done' | 'error' };
-
-/** Asks the AI to revise the open artifact, previews the reply as it streams, and applies it on request. */
-function Enhance({ slug, archived }: { slug: string; archived: boolean }) {
-  const queryClient = useQueryClient();
-  const status = useQuery({ queryKey: ['ai-status'], queryFn: fetchAiStatus });
-  const [reply, setReply] = useState<Reply | null>(null);
-  const running = useRef<AbortController | null>(null);
-
-  const stop = () => running.current?.abort();
-  // A stream left running would keep writing to a drawer that has moved on.
-  useEffect(() => stop, []);
-  useEffect(() => {
-    stop();
-    setReply(null);
-  }, [slug]);
-
-  const start = async () => {
-    stop();
-    const controller = new AbortController();
-    running.current = controller;
-    setReply({ text: '', status: 'streaming' });
-    try {
-      for await (const piece of streamEnhance(slug, controller.signal)) {
-        setReply((r) => (r && !controller.signal.aborted ? { ...r, text: r.text + piece } : r));
-      }
-      if (!controller.signal.aborted) setReply((r) => (r ? { ...r, status: 'done' } : r));
-    } catch {
-      if (!controller.signal.aborted) setReply((r) => (r ? { ...r, status: 'error' } : r));
-    }
-  };
-
-  const apply = useMutation({
-    mutationFn: async (text: string) => {
-      // Asked first: a backup can be taken of an archived artifact, which then refuses the text.
-      if ((await fetchEntry(slug)).archived) throw new Error(`"${slug}" is archived`);
-      await createSnapshot(slug, 'Pre-Enhance backup');
-      return saveEntry(slug, text);
-    },
-    onSuccess: (saved) => {
-      queryClient.setQueryData(['entry', slug], saved);
-      void queryClient.invalidateQueries({ queryKey: ['entry-links'] });
-      void queryClient.invalidateQueries({ queryKey: ['snapshots', slug] });
-      void queryClient.invalidateQueries({ queryKey: ['library'] });
-      setReply(null);
-    },
-    onError: () => rereadRefused(queryClient, slug),
-  });
-
-  // Until it is known whether a provider exists, the button would flash the wrong state.
-  if (!status.isSuccess) return null;
-  const configured = status.data;
-  const unavailableReason = !configured ? NOT_CONFIGURED_HINT : archived ? 'Unarchive to enhance' : undefined;
-  const discard = () => {
-    stop();
-    setReply(null);
-  };
-
-  return (
-    <section aria-labelledby="drawer-enhance">
-      <h3 id="drawer-enhance">AI</h3>
-      <button
-        type="button"
-        className="drawer-action"
-        disabled={unavailableReason !== undefined || reply !== null}
-        title={unavailableReason}
-        aria-describedby={unavailableReason ? 'enhance-hint' : undefined}
-        onClick={() => void start()}
-      >
-        Enhance
-      </button>
-      {unavailableReason ? (
-        <p id="enhance-hint" className="drawer-empty">
-          {unavailableReason}
-        </p>
-      ) : null}
-      {reply ? (
-        <section className="enhance-preview" aria-label="Enhance preview">
-          <pre className="enhance-text" aria-live="polite">
-            {reply.text}
-          </pre>
-          {reply.status === 'streaming' ? <p className="drawer-empty">Writing…</p> : null}
-          {reply.status === 'error' ? (
-            <p role="alert">The AI response was interrupted.</p>
-          ) : null}
-          {apply.isError ? <p role="alert">Could not apply the changes.</p> : null}
-          <div className="enhance-actions">
-            {reply.status === 'done' ? (
-              <button
-                type="button"
-                className="drawer-action"
-                disabled={archived || apply.isPending}
-                onClick={() => apply.mutate(reply.text)}
-              >
-                Apply
-              </button>
-            ) : null}
-            {reply.status === 'error' ? (
-              <button type="button" className="drawer-action" onClick={() => void start()}>
-                Retry
-              </button>
-            ) : null}
-            <button type="button" className="drawer-action" disabled={apply.isPending} onClick={discard}>
-              Discard
-            </button>
-            {reply.status !== 'error' ? (
-              <button type="button" className="drawer-action" disabled={apply.isPending} onClick={() => void start()}>
-                Regenerate
-              </button>
-            ) : null}
-          </div>
-        </section>
       ) : null}
     </section>
   );

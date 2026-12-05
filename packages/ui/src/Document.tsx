@@ -166,7 +166,8 @@ export function Document({ slug }: { slug: string }) {
   }, [deleteCheck.reset]);
   const leaveDeleted = async () => {
     // Leaves the document first: it would ask again for what is now gone.
-    await navigate({ to: '/', search: (filters) => filters, replace: true });
+    // Nothing unsaved is worth asking about: what it was for is gone.
+    await navigate({ to: '/', search: (filters) => filters, replace: true, ignoreBlocker: true });
     // The entry and its snapshots: nothing of theirs is on the page any more.
     queryClient.removeQueries({ queryKey: ['entry'], type: 'inactive' });
     refreshElsewhere(queryClient);

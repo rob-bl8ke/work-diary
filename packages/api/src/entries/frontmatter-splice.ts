@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'util';
-import { toTagList } from '@work-diary/shared';
+import { GUIDANCE_FIELD, toTagList } from '@work-diary/shared';
 import { parseMarkdown } from '../content-root/frontmatter';
 
 // Edits to one field of a file's raw frontmatter, so that comments, quoting and the body
@@ -116,6 +116,37 @@ export function spliceArchived(raw: string, archived: boolean): string | null {
     return lines;
   });
   return changingOnly(raw, spliced, 'archived', (value) => value === (archived ? true : undefined));
+}
+
+/**
+ * Writes `enhance-instruction`, or removes it where `guidance` is ''. Text of several lines is
+ * written as a block where that reads back the same.
+ */
+export function spliceGuidance(raw: string, guidance: string): string | null {
+  const field = GUIDANCE_FIELD;
+  const intended = (value: unknown) => value === (guidance || undefined);
+  const asBlock = [`${field}: |-`, ...guidance.split('\n').map((line) => line && `  ${line}`)];
+  const asLine = [`${field}: ${JSON.stringify(guidance)}`];
+  const forms = guidance === '' ? [[]] : guidance.includes('\n') ? [asBlock, asLine] : [asLine];
+
+  for (const form of forms) {
+    const spliced = editLines(raw, (lines) => {
+      const start = lines.findIndex((l) => l.startsWith(`${field}:`));
+      if (start === -1) return [...lines, ...form];
+      // The value runs on through the lines indented under its key, blank ones among them. Outside
+      // a block (`|` or `>`), an indented `#` starts a comment, which stays.
+      const block = /:\s*[|>]/.test(lines[start]);
+      const ofValue = (line: string) => /^(\s|$)/.test(line) && (block || !/^\s*#/.test(line));
+      let end = start + 1;
+      while (end < lines.length && ofValue(lines[end])) end++;
+      while (lines[end - 1].trim() === '' && end > start + 1) end--;
+      lines.splice(start, end - start, ...form);
+      return lines;
+    });
+    const checked = changingOnly(raw, spliced, field, intended);
+    if (checked !== null) return checked;
+  }
+  return null;
 }
 
 /** `spliced`, if it parses back with `field` as intended and every other field as it was in `raw`. */
