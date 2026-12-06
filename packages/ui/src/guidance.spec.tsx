@@ -121,6 +121,8 @@ async function retype(text: string) {
 
 const goToLibrary = () =>
   userEvent.click(within(screen.getByRole('navigation', { name: 'Navigation' })).getByRole('link', { name: 'Library' }));
+const COPY = 'Copy guidance from starter';
+const PICK = 'Starter to copy guidance from';
 const prompt = () => screen.queryByText('Discard your unsaved guidance?');
 
 describe('Guidance', () => {
@@ -187,7 +189,16 @@ describe('Guidance', () => {
 
     expect(await field()).toHaveAttribute('readonly');
     expect(saveButton()).toBeDisabled();
-    expect(drawer().getByRole('button', { name: 'Copy from starter' })).toBeDisabled();
+  });
+
+  it('cannot be copied from a starter into an archived artifact', async () => {
+    entries[SLUG].archived = true;
+    entries[SLUG].guidance = undefined;
+    await open();
+    await unfold();
+
+    expect(await drawer().findByRole('button', { name: COPY })).toBeDisabled();
+    expect(drawer().getByRole('combobox', { name: PICK })).toBeDisabled();
   });
 
   it('can be read and written with no AI provider, Enhance staying disabled', async () => {
@@ -388,12 +399,45 @@ describe('unsaved guidance', () => {
   });
 });
 
-describe('Copy from starter', () => {
+describe('Copy guidance from a starter', () => {
   async function copy(title: string) {
     await drawer().findByRole('option', { name: title });
-    await userEvent.selectOptions(drawer().getByRole('combobox', { name: 'Starter' }), title);
-    await userEvent.click(drawer().getByRole('button', { name: 'Copy from starter' }));
+    await userEvent.selectOptions(drawer().getByRole('combobox', { name: PICK }), title);
+    await userEvent.click(drawer().getByRole('button', { name: COPY }));
   }
+
+  // A note made from a starter has its guidance already, so the way to get it is for notes without.
+  beforeEach(() => {
+    entries[SLUG].guidance = undefined;
+  });
+
+  it('is offered, with what it does, on a note with no guidance', async () => {
+    await open();
+    await unfold();
+
+    expect(await drawer().findByRole('button', { name: COPY })).toBeDisabled();
+    expect(drawer().getByText(/Nothing is saved until you save/)).toBeInTheDocument();
+  });
+
+  it('is not offered on a note that has guidance, and is again once the field is cleared', async () => {
+    entries[SLUG].guidance = 'Keep it blameless.';
+    await open();
+    await unfold();
+    await field();
+
+    expect(drawer().queryByRole('button', { name: COPY })).not.toBeInTheDocument();
+    expect(drawer().queryByRole('combobox', { name: PICK })).not.toBeInTheDocument();
+    await retype('');
+    expect(await drawer().findByRole('button', { name: COPY })).toBeInTheDocument();
+  });
+
+  it('goes once copied, as the field then has guidance', async () => {
+    await open();
+    await unfold();
+    await copy('Incident review');
+
+    await waitFor(() => expect(drawer().queryByRole('button', { name: COPY })).not.toBeInTheDocument());
+  });
 
   it("fills the field with the chosen starter's guidance and saves nothing", async () => {
     await open();
@@ -412,7 +456,7 @@ describe('Copy from starter', () => {
     await copy('Retro');
 
     expect(await drawer().findByText('That starter has no guidance.')).toBeInTheDocument();
-    expect(await field()).toHaveValue('Keep it blameless.');
+    expect(await field()).toHaveValue('');
   });
 
   it('says so when the starter cannot be read', async () => {
@@ -429,6 +473,6 @@ describe('Copy from starter', () => {
     await open(STARTER);
     await unfold();
 
-    expect(drawer().queryByRole('button', { name: 'Copy from starter' })).not.toBeInTheDocument();
+    expect(drawer().queryByRole('button', { name: COPY })).not.toBeInTheDocument();
   });
 });

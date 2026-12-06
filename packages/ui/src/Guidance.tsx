@@ -154,7 +154,8 @@ export function Guidance({ entry }: { entry: EntryResponseDto }) {
         </button>
       ) : null}
       {save.isError ? <p role="alert">Could not save the guidance.</p> : null}
-      {frontmatter.type === 'note' ? (
+      {/* A note that has guidance has no use for another's; clearing the field brings this back. */}
+      {frontmatter.type === 'note' && text.trim() === '' ? (
         <CopyFromStarter
           shown={open}
           disabled={archived || save.isPending}
@@ -183,9 +184,12 @@ function CopyFromStarter({
 
   return (
     <div className="guidance-copy">
+      <p className="drawer-empty">
+        Or fill the box above with a starter's guidance. Nothing is saved until you save.
+      </p>
       <select
         className="field"
-        aria-label="Starter"
+        aria-label="Starter to copy guidance from"
         value={chosen}
         disabled={disabled}
         onChange={(e) => {
@@ -207,7 +211,7 @@ function CopyFromStarter({
         // Not run if the field has gone by the time the starter is read.
         onClick={() => copy.mutate(chosen, { onSuccess: (guidance) => guidance && onCopy(guidance) })}
       >
-        Copy from starter
+        Copy guidance from starter
       </button>
       {starters.isError ? <p role="alert">Could not load starters.</p> : null}
       {copy.isError ? <p role="alert">Could not read that starter.</p> : null}
