@@ -45,6 +45,12 @@ The saved instruction that tells AI Enhance what kind of note it is looking at. 
 **Key field**: `enhance-instruction`, on notes and starters
 _Avoid_: prompt, instruction (in the UI)
 
+## Request
+
+What the user wants changed by one run of AI Enhance. Unlike Guidance it is never saved with the entry, though the user may copy it into a note's guidance. It outranks the type instruction or guidance, but not the shape of the reply or a template's placeholders. Refine is a further request made of a preview that has not been applied.
+
+_Avoid_: prompt
+
 ## Placeholder
 
 A spot in a template's body, written `{{name}}` by default, that stands for a value supplied when the template is filled in. The same name may appear in several placeholders. It may pipe the value through transforms: `{{name | trim | upper}}`.

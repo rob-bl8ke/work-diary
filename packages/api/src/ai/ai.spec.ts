@@ -292,6 +292,98 @@ describe('POST /api/ai/enhance/:slug', () => {
       });
     });
 
+    describe('a one-off request', () => {
+      const REQUEST = 'Cut it to half the length.';
+      const DRAFT = '## Summary\n\nA first attempt.';
+
+      /** What the provider is sent for a new entry of `type` enhanced with this body. */
+      async function sent(type: string, body?: object): Promise<AiRequest> {
+        const { provider, requests } = stubProvider('ok');
+        await startApp(provider);
+        await enhance(await createEntry({ type })).send(body).expect(200);
+        return requests[0];
+      }
+
+      it('reaches the model in the user prompt, delimited', async () => {
+        const { prompt } = await sent('note', { request: REQUEST });
+
+        expect(prompt).toContain(`<request>\n${REQUEST}\n</request>`);
+        expect(prompt).not.toContain('<draft>');
+      });
+
+      it('is sent along with the draft it refines', async () => {
+        const { system, prompt } = await sent('note', { request: REQUEST, draft: DRAFT });
+
+        expect(prompt).toContain(`<draft>\n${DRAFT}\n</draft>`);
+        expect(prompt).toContain(`<request>\n${REQUEST}\n</request>`);
+        expect(system).toContain('Revise the <draft>');
+      });
+
+      it('outranks the instruction for the kind of artifact, but not the reply format', async () => {
+        const { system } = await sent('note', { request: REQUEST });
+
+        expect(system).toContain('The <request> outranks the instruction about this kind of artifact');
+        expect(system).toContain('does not change what your reply must consist of');
+        expect(system).not.toContain('placeholder');
+      });
+
+      it('lets a request drop text that is still accurate', async () => {
+        const { system } = await sent('note', { request: REQUEST });
+
+        expect(system).toContain('may drop text that is still accurate');
+      });
+
+      it('takes a draft as long as the longest reply', async () => {
+        const draft = 'word '.repeat(60_000);
+
+        const { prompt } = await sent('note', { request: REQUEST, draft });
+
+        expect(prompt).toContain(draft);
+      });
+
+      it('does not let a request touch the placeholders of a template', async () => {
+        const { system } = await sent('template', { request: REQUEST });
+
+        expect(system).toContain('Nor may it change a placeholder');
+      });
+
+      it.each([undefined, {}, { request: '  \n', draft: '' }])(
+        'adds nothing to either prompt when there is none: %j',
+        async (body) => {
+          const { system, prompt } = await sent('note', body);
+
+          expect(system).not.toMatch(/<request>|<draft>/);
+          expect(prompt).not.toMatch(/<request>|<draft>/);
+        },
+      );
+
+      it.each([{ request: 42 }, { draft: ['text'] }])('refuses %j with 400', async (body) => {
+        const { provider, requests } = stubProvider('never');
+        await startApp(provider);
+
+        await enhance(await createEntry({ type: 'note' })).send(body).expect(400);
+
+        expect(requests).toEqual([]);
+      });
+
+      it('changes no files', async () => {
+        await startApp(stubProvider('A different body').provider);
+        const slug = await createEntry({ type: 'note', body: 'Original.' });
+        const files = async () => {
+          const names = await fs.readdir(contentRoot, { recursive: true });
+          const markdown = names.filter((name) => name.endsWith('.md')).sort();
+          return Promise.all(
+            markdown.map(async (name) => [name, await fs.readFile(path.join(contentRoot, name), 'utf-8')]),
+          );
+        };
+        const before = await files();
+
+        await enhance(slug).send({ request: REQUEST, draft: DRAFT }).expect(200);
+
+        expect(await files()).toEqual(before);
+      });
+    });
+
     it('uses a different system prompt for each type', async () => {
       const { provider, requests } = stubProvider('ok');
       await startApp(provider);
@@ -419,7 +511,7 @@ describe('POST /api/ai/enhance/:slug', () => {
       await vi.waitFor(() => expect(seen.signal?.aborted).toBe(true));
     });
 
-    it('logs nothing from the prompt above debug level', async () => {
+    it('logs nothing from the prompt, request or draft above debug level', async () => {
       const written: string[] = [];
       for (const stream of [process.stdout, process.stderr]) {
         vi.spyOn(stream, 'write').mockImplementation((chunk) => {
@@ -440,11 +532,13 @@ describe('POST /api/ai/enhance/:slug', () => {
       });
       app!.useLogger(capture);
 
-      await enhance(await createEntry({ type: 'note', body: 'CONFIDENTIAL' })).expect(200);
+      await enhance(await createEntry({ type: 'note', body: 'CONFIDENTIAL' }))
+        .send({ request: 'SECRET-REQUEST', draft: 'SECRET-DRAFT' })
+        .expect(200);
       vi.restoreAllMocks();
 
       expect(logged.join(' ')).toContain('AI request failed');
-      expect([...logged, ...written].join(' ')).not.toContain('CONFIDENTIAL');
+      expect([...logged, ...written].join(' ')).not.toMatch(/CONFIDENTIAL|SECRET-REQUEST|SECRET-DRAFT/);
     });
   });
 

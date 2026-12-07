@@ -1,4 +1,4 @@
-import type { AiStatusDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
+import type { AiStatusDto, AiEnhanceDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
 import { searchParams, type LibraryFilters } from './filters';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
@@ -181,9 +181,18 @@ export async function fetchAiStatus(): Promise<boolean> {
  * Streams the AI's revised body for the artifact, one piece of text at a time. Throws if the
  * request fails, the connection drops, or the server reports an `error` event partway.
  */
-export async function* streamEnhance(slug: string, signal: AbortSignal): AsyncGenerator<string> {
+export async function* streamEnhance(
+  slug: string,
+  run: AiEnhanceDto,
+  signal: AbortSignal,
+): AsyncGenerator<string> {
   const url = `/api/ai/enhance/${encodeURIComponent(slug)}`;
-  const res = await fetch(url, { method: 'POST', signal });
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(run),
+    signal,
+  });
   if (!res.ok || !res.body) throw new Error(`POST ${url} responded ${res.status}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';

@@ -1322,6 +1322,18 @@ body {
   margin-bottom: 10px;
 }
 
+.enhance-refine {
+  margin-bottom: 10px;
+}
+
+.enhance-request {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
 .guidance summary {
   font-size: 0.875rem;
   color: var(--text-secondary);

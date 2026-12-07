@@ -208,6 +208,14 @@ export interface SearchResponseDto {
 // POST /api/ai/enhance/:slug streams server-sent events: unnamed ones carrying the reply's text,
 // then one `done` event (data `{}`) or one `error` event.
 
+/** Body of POST /api/ai/enhance/:slug. Both are for that run only; blank is the same as absent. */
+export interface AiEnhanceDto {
+  /** What the user wants changed this time. */
+  request?: string;
+  /** The reply being refined: a revised body that has not been applied. */
+  draft?: string;
+}
+
 /** Data of an unnamed event: the next piece of the reply. */
 export interface AiStreamDeltaDto {
   text: string;

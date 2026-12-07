@@ -1,4 +1,4 @@
-import { Controller, Get, Logger, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Logger, Param, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { AiStatusDto, AiStreamDeltaDto, AiStreamErrorDto } from '@work-diary/shared';
 import { AiService } from './ai.service';
@@ -30,12 +30,16 @@ export class AiController {
 
   // Written by hand because Nest's @Sse only handles GET.
   @Post('enhance/:slug')
-  async enhance(@Param('slug') slug: string, @Res() res: Response): Promise<void> {
+  async enhance(
+    @Param('slug') slug: string,
+    @Body() body: unknown,
+    @Res() res: Response,
+  ): Promise<void> {
     // Also fires after a completed response, when there is nothing left to cancel.
     const disconnected = new AbortController();
     res.on('close', () => disconnected.abort());
 
-    const reply = await this.ai.enhance(slug, disconnected.signal);
+    const reply = await this.ai.enhance(slug, body, disconnected.signal);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
     res.flushHeaders();
     try {

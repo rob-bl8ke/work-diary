@@ -1,4 +1,4 @@
-import type { Delimiters } from '@work-diary/shared';
+import type { AiEnhanceDto, Delimiters } from '@work-diary/shared';
 
 /** The artifact types that can be enhanced. Events are immutable and snapshots are frozen. */
 export type EnhanceableType = 'adr' | 'plan' | 'note' | 'template' | 'starter';
@@ -23,13 +23,30 @@ export function isEnhanceable(type: string): type is EnhanceableType {
   return Object.prototype.hasOwnProperty.call(TYPE_RULES, type);
 }
 
+const DRAFT_RULE = `The <draft> is a revision of the artifact's body that you proposed and the user has not applied. Revise the <draft> rather than starting again from the artifact's body.`;
+
+const REQUEST_RULE = `The <request> is what the user wants changed this time. The <request> outranks the instruction about this kind of artifact where the two differ. It may drop text that is still accurate, where that is what it asks. It does not change what your reply must consist of.`;
+
+// Said only of a template: no other type has placeholders.
+const PLACEHOLDER_RULE = `Nor may it change a placeholder: each stays exactly as written.`;
+
 /**
  * `guidance` is the artifact's own, or ''. Only a note's replaces its instruction: a starter's
  * is meant for the notes made from it.
  */
-export function systemPrompt(type: EnhanceableType, delimiters: Delimiters, guidance: string): string {
+export function systemPrompt(
+  type: EnhanceableType,
+  delimiters: Delimiters,
+  guidance: string,
+  { request, draft }: AiEnhanceDto,
+): string {
   const rules = type === 'note' && guidance !== '' ? guidance : TYPE_RULES[type];
-  return `${SHARED_RULES}\n\n${typeof rules === 'string' ? rules : rules(delimiters)}`;
+  const parts = [SHARED_RULES, typeof rules === 'string' ? rules : rules(delimiters)];
+  if (draft !== undefined) parts.push(DRAFT_RULE);
+  if (request !== undefined) {
+    parts.push(type === 'template' ? `${REQUEST_RULE} ${PLACEHOLDER_RULE}` : REQUEST_RULE);
+  }
+  return parts.join('\n\n');
 }
 
 export interface SourceEvent {
@@ -39,10 +56,17 @@ export interface SourceEvent {
 }
 
 /** Both the artifact and its source events are given as whole files, frontmatter included. */
-export function userPrompt(artifact: string, sourceEvents: readonly SourceEvent[]): string {
+export function userPrompt(
+  artifact: string,
+  sourceEvents: readonly SourceEvent[],
+  { request, draft }: AiEnhanceDto,
+): string {
   const events = sourceEvents.map(
     ({ slug, text }) =>
       `<source-event slug="${slug}">\n${text ?? '(file not found)'}\n</source-event>`,
   );
-  return [`<artifact>\n${artifact}\n</artifact>`, ...events].join('\n\n');
+  const parts = [`<artifact>\n${artifact}\n</artifact>`, ...events];
+  if (draft !== undefined) parts.push(`<draft>\n${draft}\n</draft>`);
+  if (request !== undefined) parts.push(`<request>\n${request}\n</request>`);
+  return parts.join('\n\n');
 }

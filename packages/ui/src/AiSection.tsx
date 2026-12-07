@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { isGuided, type EntryResponseDto } from '@work-diary/shared';
+import { isGuided, type AiEnhanceDto, type EntryResponseDto } from '@work-diary/shared';
 import { createSnapshot, fetchAiStatus, fetchEntry, saveEntry, streamEnhance } from './api';
 import { rereadRefused } from './entryWrites';
-import { Guidance, useUnsavedGuidance } from './Guidance';
+import { AddRequestToGuidance, Guidance, useUnsavedGuidance } from './Guidance';
 
 const NOT_CONFIGURED_HINT = 'Configure AI in .env to enable';
 
@@ -19,36 +19,41 @@ export function AiSection({ entry }: { entry: EntryResponseDto }) {
       <h3 id="drawer-ai">AI</h3>
       {guided ? <Guidance key={entry.slug} entry={entry} /> : null}
       {/* Until it is known whether a provider exists, the button would flash the wrong state. */}
-      {status.isSuccess ? <Enhance slug={entry.slug} archived={entry.archived} configured={status.data} /> : null}
+      {status.isSuccess ? <Enhance key={`enhance-${entry.slug}`} entry={entry} configured={status.data} /> : null}
     </section>
   );
 }
 
-type Reply = { text: string; status: 'streaming' | 'done' | 'error' };
+/** `run` is what was asked for, so that Regenerate and Retry can ask again. */
+type Reply = { run: AiEnhanceDto; text: string; status: 'streaming' | 'done' | 'error' };
 
 /** Asks the AI to revise the open artifact, previews the reply as it streams, and applies it on request. */
-function Enhance({ slug, archived, configured }: { slug: string; archived: boolean; configured: boolean }) {
+function Enhance({ entry, configured }: { entry: EntryResponseDto; configured: boolean }) {
+  const { slug, archived } = entry;
   const queryClient = useQueryClient();
   // The API reads the file, so would not be asked with what the field shows.
   const unsavedGuidance = useUnsavedGuidance();
   const [reply, setReply] = useState<Reply | null>(null);
+  const [request, setRequest] = useState('');
+  const [followUp, setFollowUp] = useState('');
+  const [lastRequest, setLastRequest] = useState<string>();
   const running = useRef<AbortController | null>(null);
 
   const stop = () => running.current?.abort();
   // A stream left running would keep writing to a drawer that has moved on.
   useEffect(() => stop, []);
-  useEffect(() => {
-    stop();
-    setReply(null);
-  }, [slug]);
 
-  const start = async () => {
+  const start = async (run: AiEnhanceDto) => {
     stop();
     const controller = new AbortController();
     running.current = controller;
-    setReply({ text: '', status: 'streaming' });
+    setReply({ run, text: '', status: 'streaming' });
+    if (run.request !== undefined) setLastRequest(run.request);
+    // A request is for one run, which now holds it.
+    setRequest('');
+    setFollowUp('');
     try {
-      for await (const piece of streamEnhance(slug, controller.signal)) {
+      for await (const piece of streamEnhance(slug, run, controller.signal)) {
         setReply((r) => (r && !controller.signal.aborted ? { ...r, text: r.text + piece } : r));
       }
       if (!controller.signal.aborted) setReply((r) => (r ? { ...r, status: 'done' } : r));
@@ -88,16 +93,30 @@ function Enhance({ slug, archived, configured }: { slug: string; archived: boole
 
   return (
     <>
+      {configured ? (
+        <textarea
+          className="field enhance-request"
+          aria-label="Request"
+          placeholder="What should change this time? (optional)"
+          rows={2}
+          disabled={archived || reply !== null}
+          value={request}
+          onChange={(e) => setRequest(e.target.value)}
+        />
+      ) : null}
       <button
         type="button"
         className="drawer-action"
         disabled={unavailableReason !== undefined || reply !== null}
         title={unavailableReason}
         aria-describedby={unavailableReason ? 'enhance-hint' : undefined}
-        onClick={() => void start()}
+        onClick={() => void start({ request: request.trim() || undefined })}
       >
         Enhance
       </button>
+      {configured && entry.frontmatter.type === 'note' && lastRequest !== undefined ? (
+        <AddRequestToGuidance entry={entry} request={lastRequest} />
+      ) : null}
       {unavailableReason ? (
         <p id="enhance-hint" className="drawer-empty">
           {unavailableReason}
@@ -113,6 +132,27 @@ function Enhance({ slug, archived, configured }: { slug: string; archived: boole
             <p role="alert">The AI response was interrupted.</p>
           ) : null}
           {apply.isError ? <p role="alert">Could not apply the changes.</p> : null}
+          {reply.status === 'done' ? (
+            <div className="enhance-refine">
+              <textarea
+                className="field enhance-request"
+                aria-label="Follow-up request"
+                placeholder="What should change in this preview?"
+                rows={2}
+                disabled={archived || apply.isPending}
+                value={followUp}
+                onChange={(e) => setFollowUp(e.target.value)}
+              />
+              <button
+                type="button"
+                className="drawer-action"
+                disabled={archived || apply.isPending || unsavedGuidance || followUp.trim() === ''}
+                onClick={() => void start({ request: followUp.trim(), draft: reply.text })}
+              >
+                Refine
+              </button>
+            </div>
+          ) : null}
           <div className="enhance-actions">
             {reply.status === 'done' ? (
               <button
@@ -125,7 +165,7 @@ function Enhance({ slug, archived, configured }: { slug: string; archived: boole
               </button>
             ) : null}
             {reply.status === 'error' ? (
-              <button type="button" className="drawer-action" disabled={unsavedGuidance} onClick={() => void start()}>
+              <button type="button" className="drawer-action" disabled={unsavedGuidance} onClick={() => void start(reply.run)}>
                 Retry
               </button>
             ) : null}
@@ -137,7 +177,7 @@ function Enhance({ slug, archived, configured }: { slug: string; archived: boole
                 type="button"
                 className="drawer-action"
                 disabled={apply.isPending || unsavedGuidance}
-                onClick={() => void start()}
+                onClick={() => void start(reply.run)}
               >
                 Regenerate
               </button>

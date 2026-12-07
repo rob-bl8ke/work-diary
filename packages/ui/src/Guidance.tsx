@@ -15,6 +15,10 @@ interface Drafts {
   dropSaved: (slug: string, sent: string) => void;
   /** Drops the draft, going back to what is saved. */
   revert: () => void;
+  /** Adds `addition` to the end of the entry's guidance, as an unsaved edit. */
+  append: (slug: string, addition: string, saved: string) => void;
+  /** How many times `append` has been called, so that the field can be put in view each time. */
+  appendCount: number;
   /** Present while leaving the entry waits for an answer. */
   leaving: { discard: () => void; stay: () => void } | undefined;
 }
@@ -24,6 +28,8 @@ const DraftContext = createContext<Drafts>({
   setDraft: () => {},
   dropSaved: () => {},
   revert: () => {},
+  append: () => {},
+  appendCount: 0,
   leaving: undefined,
 });
 
@@ -70,10 +76,42 @@ export function GuidanceDrafts({
     setHeld((now) => (now?.slug === of && now.text === sent ? null : now));
   }, []);
   const revert = useCallback(() => setHeld(null), []);
+  const [appendCount, setAppendCount] = useState(0);
+  const append = useCallback((of: string, addition: string, saved: string) => {
+    setHeld((now) => ({ slug: of, text: withAddition(now?.slug === of ? now.text : saved, addition) }));
+    setAppendCount((count) => count + 1);
+  }, []);
   const leaving = blocker.status === 'blocked' ? { discard: blocker.proceed, stay: blocker.reset } : undefined;
 
   return (
-    <DraftContext.Provider value={{ draft, setDraft, dropSaved, revert, leaving }}>{children}</DraftContext.Provider>
+    <DraftContext.Provider value={{ draft, setDraft, dropSaved, revert, append, appendCount, leaving }}>
+      {children}
+    </DraftContext.Provider>
+  );
+}
+
+/** `guidance` with `addition` as a paragraph of its own at the end. */
+function withAddition(guidance: string, addition: string): string {
+  return guidance.trim() === '' ? addition : `${guidance.trimEnd()}\n\n${addition}`;
+}
+
+/** Puts a request into the guidance field, for the user to edit and save or not. */
+export function AddRequestToGuidance({ entry, request }: { entry: EntryResponseDto; request: string }) {
+  const { draft, append } = useContext(DraftContext);
+  const saved = guidanceOf(entry.frontmatter);
+  const text = (draft ?? saved).trimEnd();
+  // The whole of its last paragraph, not just the same closing words.
+  const added = text === request || text.endsWith(`\n\n${request}`);
+  return (
+    <button
+      type="button"
+      className="drawer-action"
+      // Not twice running.
+      disabled={entry.archived || added}
+      onClick={() => append(entry.slug, request, saved)}
+    >
+      Add request to guidance
+    </button>
   );
 }
 
@@ -103,11 +141,14 @@ export function GuidanceLeavePrompt() {
 export function Guidance({ entry }: { entry: EntryResponseDto }) {
   const { slug, archived, frontmatter } = entry;
   const queryClient = useQueryClient();
-  const { draft, setDraft, dropSaved, revert } = useContext(DraftContext);
+  const { draft, setDraft, dropSaved, revert, appendCount } = useContext(DraftContext);
   const saved = guidanceOf(frontmatter);
   const text = draft ?? saved;
   // Folded away, unless it comes back with edits waiting.
   const [open, setOpen] = useState(draft !== undefined);
+  useEffect(() => {
+    if (appendCount > 0 && draft !== undefined) setOpen(true);
+  }, [appendCount]);
 
   const save = useMutation({
     scope: writeScope(slug),

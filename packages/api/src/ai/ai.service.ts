@@ -6,7 +6,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { delimitersOf, guidanceOf, type AiNotConfiguredDto } from '@work-diary/shared';
+import { delimitersOf, guidanceOf, type AiEnhanceDto, type AiNotConfiguredDto } from '@work-diary/shared';
 import { parseMarkdown } from '../content-root/frontmatter';
 import { EntriesService } from '../entries/entries.service';
 import { parseEntry } from '../search/parse-entry';
@@ -32,6 +32,17 @@ function parseArtifact(slug: string, raw: string) {
   }
 }
 
+/** What the request body asks of this run, with blank text left out. */
+function parseEnhanceBody(body: unknown): AiEnhanceDto {
+  const { request, draft } = (body ?? {}) as Record<keyof AiEnhanceDto, unknown>;
+  const text = (name: string, value: unknown): string | undefined => {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw new BadRequestException(`"${name}" must be a string`);
+    return value.trim() === '' ? undefined : value;
+  };
+  return { request: text('request', request), draft: text('draft', draft) };
+}
+
 @Injectable()
 export class AiService {
   constructor(
@@ -47,11 +58,12 @@ export class AiService {
    * Resolves once the request is known to be valid, so that those failures can still be
    * HTTP errors. The result is the reply's text.
    */
-  async enhance(slug: string, signal: AbortSignal): Promise<AsyncIterable<string>> {
+  async enhance(slug: string, body: unknown, signal: AbortSignal): Promise<AsyncIterable<string>> {
     if (!this.provider) {
-      const body: AiNotConfiguredDto = { reason: 'not_configured' };
-      throw new ServiceUnavailableException(body);
+      const reason: AiNotConfiguredDto = { reason: 'not_configured' };
+      throw new ServiceUnavailableException(reason);
     }
+    const run = parseEnhanceBody(body);
     const raw = await this.entries.readRaw(slug);
     const { type, sourceEvents, delimiters, guidance } = parseArtifact(slug, raw);
     if (!isEnhanceable(type)) {
@@ -59,9 +71,12 @@ export class AiService {
     }
     const events = await Promise.all(sourceEvents.map((event) => this.readSourceEvent(event)));
     const provider = this.provider;
-    const request = { system: systemPrompt(type, delimiters, guidance), prompt: userPrompt(raw, events) };
+    const providerRequest = {
+      system: systemPrompt(type, delimiters, guidance, run),
+      prompt: userPrompt(raw, events, run),
+    };
     return withIdleTimeout(
-      (cancelled) => provider.stream(request, cancelled),
+      (cancelled) => provider.stream(providerRequest, cancelled),
       timeoutMs(),
       signal,
     );
