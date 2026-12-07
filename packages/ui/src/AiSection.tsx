@@ -24,8 +24,14 @@ export function AiSection({ entry }: { entry: EntryResponseDto }) {
   );
 }
 
-/** `run` is what was asked for, so that Regenerate and Retry can ask again. */
-type Reply = { run: AiEnhanceDto; text: string; status: 'streaming' | 'done' | 'error' };
+type Reply = {
+  /** What was asked for, so that Regenerate and Retry can ask again. */
+  run: AiEnhanceDto;
+  text: string;
+  status: 'streaming' | 'done' | 'error';
+  /** The preview that Refine started from, to go back to should this reply fail. */
+  previous?: Reply;
+};
 
 /** Asks the AI to revise the open artifact, previews the reply as it streams, and applies it on request. */
 function Enhance({ entry, configured }: { entry: EntryResponseDto; configured: boolean }) {
@@ -43,11 +49,11 @@ function Enhance({ entry, configured }: { entry: EntryResponseDto; configured: b
   // A stream left running would keep writing to a drawer that has moved on.
   useEffect(() => stop, []);
 
-  const start = async (run: AiEnhanceDto) => {
+  const start = async (run: AiEnhanceDto, previous?: Reply) => {
     stop();
     const controller = new AbortController();
     running.current = controller;
-    setReply({ run, text: '', status: 'streaming' });
+    setReply({ run, previous, text: '', status: 'streaming' });
     if (run.request !== undefined) setLastRequest(run.request);
     // A request is for one run, which now holds it.
     setRequest('');
@@ -89,6 +95,10 @@ function Enhance({ entry, configured }: { entry: EntryResponseDto; configured: b
   const discard = () => {
     stop();
     setReply(null);
+  };
+  const goBack = (failed: Reply, previous: Reply) => {
+    setReply(previous);
+    setFollowUp(failed.run.request ?? '');
   };
 
   return (
@@ -147,7 +157,7 @@ function Enhance({ entry, configured }: { entry: EntryResponseDto; configured: b
                 type="button"
                 className="drawer-action"
                 disabled={archived || apply.isPending || unsavedGuidance || followUp.trim() === ''}
-                onClick={() => void start({ request: followUp.trim(), draft: reply.text })}
+                onClick={() => void start({ request: followUp.trim(), draft: reply.text }, reply)}
               >
                 Refine
               </button>
@@ -165,8 +175,19 @@ function Enhance({ entry, configured }: { entry: EntryResponseDto; configured: b
               </button>
             ) : null}
             {reply.status === 'error' ? (
-              <button type="button" className="drawer-action" disabled={unsavedGuidance} onClick={() => void start(reply.run)}>
+              <button
+                type="button"
+                className="drawer-action"
+                disabled={unsavedGuidance}
+                onClick={() => void start(reply.run, reply.previous)}
+              >
                 Retry
+              </button>
+            ) : null}
+            {/* Asks nothing of the AI, so unsaved guidance does not stand in its way. */}
+            {reply.status === 'error' && reply.previous ? (
+              <button type="button" className="drawer-action" onClick={() => goBack(reply, reply.previous!)}>
+                Back to previous preview
               </button>
             ) : null}
             <button type="button" className="drawer-action" disabled={apply.isPending} onClick={discard}>
@@ -177,7 +198,7 @@ function Enhance({ entry, configured }: { entry: EntryResponseDto; configured: b
                 type="button"
                 className="drawer-action"
                 disabled={apply.isPending || unsavedGuidance}
-                onClick={() => void start(reply.run)}
+                onClick={() => void start(reply.run, reply.previous)}
               >
                 Regenerate
               </button>

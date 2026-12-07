@@ -181,6 +181,35 @@ describe('Refine', () => {
     await preview.findByText('Second');
     expect(sent[2]).toEqual({ request: 'Add a heading', draft: 'First' });
   });
+
+  const back = { name: 'Back to previous preview' };
+
+  it('can be backed out of when it fails, even after a Retry', async () => {
+    streams = [reply('First'), FAILED, FAILED, reply('Third')];
+    const { preview } = await enhanced();
+    await refine(preview, 'Add a heading');
+    await userEvent.click(await preview.findByRole('button', { name: 'Retry' }));
+    await userEvent.click(await preview.findByRole('button', back));
+
+    expect(preview.getByText('First')).toBeInTheDocument();
+    expect(preview.getByRole('button', { name: 'Apply' })).toBeEnabled();
+    expect(preview.queryByRole('alert')).not.toBeInTheDocument();
+    // The follow-up that failed is there to send again, or to change.
+    expect(preview.getByRole('textbox', followUp)).toHaveValue('Add a heading');
+
+    // What came back is the earlier run's reply, so Regenerate repeats that run.
+    await userEvent.click(preview.getByRole('button', { name: 'Regenerate' }));
+    await preview.findByText('Third');
+    expect(sent[3]).toEqual({});
+  });
+
+  it('leaves nothing to go back to when a first Enhance fails', async () => {
+    streams = [FAILED];
+    const { preview } = await enhanced('Be brief');
+    await preview.findByRole('button', { name: 'Retry' });
+
+    expect(preview.queryByRole('button', back)).not.toBeInTheDocument();
+  });
 });
 
 describe('Add request to guidance', () => {
