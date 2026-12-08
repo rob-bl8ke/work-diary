@@ -323,6 +323,20 @@ describe('Search index (HTTP)', () => {
       expect(res.body.total).toBe(2);
     });
 
+    it.each(['adr', 'plan'])('lists, finds and filters a hand-written file of the retired %s type', async (type) => {
+      const slug = '2025-01-01T0800-by-hand';
+      await writeEntry(slug, '2025-01-01T08:00', { frontmatter: [`type: ${type}`, 'title: Retry'] });
+
+      const app = await startApp();
+
+      const listed = await supertest(app.getHttpServer()).get('/api/entries').expect(200);
+      expect(listed.body).toMatchObject([{ slug, type }]);
+      expect(slugsOf(await find(app, { q: 'retry' }))).toEqual([slug]);
+      expect(slugsOf(await find(app, { type }))).toEqual([slug]);
+      const facets = await supertest(app.getHttpServer()).get('/api/facets').expect(200);
+      expect(facets.body.types).toEqual([{ value: type, count: 1 }]);
+    });
+
     it('ignores a date bound that is not a YYYY-MM-DD day', async () => {
       await writeEntry('2025-01-01T0800-note', '2025-01-01T08:00', { frontmatter: ['type: note', 'title: A'] });
 

@@ -10,8 +10,6 @@ import { TagEditor } from './TagEditor';
 
 const TYPES: { value: EntryType; label: string; key: string }[] = [
   { value: 'event', label: 'Event', key: 'e' },
-  { value: 'adr', label: 'ADR', key: 'a' },
-  { value: 'plan', label: 'Plan', key: 'p' },
   { value: 'note', label: 'Note', key: 'n' },
   { value: 'starter', label: 'Starter', key: 's' },
   { value: 'template', label: 'Template', key: 't' },
@@ -67,7 +65,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
     },
   });
 
-  // Focus starts on the type group so E/A/P/N/S/T work immediately; Tab moves on to the title.
+  // Focus starts on the type group so E/N/S/T work immediately; Tab moves on to the title.
   useEffect(() => typeRefs.current['note']?.focus(), []);
 
   // Nothing typed: just close. Otherwise ask first.
@@ -112,7 +110,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
     <div className="modal-backdrop">
       <form className="modal" role="dialog" aria-modal="true" aria-label="Quick capture" onSubmit={submit}>
         <fieldset className="capture-types">
-          <legend>Type (press E, A, P, N, S or T)</legend>
+          <legend>Type (press E, N, S or T)</legend>
           {TYPES.map((t) => (
             <label key={t.value}>
               <input

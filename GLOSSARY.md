@@ -12,7 +12,7 @@ Immutability covers what the event records, not how it is filed: its tags may ch
 
 A structured, living document purposefully composed and revisited over time. Examples: ADRs, implementation plans, architectural notes, decision histories. An artifact may have a lifecycle status and may reference the events it emerged from. Unlike events, artifacts evolve — they are edited, their status changes, and they may be snapshotted. An artifact that is finished with may be archived. One that should never have existed may be deleted, along with its snapshots, as long as no other entry references it.
 
-**Frontmatter type values**: `adr`, `plan`, `note`, `starter`, `template`, `snapshot`, or any custom string
+**Frontmatter type values**: `note`, `starter`, `template`, `snapshot`, or any custom string
 
 ## Archived
 
@@ -87,7 +87,7 @@ _Avoid_: service, category, label
 
 ## Slug
 
-The stable filename identifier for a note, derived from its creation date, time, and title: `YYYY-MM-DDTHHMM-kebab-title`. Example: `2026-10-02T1430-decided-on-react`. A long title is cut at a word boundary to at most 80 characters, a title with no Latin letters or digits becomes `untitled`, and a slug already taken gains `-2`, `-3`, …; the full title stays in the frontmatter. Used as the note's `id` value and as the reference key in cross-linking fields (`source-events`, `related-adrs`, `superseded-by`, `snapshot-of`) and in the file path of a Markdown link from one document's body to another. Slugs should not be changed after creation — renaming a file breaks all references to it.
+The stable filename identifier for a note, derived from its creation date, time, and title: `YYYY-MM-DDTHHMM-kebab-title`. Example: `2026-10-02T1430-decided-on-react`. A long title is cut at a word boundary to at most 80 characters, a title with no Latin letters or digits becomes `untitled`, and a slug already taken gains `-2`, `-3`, …; the full title stays in the frontmatter. Used as the note's `id` value and as the reference key in cross-linking fields (`source-events`, `snapshot-of`) and in the file path of a Markdown link from one document's body to another. Slugs should not be changed after creation — renaming a file breaks all references to it.
 
 ---
 

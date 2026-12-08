@@ -1,7 +1,7 @@
 import type { AiEnhanceDto, Delimiters } from '@work-diary/shared';
 
 /** The artifact types that can be enhanced. Events are immutable and snapshots are frozen. */
-export type EnhanceableType = 'adr' | 'plan' | 'note' | 'template' | 'starter';
+export type EnhanceableType = 'note' | 'starter' | 'template';
 
 // Applying a reply replaces the artifact's body with it, so it must be the whole body.
 const SHARED_RULES = `You are improving one artifact in a developer's work diary.
@@ -12,8 +12,6 @@ The linked source events are the log entries the artifact grew out of. Use them 
 
 // A template writes its placeholders with its own delimiters, so the model has to be told them.
 const TYPE_RULES: Record<EnhanceableType, string | ((delimiters: Delimiters) => string)> = {
-  adr: `The artifact is an architecture decision record. Identify any of the required sections ## Context, ## Decision and ## Consequences that are missing, and add them. Write content for sections that are empty or thin. If there is no ## Alternatives Considered section and the evidence shows other options, add one.`,
-  plan: `The artifact is an implementation plan. Identify unstated assumptions, missing steps, unclear ownership and unaddressed risks, and work them into a revised plan, expanding or restructuring it where that helps.`,
   note: `The artifact is a note. Improve the clarity and structure of its prose without changing what it says. Add a heading hierarchy if it has none. If the note is long, open it with a brief summary paragraph.`,
   template: ({ prefix, suffix }) => `The artifact is a template: a document with placeholders such as ${prefix}name${suffix}, opened by ${prefix} and closed by ${suffix}, that are filled in later. Improve the clarity and structure of its prose without changing what it says. Keep every placeholder exactly as written, including those inside code blocks: do not rename, remove, add or fill in any.`,
   starter: `The artifact is a starter: the outline that new notes begin as a copy of. Improve the outline itself: its headings, their order, and the prompts that say what belongs under each, adding sections that such a note would be missing. Do not fill it in: write no content that belongs to one particular note, and leave empty sections empty. Keep any text such as {{name}} exactly as written.`,

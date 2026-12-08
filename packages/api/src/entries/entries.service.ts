@@ -193,9 +193,6 @@ export class EntriesService {
     const extra: Record<string, unknown> = {};
     if (dto.status !== undefined) extra['status'] = dto.status;
     if (dto['source-events'] !== undefined) extra['source-events'] = dto['source-events'];
-    if (dto['related-adrs'] !== undefined) extra['related-adrs'] = dto['related-adrs'];
-    if (dto['decision-date'] !== undefined) extra['decision-date'] = dto['decision-date'];
-    if (dto['superseded-by'] !== undefined) extra['superseded-by'] = dto['superseded-by'];
     if (dto['snapshot-of'] !== undefined) extra['snapshot-of'] = dto['snapshot-of'];
     if (dto['snapshot-date'] !== undefined) extra['snapshot-date'] = dto['snapshot-date'];
     for (const field of DELIMITER_FIELDS) {

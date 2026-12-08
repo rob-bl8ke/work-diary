@@ -18,7 +18,7 @@ The [checklist](#checklist) at the end maps each criterion to a section.
 | `GET` | `/api/entries/:slug` | Reads one entry | `200` |
 | `PUT` | `/api/entries/:slug` | Updates frontmatter and body | `200` |
 | `DELETE` | `/api/entries/:slug` | Deletes one entry | `204` |
-| `POST` | `/api/ai/enhance/:slug` | Streams an AI revision of an `adr`, `plan`, `note`, `starter`, or `template`; changes no files | `200` |
+| `POST` | `/api/ai/enhance/:slug` | Streams an AI revision of a `note`, `starter`, or `template`; changes no files | `200` |
 
 The examples assume PowerShell 7 and two terminals, both in the repo root:
 
@@ -288,16 +288,16 @@ Expected, in order: `4`, `1`, `0`, `0`, `4`.
 
 Every word must match, and each is treated as the start of a word. Punctuation is not read as search syntax, so an odd query does not cause an error.
 
-## 5. The `links` table
+## 5. Indexed `source-events`
 
-No endpoint reads `links` yet, so query the database directly. This opens it read-only, so you can leave the API running. Run it from the repo root, where Node can find `better-sqlite3`.
+To see what was indexed, query the database directly. This opens it read-only, so you can leave the API running. Run it from the repo root, where Node can find `better-sqlite3`.
 
 ```powershell
 function Show-Links {
     @'
 const Database = require('better-sqlite3');
 const db = new Database(process.env.WD_DB, { readonly: true });
-console.table(db.prepare('SELECT artifact_slug, event_slug FROM links ORDER BY artifact_slug').all());
+console.table(db.prepare("SELECT source_slug AS artifact_slug, target_slug AS event_slug FROM refs WHERE kind = 'source-event' ORDER BY source_slug").all());
 db.close();
 '@ | node -
 }
@@ -352,39 +352,41 @@ $note | Format-List
 
 Expected: `201`, with `body : Remember the zebra.`
 
-### 6.3 ADR that cites two events
+### 6.3 Decision note that cites two events
 
 ```powershell
 $payload = @{
-    type            = 'adr'
+    type            = 'note'
     title           = 'Use Kafka Outbox for Domain Event Publishing'
     tags            = @('architecture', 'kafka')
     status          = 'proposed'
-    'decision-date' = '2026-11-30'
     'source-events' = @($seedEventSlug, $standup.slug)
     body            = "## Context`n`nWe need reliable publishing.`n`n## Decision`n`nUse the outbox pattern."
 } | ConvertTo-Json -Compress
 
 $status = curl.exe -sS -o $responseFile -w '%{http_code}' -X POST $base `
   -H "Content-Type: application/json" -d $payload
-"POST adr status: $status"
+"POST decision status: $status"
 
-$adr = Get-Content $responseFile -Raw | ConvertFrom-Json
-$adr.frontmatter | Format-List
+$decision = Get-Content $responseFile -Raw | ConvertFrom-Json
+$decision.frontmatter | Format-List
 ```
 
-Expected: `201`, with `status`, `decision-date`, and both `source-events` in the frontmatter.
+Expected: `201`, with `status` and both `source-events` in the frontmatter.
 
-### 6.4 Plan linked to the ADR
+### 6.4 Plan note that links to the decision
+
+A Markdown link in the body is how one document refers to another:
 
 ```powershell
+$decisionPath = "../../$($decision.slug.Substring(0, 4))/$($decision.slug.Substring(5, 2))/$($decision.slug).md"
+
 $payload = @{
-    type            = 'plan'
+    type            = 'note'
     title           = 'Consumer retry implementation'
     status          = 'draft'
-    'related-adrs'  = @($adr.slug)
     'source-events' = @($standup.slug)
-    body            = "1. Add retry policy.`n2. Add dead-letter handling."
+    body            = "Implements [the decision]($decisionPath).`n`n1. Add retry policy.`n2. Add dead-letter handling."
 } | ConvertTo-Json -Compress
 
 $status = curl.exe -sS -o $responseFile -w '%{http_code}' -X POST $base `
@@ -397,15 +399,15 @@ $plan.frontmatter | Format-List
 
 Expected: `201`.
 
-### 6.5 Snapshot of the ADR
+### 6.5 Snapshot of the decision note
 
 This sends `source-events` to show that a snapshot adds no links:
 
 ```powershell
 $payload = @{
     type            = 'snapshot'
-    title           = 'ADR at v2 ship'
-    'snapshot-of'   = $adr.slug
+    title           = 'Decision at v2 ship'
+    'snapshot-of'   = $decision.slug
     'snapshot-date' = '2026-11-30'
     'source-events' = @($standup.slug)
     body            = 'Frozen decision text goes here.'
@@ -435,14 +437,14 @@ Expected:
 
 - `14` entries.
 - The search finds the walkthrough note.
-- Five link rows: the earlier two, two for the new ADR, and one for the plan. The snapshot has none.
+- Five link rows: the earlier two, two for the decision note, and one for the plan note. The snapshot has none.
 
 ---
 
 ## 7. `GET /api/entries/:slug` — read entries
 
 ```powershell
-$standup.slug, $note.slug, $adr.slug, $plan.slug, $snapshot.slug | ForEach-Object {
+$standup.slug, $note.slug, $decision.slug, $plan.slug, $snapshot.slug | ForEach-Object {
     $status = curl.exe -sS -o $responseFile -w '%{http_code}' "$base/$_"
     "GET $_ -> $status"
 }
@@ -513,7 +515,7 @@ Expected: `zebra: 0` and `giraffe: 1`.
 
 ## 9. `DELETE /api/entries/:slug` — remove an entry
 
-Delete the note, then the plan:
+Delete the note, then the plan note:
 
 ```powershell
 $status = curl.exe -sS -o $responseFile -w '%{http_code}' -X DELETE "$base/$slug"
@@ -535,7 +537,7 @@ The index follows the deletes:
 Show-Links
 ```
 
-Expected: `12` entries, `giraffe: 0`, and four link rows. The plan's link is gone.
+Expected: `12` entries, `giraffe: 0`, and four link rows. The plan note's link is gone.
 
 ---
 
@@ -634,7 +636,7 @@ npm start
 
 Expected: the app starts, and the API terminal warns `AI is disabled: WORK_DIARY_AI_PROVIDER must be one of anthropic, openai, not none`.
 
-In the **test terminal**, create the entries this section uses. Each source event holds a fact that appears nowhere else, and the third event is linked to nothing:
+In the **test terminal**, create the entries this section uses. The decision note and, later, the plan note start from the seeded ADR and Plan starters, which give them their guidance. Each source event holds a fact that appears nowhere else, and the third event is linked to nothing:
 
 ```powershell
 function New-Entry([hashtable]$fields) {
@@ -660,8 +662,11 @@ $unrelated = New-Entry @{
     body  = 'The team moves to the Marigold room next week.'
 }
 
-$aiAdr = New-Entry @{
-    type            = 'adr'
+$starters = curl.exe -sS $base | ConvertFrom-Json | Where-Object type -eq 'starter'
+
+$aiDecision = New-Entry @{
+    type            = 'note'
+    starter         = ($starters | Where-Object title -eq 'ADR').slug
     title           = 'Publish order events reliably'
     'source-events' = @($outage.slug, $rejected.slug)
     body            = "## Context`n`nOrder events sometimes go missing. We will use a transactional outbox."
@@ -671,7 +676,7 @@ $aiAdr = New-Entry @{
 Ask for an enhancement:
 
 ```powershell
-curl.exe -sS -i -X POST "$api/ai/enhance/$($aiAdr.slug)"
+curl.exe -sS -i -X POST "$api/ai/enhance/$($aiDecision.slug)"
 ```
 
 Expected: `503 Service Unavailable` with the body `{"reason":"not_configured"}`. Everything else works as before.
@@ -747,13 +752,13 @@ function Invoke-Enhance([string]$entrySlug) {
 }
 ```
 
-Note the file's hash, then enhance the ADR:
+Note the file's hash, then enhance the decision note:
 
 ```powershell
-$adrFile = Join-Path $vault "$($aiAdr.slug.Substring(0, 4))\$($aiAdr.slug.Substring(5, 2))\$($aiAdr.slug).md"
-$before = (Get-FileHash $adrFile).Hash
+$decisionFile = Join-Path $vault "$($aiDecision.slug.Substring(0, 4))\$($aiDecision.slug.Substring(5, 2))\$($aiDecision.slug).md"
+$before = (Get-FileHash $decisionFile).Hash
 
-$result = Invoke-Enhance $aiAdr.slug
+$result = Invoke-Enhance $aiDecision.slug
 $result.Outcome
 $result.Reply
 ```
@@ -766,14 +771,14 @@ Expected:
 The endpoint only previews a revision, so the file is unchanged:
 
 ```powershell
-(Get-FileHash $adrFile).Hash -eq $before
+(Get-FileHash $decisionFile).Hash -eq $before
 ```
 
 Expected: `True`.
 
 ### 12.4 Check what the model was given and told
 
-First check `$result.Reply` from the ADR. These show that the whole artifact and its linked events reached the model, with the ADR instructions:
+First check `$result.Reply` from the decision note. These show that the whole artifact and its linked events reached the model, with the ADR starter's guidance:
 
 - It is a complete Markdown body: no frontmatter, no introduction or closing remark, and no code fence around the whole reply.
 - It keeps the transactional outbox decision.
@@ -787,11 +792,12 @@ $result.Reply -match 'Marigold'
 
 Expected: `False`.
 
-Now try the other two types. The plan leaves out ownership and risks. The note is rough, and also cites an event that does not exist:
+Now try a note with the Plan guidance, and one with none. The plan leaves out ownership and risks. The other note is rough, and also cites an event that does not exist:
 
 ```powershell
 $aiPlan = New-Entry @{
-    type            = 'plan'
+    type            = 'note'
+    starter         = ($starters | Where-Object title -eq 'Plan').slug
     title           = 'Roll out the outbox'
     'source-events' = @($outage.slug)
     body            = "1. Add an outbox table.`n2. Publish from it.`n3. Switch over."
@@ -822,8 +828,8 @@ These are refused before the provider is called, so they cost nothing:
 ```powershell
 $aiSnapshot = New-Entry @{
     type            = 'snapshot'
-    title           = 'Outbox ADR snapshot'
-    'snapshot-of'   = $aiAdr.slug
+    title           = 'Outbox decision snapshot'
+    'snapshot-of'   = $aiDecision.slug
     'snapshot-date' = '2026-11-30'
     body            = 'Frozen text.'
 }
@@ -923,10 +929,10 @@ Remove-Item Env:WD_DB -ErrorAction Ignore
 | #33 | `GET /api/entries` is ordered by date, newest first | 3.1 |
 | #33 | Search covers title, tags, and body, ranked by BM25 | 4.1 |
 | #33 | Search results include a snippet | 4.2 |
-| #33 | `links` is filled from `source-events` | 5, 6.6 |
+| #33 | Links are indexed from `source-events` | 5, 6.6 |
 | #34 | A configured provider, key, and model stream a server-sent event response | 12.3 |
 | #34 | The prompt includes the artifact's frontmatter and body, and the full text of linked source events | 12.4 (judged from the reply; exact contents are covered by the automated tests) |
-| #34 | System prompts differ for `adr`, `plan`, and `note` | 12.4 (judged from the replies) |
+| #34 | What the model is told depends on the artifact: here, on a note's guidance | 12.4 (judged from the replies) |
 | #34 | An `event` or `snapshot` returns `400` | 12.5 |
 | #34 | With no provider configured, `503` and `{"reason":"not_configured"}` | 12.1 |
 | #34 | Backend tests pass with a stand-in provider and make no real calls | 1 |

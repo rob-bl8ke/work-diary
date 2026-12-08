@@ -136,7 +136,7 @@ describe('Guidance', () => {
     expect(box.closest('details')).toHaveAttribute('open');
   });
 
-  it.each(['adr', 'plan', 'template', 'event', 'snapshot', 'runbook'])('is not offered on type %s', async (type) => {
+  it.each(['template', 'event', 'snapshot', 'runbook'])('is not offered on type %s', async (type) => {
     entries[SLUG].type = type;
     await open();
     if (type !== 'event' && type !== 'snapshot') await enhanceButton();

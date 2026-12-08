@@ -234,7 +234,7 @@ describe("placeholders in a template's read view", () => {
     await waitFor(() => expect(highlights.size).toBe(0));
   });
 
-  it.each(['note', 'event', 'adr', 'plan', 'snapshot'])('are not marked in a %s', async (type) => {
+  it.each(['note', 'event', 'starter', 'snapshot'])('are not marked in a %s', async (type) => {
     await open('Deploy {{svc}}', type);
 
     expect(screen.getByText('Deploy {{svc}}')).toBeVisible();

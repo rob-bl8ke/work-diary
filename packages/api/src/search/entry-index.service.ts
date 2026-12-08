@@ -54,7 +54,7 @@ const SCHEMA = `
   -- The table refs replaced, which an index from an older version still holds.
   DROP TABLE IF EXISTS links;
 
-  -- References written in frontmatter.
+  -- References written in source-events.
   DROP TABLE IF EXISTS refs;
   CREATE TABLE refs (
     source_path TEXT NOT NULL,
@@ -90,29 +90,16 @@ const SUMMARY_FIELDS = [
 const SUMMARY_COLUMNS = SUMMARY_FIELDS.map((field) => `entries.${field}`).join(', ');
 
 /**
- * What sort of reference an entry's frontmatter makes: one kind for each field that holds them,
- * except that an event's `source-events` have their own. Events are what gets cited, so these are
- * no citations and appear in no traceability view; they only stand in the way of a delete.
+ * What sort of reference an entry's `source-events` make. An event's have a kind of their own:
+ * events are what gets cited, so these are no citations and appear in no traceability view; they
+ * only stand in the way of a delete.
  */
-type ReferenceKind = 'source-event' | 'source-event-of-event' | 'related-adr' | 'superseded-by';
+type ReferenceKind = 'source-event' | 'source-event-of-event';
 
 const IS_SOURCE_EVENT = `refs.kind = '${'source-event' satisfies ReferenceKind}'`;
 
 /** Events and snapshots are no live artifacts. */
 const NON_ARTIFACT_TYPES = new Set(['event', 'snapshot']);
-
-/**
- * The references an entry's frontmatter makes. A snapshot makes none: it is a frozen copy whose
- * fields would repeat the live artifact's.
- */
-function references(entry: ParsedEntry): [ReferenceKind, string[]][] {
-  if (entry.type === 'snapshot') return [];
-  return [
-    [entry.type === 'event' ? 'source-event-of-event' : 'source-event', entry.sourceEvents],
-    ['related-adr', entry.relatedAdrs],
-    ['superseded-by', entry.supersededBy],
-  ];
-}
 
 /** How long after a watcher event a file is read again: longer than chokidar swallows repeats for. */
 const RESYNC_DELAY_MS = 100;
@@ -504,8 +491,10 @@ export class EntryIndexService implements OnApplicationBootstrap, OnModuleDestro
     const insertReference = this.db.prepare(
       'INSERT OR IGNORE INTO refs (source_path, source_slug, target_slug, kind) VALUES (?, ?, ?, ?)',
     );
-    for (const [kind, targets] of references(entry)) {
-      for (const target of targets) insertReference.run(indexPath, entry.slug, target, kind);
+    // A snapshot makes no references: it is a frozen copy whose field would repeat the live artifact's.
+    if (entry.type !== 'snapshot') {
+      const kind: ReferenceKind = entry.type === 'event' ? 'source-event-of-event' : 'source-event';
+      for (const target of entry.sourceEvents) insertReference.run(indexPath, entry.slug, target, kind);
     }
   }
 

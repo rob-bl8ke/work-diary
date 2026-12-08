@@ -102,7 +102,7 @@ describe('the tabs of a document', () => {
     expect(screen.getByRole('tabpanel', { name: 'Document' })).toHaveTextContent('Deploy {{svc}}');
   });
 
-  it.each(['note', 'event', 'adr', 'plan', 'snapshot'])('are absent for a %s, braces and all', async (type) => {
+  it.each(['note', 'event', 'starter', 'snapshot'])('are absent for a %s, braces and all', async (type) => {
     await open('Deploy {{svc}}', type);
 
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();

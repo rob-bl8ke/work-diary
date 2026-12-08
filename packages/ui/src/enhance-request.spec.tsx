@@ -104,7 +104,7 @@ async function refine(preview: Scope, request: string) {
 }
 
 describe('a request', () => {
-  it.each(['adr', 'plan', 'note', 'template', 'starter'])('can be typed on %s entries', async (t) => {
+  it.each(['note', 'starter', 'template'])('can be typed on %s entries', async (t) => {
     type = t;
     const panel = await open();
     expect(await panel.findByRole('textbox', box)).toBeEnabled();
@@ -251,7 +251,7 @@ describe('Add request to guidance', () => {
     expect(panel.queryByRole('button', add)).not.toBeInTheDocument();
   });
 
-  it.each(['starter', 'template', 'adr', 'plan'])('is not offered on a %s', async (t) => {
+  it.each(['starter', 'template', 'runbook'])('is not offered on a %s', async (t) => {
     type = t;
     const { panel, preview } = await enhanced('Be brief');
     await preview.findByRole('button', { name: 'Apply' });

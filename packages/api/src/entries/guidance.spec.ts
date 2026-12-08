@@ -118,7 +118,7 @@ describe('PUT /api/entries/:slug/guidance', () => {
     expect(await read()).toBe(before);
   });
 
-  it.each(['event', 'adr', 'plan', 'template', 'snapshot', 'runbook'])('refuses type %s with 400', async (type) => {
+  it.each(['event', 'template', 'snapshot', 'runbook'])('refuses type %s with 400', async (type) => {
     await write([`type: ${type}`, 'title: Incident']);
     const before = await read();
 

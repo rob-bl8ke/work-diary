@@ -72,7 +72,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   configured = true;
-  type = 'adr';
+  type = 'note';
   body = 'Live body';
   calls = [];
   snapshotTitles = [];
@@ -94,7 +94,7 @@ async function open() {
 }
 
 describe('Enhance button', () => {
-  it.each(['adr', 'plan', 'note', 'template'])('is offered on %s entries', async (t) => {
+  it.each(['note', 'starter', 'template'])('is offered on %s entries', async (t) => {
     type = t;
     const panel = await open();
     expect(await panel.findByRole('button', { name: 'Enhance' })).toBeEnabled();

@@ -5,8 +5,6 @@ import { parseMarkdown } from '../content-root/frontmatter';
 export interface ParsedEntry extends EntrySummaryDto {
   body: string;
   sourceEvents: string[];
-  relatedAdrs: string[];
-  supersededBy: string[];
   /** Slug of the artifact a snapshot freezes; '' otherwise. */
   snapshotOf: string;
 }
@@ -54,8 +52,6 @@ export function parseEntry(filePath: string, raw: string): ParsedEntry {
     archived: isArchived(data),
     body: content.trim(),
     sourceEvents: toList(data['source-events']),
-    relatedAdrs: toList(data['related-adrs']),
-    supersededBy: toList(data['superseded-by']),
     snapshotOf: toText(data['snapshot-of']),
   };
 }

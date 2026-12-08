@@ -1,6 +1,6 @@
 import type { DelimiterFields } from './delimiters';
 
-export type EntryType = 'event' | 'adr' | 'plan' | 'note' | 'template' | 'starter' | 'snapshot';
+export type EntryType = 'event' | 'note' | 'template' | 'starter' | 'snapshot';
 
 export interface BaseFrontmatter {
   id: string;
@@ -19,21 +19,6 @@ interface ArchivableFrontmatter extends BaseFrontmatter {
 
 export interface EventFrontmatter extends BaseFrontmatter {
   type: 'event';
-}
-
-export interface AdrFrontmatter extends ArchivableFrontmatter {
-  type: 'adr';
-  status?: string;
-  'decision-date'?: string;
-  'superseded-by'?: string;
-  'source-events'?: string[];
-}
-
-export interface PlanFrontmatter extends ArchivableFrontmatter {
-  type: 'plan';
-  status?: string;
-  'related-adrs'?: string[];
-  'source-events'?: string[];
 }
 
 /** The frontmatter field that holds an entry's guidance. */
@@ -82,8 +67,6 @@ export interface SnapshotFrontmatter extends BaseFrontmatter, DelimiterFields {
 
 export type EntryFrontmatter =
   | EventFrontmatter
-  | AdrFrontmatter
-  | PlanFrontmatter
   | NoteFrontmatter
   | TemplateFrontmatter
   | StarterFrontmatter
@@ -103,10 +86,7 @@ export interface CreateEntryDto extends DelimiterFields {
   starter?: string;
   // Type-specific optional fields
   status?: string;
-  'decision-date'?: string;
-  'superseded-by'?: string;
   'source-events'?: string[];
-  'related-adrs'?: string[];
   'snapshot-of'?: string;
   'snapshot-date'?: string;
 }

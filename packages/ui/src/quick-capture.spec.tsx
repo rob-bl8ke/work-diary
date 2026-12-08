@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -99,10 +99,22 @@ describe('quick capture', () => {
     expect(await openModal()).toBeInTheDocument();
   });
 
-  it('E, A, P, N, S, T pre-select the entry type', async () => {
+  it('offers Event, Note, Starter and Template, and no other types', async () => {
     await renderAt('/');
     await openModal();
-    for (const [key, name] of [['e', 'Event'], ['a', 'ADR'], ['p', 'Plan'], ['n', 'Note'], ['s', 'Starter'], ['t', 'Template']] as const) {
+    const types = within(screen.getByRole('group', { name: 'Type (press E, N, S or T)' }));
+    expect(types.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual([
+      'Event',
+      'Note',
+      'Starter',
+      'Template',
+    ]);
+  });
+
+  it('E, N, S, T pre-select the entry type', async () => {
+    await renderAt('/');
+    await openModal();
+    for (const [key, name] of [['e', 'Event'], ['n', 'Note'], ['s', 'Starter'], ['t', 'Template']] as const) {
       await userEvent.keyboard(key);
       expect(screen.getByRole('radio', { name })).toBeChecked();
     }

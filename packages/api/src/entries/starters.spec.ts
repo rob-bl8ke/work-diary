@@ -153,7 +153,7 @@ describe('Starters (HTTP)', () => {
       return res.body.message as string;
     }
 
-    it.each(['event', 'starter', 'template', 'plan'])('refuses a starter for type %s with 400', async (type) => {
+    it.each(['event', 'starter', 'template', 'runbook'])('refuses a starter for type %s with 400', async (type) => {
       await writeStarter();
 
       expect(await expectRefused({ type, starter: STARTER }, 400)).toContain('Only a note');

@@ -87,7 +87,7 @@ describe('POST /api/ai/enhance/:slug', () => {
   describe('with a provider', () => {
     it('streams each token as a server-sent event, then reports completion', async () => {
       await startApp(stubProvider('## Context\n\n', 'Because ', '"reasons".').provider);
-      const slug = await createEntry({ type: 'adr' });
+      const slug = await createEntry({ type: 'note' });
 
       const res = await enhance(slug).expect(200);
 
@@ -100,15 +100,16 @@ describe('POST /api/ai/enhance/:slug', () => {
       ]);
     });
 
-    it.each(['event', 'snapshot', 'runbook'])(
+    it.each(['event', 'snapshot', 'runbook', 'adr', 'plan'])(
       'refuses to enhance an entry of type %s with 400',
       async (type) => {
         const { provider, requests } = stubProvider('never');
         await startApp(provider);
         const slug = await createEntry({ type });
 
-        await enhance(slug).expect(400);
+        const res = await enhance(slug).expect(400);
 
+        expect(res.body.message).toBe('Only note, starter and template entries can be enhanced');
         expect(requests).toEqual([]);
       },
     );
@@ -131,7 +132,7 @@ describe('POST /api/ai/enhance/:slug', () => {
       await startApp(provider);
       await writeEntry('2025-01-01T0800-adopt-kafka', [
         '---',
-        'type: adr',
+        'type: note',
         'title: Adopt Kafka',
         'tags: [architecture]',
         'review-board: platform guild',
@@ -143,7 +144,7 @@ describe('POST /api/ai/enhance/:slug', () => {
       const { prompt } = await requestFor('2025-01-01T0800-adopt-kafka', requests);
 
       for (const line of [
-        'type: adr',
+        'type: note',
         'title: Adopt Kafka',
         'tags: [architecture]',
         'review-board: platform guild',
@@ -172,7 +173,7 @@ describe('POST /api/ai/enhance/:slug', () => {
       ]);
       await writeEntry('2025-01-03T0800-unrelated', ['Lunch order.']);
       const slug = await createEntry({
-        type: 'plan',
+        type: 'note',
         'source-events': ['2025-01-01T0800-outage', '2025-01-02T0800-standup'],
       });
 
@@ -226,8 +227,6 @@ describe('POST /api/ai/enhance/:slug', () => {
     });
 
     it.each([
-      ['adr', ['## Context', '## Decision', '## Consequences', '## Alternatives Considered']],
-      ['plan', ['unstated assumptions', 'missing steps', 'ownership', 'risks']],
       ['note', ['prose', 'heading hierarchy', 'summary']],
       ['template', ['prose', 'placeholder', 'exactly as written']],
       ['starter', ['outline', 'Do not fill it in']],
@@ -283,7 +282,6 @@ describe('POST /api/ai/enhance/:slug', () => {
       it.each([
         ['starter', 'Do not fill it in'],
         ['template', 'Keep every placeholder'],
-        ['adr', 'architecture decision record'],
       ])('leaves the %s instruction alone', async (type, rules) => {
         const system = await systemFor(type, `enhance-instruction: ${GUIDANCE}`);
 
@@ -389,11 +387,11 @@ describe('POST /api/ai/enhance/:slug', () => {
       await startApp(provider);
 
       const systems = new Set<string>();
-      for (const type of ['adr', 'plan', 'note', 'template', 'starter']) {
+      for (const type of ['note', 'template', 'starter']) {
         systems.add((await requestFor(await createEntry({ type }), requests)).system);
       }
 
-      expect(systems.size).toBe(5);
+      expect(systems.size).toBe(3);
     });
 
     it('returns 422 for an artifact whose frontmatter cannot be read', async () => {
@@ -555,7 +553,7 @@ describe('POST /api/ai/enhance/:slug', () => {
   describe('with no provider configured', () => {
     it('returns 503 with a machine-readable reason', async () => {
       await startApp();
-      const slug = await createEntry({ type: 'adr' });
+      const slug = await createEntry({ type: 'note' });
 
       const res = await enhance(slug).expect(503);
 

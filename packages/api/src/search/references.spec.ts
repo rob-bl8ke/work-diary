@@ -17,9 +17,8 @@ describe('Indexing references between entries', () => {
   let app: INestApplication;
 
   const EVENT = '2026-10-01T0900-first-event';
-  const OLD_ADR = '2026-10-02T1000-old-decision';
-  const NEW_ADR = '2026-10-03T1100-new-decision';
-  const OTHER_ADR = '2026-10-04T1200-other-decision';
+  const OLD_NOTE = '2026-10-02T1000-old-decision';
+  const NEW_NOTE = '2026-10-03T1100-new-decision';
 
   beforeEach(async () => {
     contentRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'work-diary-refs-'));
@@ -78,117 +77,66 @@ describe('Indexing references between entries', () => {
     }
   }
 
-  it('records each related ADR', async () => {
-    await writeEntry(NEW_ADR, ['type: adr', `related-adrs: [${OLD_ADR}, ${OTHER_ADR}]`]);
+  it('records nothing for `related-adrs` or `superseded-by`, which are no longer references', async () => {
+    await writeEntry(OLD_NOTE, ['type: note', `related-adrs: [${NEW_NOTE}]`, `superseded-by: ${NEW_NOTE}`]);
     await startApp();
 
-    expect(referencesFrom(NEW_ADR)).toEqual([
-      { kind: 'related-adr', target: OLD_ADR },
-      { kind: 'related-adr', target: OTHER_ADR },
-    ]);
+    expect(referencesFrom(OLD_NOTE)).toEqual([]);
   });
 
-  it('records what an entry is superseded by', async () => {
-    await writeEntry(OLD_ADR, ['type: adr', `superseded-by: ${NEW_ADR}`]);
+  it('records each source event', async () => {
+    await writeEntry(OLD_NOTE, ['type: note', `source-events: [${EVENT}, ${NEW_NOTE}]`]);
     await startApp();
 
-    expect(referencesFrom(OLD_ADR)).toEqual([{ kind: 'superseded-by', target: NEW_ADR }]);
-  });
-
-  it('records nothing for the empty fields a new ADR starts with', async () => {
-    await writeEntry(OLD_ADR, ['type: adr', "superseded-by: ''", 'related-adrs: []']);
-    await startApp();
-
-    expect(referencesFrom(OLD_ADR)).toEqual([]);
-  });
-
-  it('tells apart the kinds of reference to the same entry', async () => {
-    await writeEntry(EVENT, ['type: event']);
-    await writeEntry(OLD_ADR, [
-      'type: adr',
-      `source-events: [${EVENT}]`,
-      `related-adrs: [${NEW_ADR}]`,
-      `superseded-by: ${NEW_ADR}`,
-    ]);
-    await startApp();
-
-    expect(referencesFrom(OLD_ADR)).toEqual([
-      { kind: 'related-adr', target: NEW_ADR },
+    expect(referencesFrom(OLD_NOTE)).toEqual([
       { kind: 'source-event', target: EVENT },
-      { kind: 'superseded-by', target: NEW_ADR },
+      { kind: 'source-event', target: NEW_NOTE },
     ]);
   });
 
   it('records the source events of an event apart from citations', async () => {
-    await writeEntry(EVENT, [
-      'type: event',
-      `source-events: [${EVENT}]`,
-      `related-adrs: [${OLD_ADR}]`,
-      `superseded-by: ${NEW_ADR}`,
-    ]);
+    await writeEntry(EVENT, ['type: event', `source-events: [${EVENT}]`]);
     await startApp();
 
-    expect(referencesFrom(EVENT)).toEqual([
-      { kind: 'related-adr', target: OLD_ADR },
-      { kind: 'source-event-of-event', target: EVENT },
-      { kind: 'superseded-by', target: NEW_ADR },
-    ]);
+    expect(referencesFrom(EVENT)).toEqual([{ kind: 'source-event-of-event', target: EVENT }]);
   });
 
   it('records no frontmatter references for a snapshot, a frozen copy', async () => {
     const snapshot = '2026-10-05T1300-frozen';
-    await writeEntry(snapshot, [
-      'type: snapshot',
-      `snapshot-of: ${OLD_ADR}`,
-      `source-events: [${EVENT}]`,
-      `related-adrs: [${NEW_ADR}]`,
-      `superseded-by: ${NEW_ADR}`,
-    ]);
+    await writeEntry(snapshot, ['type: snapshot', `snapshot-of: ${OLD_NOTE}`, `source-events: [${EVENT}]`]);
     await startApp();
 
     expect(referencesFrom(snapshot)).toEqual([]);
   });
 
   it("keeps an event's `source-events` out of both traceability views", async () => {
-    await writeEntry(OLD_ADR, ['type: adr']);
-    await writeEntry(EVENT, ['type: event', `source-events: [${OLD_ADR}]`]);
+    await writeEntry(OLD_NOTE, ['type: note']);
+    await writeEntry(EVENT, ['type: event', `source-events: [${OLD_NOTE}]`]);
     await startApp();
 
     expect((await linksOf(EVENT)).sourceEvents).toEqual([]);
-    expect((await linksOf(OLD_ADR)).referencedIn).toEqual([]);
+    expect((await linksOf(OLD_NOTE)).referencedIn).toEqual([]);
   });
 
-  it('keeps related ADRs and superseded-by out of source events and backlinks', async () => {
-    await writeEntry(NEW_ADR, ['type: adr']);
-    await writeEntry(OLD_ADR, ['type: adr', `related-adrs: [${NEW_ADR}]`, `superseded-by: ${NEW_ADR}`]);
+  it('follows edits made outside the app, and removals', async () => {
+    await writeEntry(OLD_NOTE, ['type: note', `source-events: [${EVENT}]`]);
     await startApp();
 
-    expect((await linksOf(OLD_ADR)).sourceEvents).toEqual([]);
-    expect((await linksOf(NEW_ADR)).referencedIn).toEqual([]);
-  });
-
-  it('follows edits to either field made outside the app, and their removal', async () => {
-    await writeEntry(OLD_ADR, ['type: adr', `related-adrs: [${NEW_ADR}]`, `superseded-by: ${NEW_ADR}`]);
-    await startApp();
-
-    await writeEntry(OLD_ADR, ['type: adr', `related-adrs: [${OTHER_ADR}]`, `superseded-by: ${OTHER_ADR}`]);
+    await writeEntry(OLD_NOTE, ['type: note', `source-events: [${NEW_NOTE}]`]);
     await eventually(() =>
-      expect(referencesFrom(OLD_ADR)).toEqual([
-        { kind: 'related-adr', target: OTHER_ADR },
-        { kind: 'superseded-by', target: OTHER_ADR },
-      ]),
+      expect(referencesFrom(OLD_NOTE)).toEqual([{ kind: 'source-event', target: NEW_NOTE }]),
     );
 
-    await writeEntry(OLD_ADR, ['type: adr']);
-    await eventually(() => expect(referencesFrom(OLD_ADR)).toEqual([]));
+    await writeEntry(OLD_NOTE, ['type: note']);
+    await eventually(() => expect(referencesFrom(OLD_NOTE)).toEqual([]));
   });
 
   it('forgets the references of a deleted file', async () => {
-    await writeEntry(OLD_ADR, ['type: adr', `related-adrs: [${NEW_ADR}]`, `superseded-by: ${NEW_ADR}`]);
+    await writeEntry(OLD_NOTE, ['type: note', `source-events: [${EVENT}]`]);
     await startApp();
 
-    await fs.rm(fileOf(OLD_ADR));
+    await fs.rm(fileOf(OLD_NOTE));
 
-    await eventually(() => expect(referencesFrom(OLD_ADR)).toEqual([]));
+    await eventually(() => expect(referencesFrom(OLD_NOTE)).toEqual([]));
   });
 });

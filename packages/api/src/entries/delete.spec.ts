@@ -83,9 +83,7 @@ describe('Deleting an entry (HTTP)', () => {
     ['a source event of an event', () => writeEntry(OTHER, 'event', [`source-events: [${ADR}]`])],
     ['a body link from an artifact', () => writeEntry(OTHER, 'note', [], link(ADR))],
     ['a body link from an event', () => writeEntry(OTHER, 'event', [], link(ADR))],
-    ['a related ADR', () => writeEntry(OTHER, 'plan', [`related-adrs: [${ADR}]`])],
-    ['a superseded-by', () => writeEntry(OTHER, 'adr', [`superseded-by: ${ADR}`])],
-    ['an archived artifact', () => writeEntry(OTHER, 'adr', ['archived: true', `related-adrs: [${ADR}]`])],
+    ['an archived artifact', () => writeEntry(OTHER, 'note', ['archived: true'], link(ADR))],
   ];
 
   describe.each(references)('with %s referring to it', (_name, refer) => {
@@ -112,10 +110,19 @@ describe('Deleting an entry (HTTP)', () => {
   it('lists a referrer once, however many ways it refers, newest first', async () => {
     await writeEntry(ADR, 'adr');
     await writeEntry(EVENT, 'event', [], link(ADR));
-    await writeEntry(OTHER, 'adr', [`related-adrs: [${ADR}]`, `superseded-by: ${ADR}`], link(ADR));
+    await writeEntry(OTHER, 'note', [`source-events: [${ADR}]`], link(ADR));
     await startApp();
 
     expect(await referrersOf(ADR)).toEqual([OTHER, EVENT]);
+  });
+
+  it('is not blocked by the fields of the retired adr and plan types', async () => {
+    await writeEntry(ADR, 'note');
+    await writeEntry(OTHER, 'adr', [`related-adrs: [${ADR}]`, `superseded-by: ${ADR}`]);
+    await startApp();
+
+    expect(await referrersOf(ADR)).toEqual([]);
+    await remove(ADR).expect(204);
   });
 
   it('blocks deleting an event that an artifact cites', async () => {
@@ -128,8 +135,8 @@ describe('Deleting an entry (HTTP)', () => {
   });
 
   it('is not blocked by what the entry says of itself or what its own snapshots say', async () => {
-    await writeEntry(ADR, 'adr', [`related-adrs: [${ADR}]`, `source-events: [${ADR}]`], link(ADR));
-    await snapshotOf(SNAP, ADR, [`related-adrs: [${ADR}]`], link(ADR));
+    await writeEntry(ADR, 'adr', [`source-events: [${ADR}]`], link(ADR));
+    await snapshotOf(SNAP, ADR, [`source-events: [${ADR}]`], link(ADR));
     await startApp();
 
     expect(await check(ADR)).toEqual({ referrers: [], snapshotCount: 1 });
@@ -150,7 +157,7 @@ describe('Deleting an entry (HTTP)', () => {
   });
 
   it('deletes an artifact with all its snapshots, leaving none in the index', async () => {
-    await writeEntry(ADR, 'adr', [`related-adrs: [${OTHER}]`], link(OTHER));
+    await writeEntry(ADR, 'adr', [], link(OTHER));
     await snapshotOf(SNAP, ADR, [], link(OTHER));
     await snapshotOf(SNAP_2, ADR);
     await writeEntry(OTHER, 'note');

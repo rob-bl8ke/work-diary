@@ -68,6 +68,22 @@ describe('EntriesController (HTTP)', () => {
       expect(read.body.frontmatter).not.toHaveProperty('service');
     });
 
+    it('ignores the fields of the retired adr and plan types', async () => {
+      const retired = {
+        'decision-date': '2026-11-30',
+        'superseded-by': '2026-10-03T1100-newer',
+        'related-adrs': ['2026-10-03T1100-older'],
+      };
+      const res = await supertest(app.getHttpServer())
+        .post('/api/entries')
+        .send({ type: 'note', title: 'Decided', status: 'accepted', ...retired })
+        .expect(201);
+
+      const read = await supertest(app.getHttpServer()).get(`/api/entries/${res.body.slug}`).expect(200);
+      expect(read.body.frontmatter.status).toBe('accepted');
+      for (const field of Object.keys(retired)) expect(read.body.frontmatter).not.toHaveProperty(field);
+    });
+
     it('writes the body content when provided', async () => {
       const res = await supertest(app.getHttpServer())
         .post('/api/entries')

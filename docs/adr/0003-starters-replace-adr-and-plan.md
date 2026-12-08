@@ -1,6 +1,6 @@
 # Starters replace the `adr` and `plan` types
 
-What made an ADR or a plan different from a note was mostly how it began and how Enhance was to treat it. Both are things a user can write down, so they become data: a `starter` is an artifact whose body, tags and guidance (`enhance-instruction`) are copied once into a new `note`. An ADR is then a note started from an ADR starter, and any other recurring kind of note can be had the same way without a change to the app. The `adr` and `plan` types are retired; until they are removed they exist beside starters.
+What made an ADR or a plan different from a note was mostly how it began and how Enhance was to treat it. Both are things a user can write down, so they become data: a `starter` is an artifact whose body, tags and guidance (`enhance-instruction`) are copied once into a new `note`. An ADR is then a note started from an ADR starter, and any other recurring kind of note can be had the same way without a change to the app. The `adr` and `plan` types are retired.
 
 Two things are given up:
 

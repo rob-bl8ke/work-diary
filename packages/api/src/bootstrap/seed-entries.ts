@@ -33,7 +33,7 @@ provides fast full-text search. Git is the source of truth.
   that prompted it — demonstrating the cross-reference model.`,
 };
 
-/** The guidance repeats what Enhance instructs for the type each starter stands in for. */
+/** Recurring kinds of note: each one's guidance tells Enhance what the notes made from it are. */
 export const SEED_STARTERS = [
   {
     title: 'ADR',

@@ -103,7 +103,7 @@ describe('Template delimiters (HTTP)', () => {
   });
 
   describe('on other types', () => {
-    it.each(['event', 'adr', 'plan', 'note'])('are refused for a new %s and for an existing one', async (type) => {
+    it.each(['event', 'note', 'starter', 'runbook'])('are refused for a new %s and for an existing one', async (type) => {
       await http().post('/api/entries').send({ type, title: 'T', ...CUSTOM }).expect(400);
       const slug = await create(type);
 
