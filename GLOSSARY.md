@@ -40,7 +40,7 @@ _Avoid_: template, boilerplate, skeleton
 
 ## Guidance
 
-The saved instruction that tells AI Enhance what kind of note it is looking at. A note's guidance takes the place of the default note instruction; the rules shared by every Enhance still apply. A starter's guidance is meant for the notes made from it, so enhancing the starter itself ignores it. Only the user writes it: the AI never does.
+The saved instruction that tells AI Enhance what kind of note it is looking at. A note's guidance takes the place of the default note instruction; the rules shared by every Enhance still apply. A starter's guidance is meant for the notes made from it, so enhancing the starter itself ignores it. The AI never writes it: the user does, apart from what the starters seeded into a new diary come with.
 
 **Key field**: `enhance-instruction`, on notes and starters
 _Avoid_: prompt, instruction (in the UI)

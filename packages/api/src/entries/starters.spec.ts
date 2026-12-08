@@ -191,12 +191,14 @@ describe('Starters (HTTP)', () => {
     expect(found.items.map((e) => e.slug)).toEqual([slug]);
 
     const facets = (await http().get('/api/facets').expect(200)).body as FacetsDto;
-    expect(facets.types).toContainEqual({ value: 'starter', count: 1 });
+    // This one, and the two a new diary is seeded with.
+    expect(facets.types).toContainEqual({ value: 'starter', count: 3 });
 
     await http().post(`/api/entries/${slug}/snapshots`).send({ title: 'First cut' }).expect(201);
 
     await http().post(`/api/entries/${slug}/archive`).expect(200);
-    expect((await http().get('/api/search?type=starter').expect(200)).body.items).toEqual([]);
+    const unarchived = (await http().get('/api/search?type=starter').expect(200)).body as SearchResponseDto;
+    expect(unarchived.items.map((e) => e.slug)).not.toContain(slug);
 
     await http().delete(`/api/entries/${slug}`).expect(204);
     await http().get(`/api/entries/${slug}`).expect(404);

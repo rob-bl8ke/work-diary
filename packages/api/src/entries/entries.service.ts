@@ -166,6 +166,8 @@ export interface CreateOptions {
   now?: Date;
   /** Text the slug is derived from; defaults to the title. */
   slugTitle?: string;
+  /** The entry's own guidance; a create request can only get it from a starter. */
+  guidance?: string;
 }
 
 @Injectable()
@@ -200,7 +202,7 @@ export class EntriesService {
       if (!isUnsetDelimiter(dto[field])) extra[field] = dto[field];
     }
     assertDelimitersAllowed({ type: dto.type, ...extra }, extra, false);
-    const guidance = starter?.frontmatter[GUIDANCE_FIELD];
+    const guidance = options.guidance ?? starter?.frontmatter[GUIDANCE_FIELD];
     if (guidance !== undefined) extra[GUIDANCE_FIELD] = guidance;
 
     const body = dto.body ?? starter?.body ?? '';

@@ -5,12 +5,20 @@ import supertest from 'supertest';
 import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import type { AdrFrontmatter, EntryResponseDto } from '@work-diary/shared';
+import type { EntryResponseDto } from '@work-diary/shared';
 import { AppModule } from '../app.module';
 import { configureApp } from '../configure-app';
 
 const EVENT_SLUG = /^\d{4}-\d{2}-\d{2}T\d{4}-started-using-work-diary$/;
-const ADR_SLUG = /^\d{4}-\d{2}-\d{2}T\d{4}-adr-use-work-diary-for-decision-tracking$/;
+const DECISION_SLUG = /^\d{4}-\d{2}-\d{2}T\d{4}-adr-use-work-diary-for-decision-tracking$/;
+const ADR_STARTER_SLUG = /^\d{4}-\d{2}-\d{2}T\d{4}-adr$/;
+const PLAN_STARTER_SLUG = /^\d{4}-\d{2}-\d{2}T\d{4}-plan$/;
+
+// What Enhance instructs for the types the starters stand in for.
+const ADR_GUIDANCE =
+  'The artifact is an architecture decision record. Identify any of the required sections ## Context, ## Decision and ## Consequences that are missing, and add them. Write content for sections that are empty or thin. If there is no ## Alternatives Considered section and the evidence shows other options, add one.';
+const PLAN_GUIDANCE =
+  'The artifact is an implementation plan. Identify unstated assumptions, missing steps, unclear ownership and unaddressed risks, and work them into a revised plan, expanding or restructuring it where that helps.';
 
 describe('Bootstrap (app startup)', () => {
   let contentRoot: string;
@@ -41,20 +49,23 @@ describe('Bootstrap (app startup)', () => {
     return files.filter((f) => f.endsWith('.md')).map((f) => f.split(path.sep).join('/')).sort();
   }
 
-  /** Starts against the (empty) content root and returns both seeded entries as served by the API. */
-  async function startAndFetchSeeds(): Promise<{
-    event: EntryResponseDto;
-    adr: EntryResponseDto & { frontmatter: AdrFrontmatter };
-  }> {
+  /** Starts against the (empty) content root and returns the seeded entries as served by the API. */
+  async function startAndFetchSeeds() {
     const app = await startApp();
     const slugs = (await markdownFiles()).map((f) => path.basename(f, '.md'));
-    const fetchBySlug = async (pattern: RegExp) => {
+    const fetchBySlug = async (pattern: RegExp): Promise<EntryResponseDto> => {
       const slug = slugs.find((s) => pattern.test(s));
       expect(slug).toBeDefined();
       const res = await supertest(app.getHttpServer()).get(`/api/entries/${slug}`).expect(200);
       return res.body;
     };
-    return { event: await fetchBySlug(EVENT_SLUG), adr: await fetchBySlug(ADR_SLUG) };
+    return {
+      app,
+      event: await fetchBySlug(EVENT_SLUG),
+      decision: await fetchBySlug(DECISION_SLUG),
+      adrStarter: await fetchBySlug(ADR_STARTER_SLUG),
+      planStarter: await fetchBySlug(PLAN_STARTER_SLUG),
+    };
   }
 
   async function removeSeededEntries(): Promise<void> {
@@ -98,7 +109,7 @@ describe('Bootstrap (app startup)', () => {
 
       await startApp();
 
-      expect(await markdownFiles()).toHaveLength(4);
+      expect(await markdownFiles()).toHaveLength(6);
     });
   });
 
@@ -156,7 +167,7 @@ describe('Bootstrap (app startup)', () => {
 
       await startApp();
 
-      expect(await markdownFiles()).toHaveLength(2);
+      expect(await markdownFiles()).toHaveLength(4);
       const lines = await gitignoreLines();
       expect(occurrences(lines, '.work-diary/')).toBe(1);
       expect(occurrences(lines, '.env')).toBe(1);
@@ -197,28 +208,23 @@ describe('Bootstrap (app startup)', () => {
   });
 
   describe('seeding', () => {
-    it('creates exactly one event and one ADR in an empty content root', async () => {
-      const { event, adr } = await startAndFetchSeeds();
+    it('creates an event, a decision note and two starters in an empty content root', async () => {
+      const { event, decision, adrStarter, planStarter } = await startAndFetchSeeds();
 
-      expect(await markdownFiles()).toHaveLength(2);
+      expect(await markdownFiles()).toHaveLength(4);
       expect(event.frontmatter.type).toBe('event');
-      expect(adr.frontmatter.type).toBe('adr');
+      expect(decision.frontmatter.type).toBe('note');
+      expect(adrStarter.frontmatter.type).toBe('starter');
+      expect(planStarter.frontmatter.type).toBe('starter');
     });
 
-    it('links the ADR to the seeded event through source-events', async () => {
-      const { event, adr } = await startAndFetchSeeds();
-
-      expect(adr.frontmatter['source-events']).toEqual([event.slug]);
-    });
-
-    it('gives both entries valid base frontmatter dated at seeding time', async () => {
+    it('gives every entry valid base frontmatter dated at seeding time', async () => {
       const startedAt = new Date();
       startedAt.setSeconds(0, 0);
 
-      const { event, adr } = await startAndFetchSeeds();
+      const { event, decision, adrStarter, planStarter } = await startAndFetchSeeds();
 
-      for (const entry of [event, adr]) {
-        const { frontmatter, slug } = entry;
+      for (const { frontmatter, slug } of [event, decision, adrStarter, planStarter]) {
         expect(frontmatter.id).toBe(slug);
         expect(frontmatter.date).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
         expect(slug.startsWith(frontmatter.date.replace(':', ''))).toBe(true);
@@ -229,20 +235,53 @@ describe('Bootstrap (app startup)', () => {
       }
       expect(event.frontmatter.title).toBe('Started using work-diary');
       expect(event.frontmatter.tags).toEqual(['setup']);
-      expect(adr.frontmatter.title).toBe('ADR: Use work-diary to track architectural decisions');
-      expect(adr.frontmatter.tags).toEqual(['tooling', 'process']);
+      expect(event.body).toContain('Decided to start using work-diary');
     });
 
-    it('fills in the ADR lifecycle fields and body sections', async () => {
-      const { event, adr } = await startAndFetchSeeds();
+    it('seeds the example decision as a note tagged adr that cites the event', async () => {
+      const { event, decision } = await startAndFetchSeeds();
 
-      expect(adr.frontmatter.status).toBe('accepted');
-      expect(adr.frontmatter['decision-date']).toBe(adr.frontmatter.date.slice(0, 10));
-      expect(adr.frontmatter['superseded-by']).toBe('');
-      expect(adr.body).toContain('## Context');
-      expect(adr.body).toContain('## Decision');
-      expect(adr.body).toContain('## Consequences');
-      expect(event.body).toContain('Decided to start using work-diary');
+      expect(decision.frontmatter).toMatchObject({
+        title: 'ADR: Use work-diary to track architectural decisions',
+        tags: ['adr', 'tooling', 'process'],
+        'source-events': [event.slug],
+      });
+      for (const field of ['status', 'decision-date', 'superseded-by', 'enhance-instruction']) {
+        expect(decision.frontmatter).not.toHaveProperty(field);
+      }
+      expect(decision.body).toContain('## Context');
+      expect(decision.body).toContain('## Decision');
+      expect(decision.body).toContain('## Consequences');
+    });
+
+    it('seeds ADR and Plan starters holding an outline, a tag and guidance', async () => {
+      const { adrStarter, planStarter } = await startAndFetchSeeds();
+
+      expect(adrStarter.frontmatter).toMatchObject({
+        title: 'ADR',
+        tags: ['adr'],
+        'enhance-instruction': ADR_GUIDANCE,
+      });
+      expect(adrStarter.body).toBe('## Context\n\n## Decision\n\n## Consequences\n\n## Alternatives Considered');
+      expect(planStarter.frontmatter).toMatchObject({
+        title: 'Plan',
+        tags: ['plan'],
+        'enhance-instruction': PLAN_GUIDANCE,
+      });
+      expect(planStarter.body).toBe('## Goal\n\n## Steps\n\n## Risks');
+    });
+
+    it("gives a note created from the seeded ADR starter its headings, tag and guidance", async () => {
+      const { app, adrStarter } = await startAndFetchSeeds();
+
+      const { body: note } = await supertest(app.getHttpServer())
+        .post('/api/entries')
+        .send({ type: 'note', title: 'Use a queue', starter: adrStarter.slug })
+        .expect(201);
+
+      expect(note.body).toBe(adrStarter.body);
+      expect(note.frontmatter.tags).toEqual(['adr']);
+      expect(note.frontmatter['enhance-instruction']).toBe(ADR_GUIDANCE);
     });
 
     it('creates the content root when it does not exist', async () => {
@@ -253,7 +292,7 @@ describe('Bootstrap (app startup)', () => {
       try {
         await startApp();
 
-        expect(await markdownFiles()).toHaveLength(2);
+        expect(await markdownFiles()).toHaveLength(4);
       } finally {
         // Hand the temp directory back to afterEach so all of it is removed.
         contentRoot = parent;

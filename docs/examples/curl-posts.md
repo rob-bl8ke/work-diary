@@ -6,6 +6,7 @@ This walkthrough checks, by hand, the acceptance criteria of the issues built so
 - [#32](https://github.com/rob-bl8ke/work-diary/issues/32): bootstrap and first-run seeding
 - [#33](https://github.com/rob-bl8ke/work-diary/issues/33): SQLite FTS5 index and search endpoint
 - [#34](https://github.com/rob-bl8ke/work-diary/issues/34): AI Enhance over server-sent events, against a real model. Its configuration differs from the issue's acceptance criteria; see [this comment](https://github.com/rob-bl8ke/work-diary/issues/34#issuecomment-7307073454).
+- [#86](https://github.com/rob-bl8ke/work-diary/issues/86): ADR and Plan starters in a new diary. It replaces the seeded ADR of #32 with a note.
 
 The [checklist](#checklist) at the end maps each criterion to a section.
 
@@ -114,32 +115,42 @@ Test-Path $db
 
 Expected: `True`. The database is at `<content root>\.work-diary\index.db`.
 
-### 2.2 One event and one ADR were seeded
+### 2.2 Four entries were seeded
 
 ```powershell
 $seeded = curl.exe -sS $base | ConvertFrom-Json
 $seeded | Format-Table type, slug, title
 
 $seedEventSlug = ($seeded | Where-Object type -eq 'event').slug
-$seedAdrSlug = ($seeded | Where-Object type -eq 'adr').slug
+$adrStarterSlug = ($seeded | Where-Object title -eq 'ADR').slug
 ```
 
-Expected: exactly two rows, one `event` and one `adr`.
+Expected: exactly four rows:
 
-Read both files and check their frontmatter:
+| `type` | `title` |
+|---|---|
+| `event` | Started using work-diary |
+| `note` | ADR: Use work-diary to track architectural decisions |
+| `starter` | ADR |
+| `starter` | Plan |
+
+Read the files and check their frontmatter and bodies:
 
 ```powershell
 $seeded | ForEach-Object {
     $entry = curl.exe -sS "$base/$($_.slug)" | ConvertFrom-Json
     "--- $($entry.slug)"
     $entry.frontmatter | Format-List
+    $entry.body
 }
 ```
 
 Expected:
 
-- Both have `id`, `date`, `type`, `title`, `tags`, and `author`. `author` is empty.
-- The ADR's `source-events` contains the event's slug.
+- All have `id`, `date`, `type`, `title`, `tags`, and `author`. `author` is empty.
+- The note is tagged `adr`, and its `source-events` contains the event's slug.
+- The starters are tagged `adr` and `plan`, and each has an `enhance-instruction`.
+- The ADR starter's body is the headings Context, Decision, Consequences, and Alternatives Considered. The Plan starter's is Goal, Steps, and Risks.
 
 ### 2.3 `.gitignore` protects the index and the API key
 
@@ -156,6 +167,25 @@ Expected:
 ```
 
 When the vault is inside a Git repository, the API appends to the nearest `.gitignore` in that repository instead.
+
+### 2.4 A note from the ADR starter
+
+This creates a note, shows it, and deletes it again, so that later counts are not affected:
+
+```powershell
+$payload = @{ type = 'note'; title = 'From the ADR starter'; starter = $adrStarterSlug } | ConvertTo-Json -Compress
+$started = curl.exe -sS -X POST $base -H "Content-Type: application/json" -d $payload | ConvertFrom-Json
+$started.frontmatter | Format-List
+$started.body
+
+curl.exe -sS -o NUL -w 'DELETE: %{http_code}\n' -X DELETE "$base/$($started.slug)"
+```
+
+Expected:
+
+- The note is tagged `adr` and has the starter's `enhance-instruction`.
+- The body is the headings `## Context`, `## Decision`, `## Consequences`, and `## Alternatives Considered`.
+- `DELETE: 204`.
 
 ## 3. Index existing files at startup
 
@@ -193,7 +223,7 @@ New-Fixture '2026-01-06T0900-quiet-day' `
 (curl.exe -sS $base | ConvertFrom-Json).Count
 ```
 
-Expected: `2`. Files created outside the API are not indexed while it is running.
+Expected: `4`. Files created outside the API are not indexed while it is running.
 
 **Restart the app:** in the **API terminal**, press `Ctrl+C`, then run:
 
@@ -213,8 +243,8 @@ $all | Format-Table slug, type, title
 
 Expected:
 
-- `7` entries: the two seeded ones and five hand-made ones. The restart did not seed again.
-- The seeded pair comes first. The hand-made files follow from `06` January down to `01` January. The seeded pair shares a date, so those two are ordered by slug.
+- `9` entries: the four seeded ones and five hand-made ones. The restart did not seed again.
+- The seeded four come first. The hand-made files follow from `06` January down to `01` January. The seeded four share a date, so they are ordered by slug.
 
 ## 4. `GET /api/search?q=` — full-text search
 
@@ -226,7 +256,7 @@ Search-Diary 'hello' | Format-Table slug, title
 
 Expected:
 
-- Four results. `quiet-day` and the two seeded entries are absent.
+- Four results. `quiet-day` and the seeded entries are absent.
 - The matches cover the title, tags, and body.
 - `retry-notes` is first although it is the oldest, because it is short and mentions `hello` three times.
 - `long-report` is last although it is the newest match, because it mentions `hello` once in a long body. This order comes from BM25, not from dates.
@@ -281,7 +311,7 @@ Expected: two rows, both created during startup indexing:
 | `artifact_slug` | `event_slug` |
 |---|---|
 | `2026-01-05T0900-long-report` | `2026-01-06T0900-quiet-day` |
-| the seeded ADR's slug | the seeded event's slug |
+| the seeded note's slug | the seeded event's slug |
 
 Section 6 checks links created through the API.
 
@@ -403,7 +433,7 @@ Show-Links
 
 Expected:
 
-- `12` entries.
+- `14` entries.
 - The search finds the walkthrough note.
 - Five link rows: the earlier two, two for the new ADR, and one for the plan. The snapshot has none.
 
@@ -505,7 +535,7 @@ The index follows the deletes:
 Show-Links
 ```
 
-Expected: `10` entries, `giraffe: 0`, and four link rows. The plan's link is gone.
+Expected: `12` entries, `giraffe: 0`, and four link rows. The plan's link is gone.
 
 ---
 
@@ -574,7 +604,7 @@ Wait for it to start. Then, in the **test terminal**:
 Get-Content (Join-Path $vault '.gitignore')
 ```
 
-Expected: `2` entries, and `.gitignore` is unchanged, with one `.work-diary/` line and one `.env` line.
+Expected: `4` entries, and `.gitignore` is unchanged, with one `.work-diary/` line and one `.env` line.
 
 ---
 
@@ -883,7 +913,7 @@ Remove-Item Env:WD_DB -ErrorAction Ignore
 | #31 | `ui` and `api` both import the shared DTOs | 1 (build and typecheck) |
 | #31 | `.env.example` lists the variables | Read [.env.example](../../.env.example) |
 | #31, #33 | Backend HTTP tests pass against a temporary content root | 1 |
-| #32 | An empty vault gets one event and one ADR, linked by `source-events` | 2.2 |
+| #32, #86 | An empty vault gets an event, a note citing it through `source-events`, and ADR and Plan starters | 2.2 |
 | #32 | Seeded entries have valid base frontmatter | 2.2 |
 | #32 | A populated vault is not seeded again | 3.1 |
 | #32 | `.work-diary/` and `.env` are added to `.gitignore` | 2.3 |
@@ -900,3 +930,4 @@ Remove-Item Env:WD_DB -ErrorAction Ignore
 | #34 | An `event` or `snapshot` returns `400` | 12.5 |
 | #34 | With no provider configured, `503` and `{"reason":"not_configured"}` | 12.1 |
 | #34 | Backend tests pass with a stand-in provider and make no real calls | 1 |
+| #86 | A note created from the seeded ADR starter has its headings, tag, and guidance | 2.4 |

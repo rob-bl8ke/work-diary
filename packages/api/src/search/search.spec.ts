@@ -606,7 +606,7 @@ describe('Search index (HTTP)', () => {
     it('includes the entries seeded on first run', async () => {
       const app = await startApp();
 
-      expect(await listSlugs(app)).toHaveLength(2);
+      expect(await listSlugs(app)).toHaveLength(4);
     });
 
     it('drops entries whose files were removed since the previous start', async () => {

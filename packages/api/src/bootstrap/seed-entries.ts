@@ -6,10 +6,10 @@ architectural decisions. The vault lives in this git repository;
 work-diary runs locally and reads/writes markdown files directly.`,
 };
 
-export const SEED_ADR = {
+export const SEED_DECISION = {
   title: 'ADR: Use work-diary to track architectural decisions',
   slugTitle: 'ADR: Use work-diary for decision tracking',
-  tags: ['tooling', 'process'],
+  tags: ['adr', 'tooling', 'process'],
   body: `## Context
 
 A lightweight system is needed for recording architectural decisions,
@@ -32,3 +32,29 @@ provides fast full-text search. Git is the source of truth.
 - The \`source-events\` field links this decision back to the log entry
   that prompted it — demonstrating the cross-reference model.`,
 };
+
+/** The guidance repeats what Enhance instructs for the type each starter stands in for. */
+export const SEED_STARTERS = [
+  {
+    title: 'ADR',
+    tags: ['adr'],
+    body: `## Context
+
+## Decision
+
+## Consequences
+
+## Alternatives Considered`,
+    guidance: `The artifact is an architecture decision record. Identify any of the required sections ## Context, ## Decision and ## Consequences that are missing, and add them. Write content for sections that are empty or thin. If there is no ## Alternatives Considered section and the evidence shows other options, add one.`,
+  },
+  {
+    title: 'Plan',
+    tags: ['plan'],
+    body: `## Goal
+
+## Steps
+
+## Risks`,
+    guidance: `The artifact is an implementation plan. Identify unstated assumptions, missing steps, unclear ownership and unaddressed risks, and work them into a revised plan, expanding or restructuring it where that helps.`,
+  },
+];
