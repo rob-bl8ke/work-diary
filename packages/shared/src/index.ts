@@ -34,6 +34,15 @@ export function isGuided(type: unknown): boolean {
   return type === 'note' || type === 'starter';
 }
 
+const ENHANCEABLE_TYPES = ['note', 'starter', 'template'] as const;
+
+/** The artifact types AI Enhance takes. Events are immutable, snapshots frozen, and a custom type unknown to it. */
+export type EnhanceableType = (typeof ENHANCEABLE_TYPES)[number];
+
+export function isEnhanceable(type: unknown): type is EnhanceableType {
+  return (ENHANCEABLE_TYPES as readonly unknown[]).includes(type);
+}
+
 /** The entry's guidance, trimmed; '' where it has none, or a hand-written file holds something that is not text. */
 export function guidanceOf(frontmatter: object): string {
   const value = (frontmatter as Guided)[GUIDANCE_FIELD];

@@ -139,7 +139,7 @@ describe('Guidance', () => {
   it.each(['template', 'event', 'snapshot', 'runbook'])('is not offered on type %s', async (type) => {
     entries[SLUG].type = type;
     await open();
-    if (type !== 'event' && type !== 'snapshot') await enhanceButton();
+    if (type === 'template') await enhanceButton();
 
     expect(drawer().queryByRole('textbox', { name: 'Guidance' })).not.toBeInTheDocument();
   });

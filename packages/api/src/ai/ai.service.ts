@@ -6,13 +6,13 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { delimitersOf, guidanceOf, type AiEnhanceDto, type AiNotConfiguredDto } from '@work-diary/shared';
+import { delimitersOf, guidanceOf, isEnhanceable, type AiEnhanceDto, type AiNotConfiguredDto } from '@work-diary/shared';
 import { parseMarkdown } from '../content-root/frontmatter';
 import { EntriesService } from '../entries/entries.service';
 import { parseEntry } from '../search/parse-entry';
 import { AI_PROVIDER, type AiProvider } from './ai-provider';
 import { withIdleTimeout } from './idle-timeout';
-import { isEnhanceable, systemPrompt, userPrompt, type SourceEvent } from './prompts';
+import { systemPrompt, userPrompt, type SourceEvent } from './prompts';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 

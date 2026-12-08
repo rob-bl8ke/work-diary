@@ -1,18 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { isGuided, type AiEnhanceDto, type EntryResponseDto } from '@work-diary/shared';
+import { isEnhanceable, isGuided, type AiEnhanceDto, type EntryResponseDto } from '@work-diary/shared';
 import { createSnapshot, fetchAiStatus, fetchEntry, saveEntry, streamEnhance } from './api';
 import { rereadRefused } from './entryWrites';
 import { AddRequestToGuidance, Guidance, useUnsavedGuidance } from './Guidance';
 
 const NOT_CONFIGURED_HINT = 'Configure AI in .env to enable';
 
-/** The drawer's AI section for a live artifact: its guidance, where it has any, and Enhance. */
+/** The drawer's AI section for a live artifact that can be enhanced: its guidance, where it has any, and Enhance. */
 export function AiSection({ entry }: { entry: EntryResponseDto }) {
   const status = useQuery({ queryKey: ['ai-status'], queryFn: fetchAiStatus });
   const guided = isGuided(entry.frontmatter.type);
-  // Guidance needs no provider, so does not wait to hear of one.
-  if (!guided && !status.isSuccess) return null;
+  // The API would refuse any other type. Guidance needs no provider, so does not wait to hear of one.
+  if (!isEnhanceable(entry.frontmatter.type) || (!guided && !status.isSuccess)) return null;
 
   return (
     <section aria-labelledby="drawer-ai">

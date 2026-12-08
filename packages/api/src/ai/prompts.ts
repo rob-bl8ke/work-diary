@@ -1,7 +1,4 @@
-import type { AiEnhanceDto, Delimiters } from '@work-diary/shared';
-
-/** The artifact types that can be enhanced. Events are immutable and snapshots are frozen. */
-export type EnhanceableType = 'note' | 'starter' | 'template';
+import type { AiEnhanceDto, Delimiters, EnhanceableType } from '@work-diary/shared';
 
 // Applying a reply replaces the artifact's body with it, so it must be the whole body.
 const SHARED_RULES = `You are improving one artifact in a developer's work diary.
@@ -16,10 +13,6 @@ const TYPE_RULES: Record<EnhanceableType, string | ((delimiters: Delimiters) => 
   template: ({ prefix, suffix }) => `The artifact is a template: a document with placeholders such as ${prefix}name${suffix}, opened by ${prefix} and closed by ${suffix}, that are filled in later. Improve the clarity and structure of its prose without changing what it says. Keep every placeholder exactly as written, including those inside code blocks: do not rename, remove, add or fill in any.`,
   starter: `The artifact is a starter: the outline that new notes begin as a copy of. Improve the outline itself: its headings, their order, and the prompts that say what belongs under each, adding sections that such a note would be missing. Do not fill it in: write no content that belongs to one particular note, and leave empty sections empty. Keep any text such as {{name}} exactly as written.`,
 };
-
-export function isEnhanceable(type: string): type is EnhanceableType {
-  return Object.prototype.hasOwnProperty.call(TYPE_RULES, type);
-}
 
 const DRAFT_RULE = `The <draft> is a revision of the artifact's body that you proposed and the user has not applied. Revise the <draft> rather than starting again from the artifact's body.`;
 

@@ -100,7 +100,7 @@ describe('Enhance button', () => {
     expect(await panel.findByRole('button', { name: 'Enhance' })).toBeEnabled();
   });
 
-  it.each(['event', 'snapshot'])('is absent on %s entries', async (t) => {
+  it.each(['event', 'snapshot', 'runbook', 'adr', 'plan'])('is absent on %s entries', async (t) => {
     type = t;
     const panel = await open();
     await panel.findByRole('heading', { name: 'Context' });

@@ -251,7 +251,7 @@ describe('Add request to guidance', () => {
     expect(panel.queryByRole('button', add)).not.toBeInTheDocument();
   });
 
-  it.each(['starter', 'template', 'runbook'])('is not offered on a %s', async (t) => {
+  it.each(['starter', 'template'])('is not offered on a %s', async (t) => {
     type = t;
     const { panel, preview } = await enhanced('Be brief');
     await preview.findByRole('button', { name: 'Apply' });

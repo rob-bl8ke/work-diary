@@ -70,7 +70,7 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
-  stored = entry('adr');
+  stored = entry('note');
   archivePosts = [];
   searches = [];
   requests = { entry: 0, links: 0, facets: 0, library: 0, picker: 0 };
@@ -115,7 +115,7 @@ describe('archiving from the document', () => {
   });
 
   it('unarchives from the banner', async () => {
-    stored = entry('adr', true);
+    stored = entry('note', true);
     await renderAt();
 
     await userEvent.click(within(await findBanner()).getByRole('button', { name: 'Unarchive' }));
@@ -126,7 +126,7 @@ describe('archiving from the document', () => {
   });
 
   it('unarchives from the ⋯ menu', async () => {
-    stored = entry('adr', true);
+    stored = entry('note', true);
     await renderAt();
     await findBanner();
 
@@ -251,7 +251,7 @@ describe('an archived artifact is read-only', () => {
 
   /** The artifact, with a tag, so that there is one to remove. */
   function tagged(archived: boolean) {
-    const made = entry('adr', archived);
+    const made = entry('note', archived);
     made.frontmatter.tags = ['kafka'];
     return made;
   }
