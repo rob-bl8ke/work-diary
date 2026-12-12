@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -17,7 +17,9 @@ let type: string;
 let body: string;
 /** The sources the app asked to have drawn. */
 let asked: string[];
-let answer: (source: string) => PlantUmlRenderDto;
+/** The whole of each request, which says what was consented to. */
+let requests: RenderPlantUmlDto[];
+let answer: (source: string, consent?: string) => PlantUmlRenderDto;
 
 // Draws a picture that names its source, so a test can tell which diagram it is looking at.
 const draw = (source: string): PlantUmlRenderDto => ({
@@ -38,15 +40,17 @@ const server = setupServer(
     }),
   ),
   http.post('/api/plantuml/svg', async ({ request }) => {
-    const { source } = (await request.json()) as RenderPlantUmlDto;
-    asked.push(source);
-    return HttpResponse.json(answer(source));
+    const sent = (await request.json()) as RenderPlantUmlDto;
+    requests.push(sent);
+    asked.push(sent.source);
+    return HttpResponse.json(answer(sent.source, sent.consent));
   }),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   type = 'note';
   asked = [];
+  requests = [];
   answer = draw;
 });
 afterEach(() => server.resetHandlers());
@@ -63,7 +67,7 @@ async function renderEntry() {
   );
   await router.load();
   await screen.findByRole('heading', { name: 'Notes' });
-  return user;
+  return Object.assign(user, { router });
 }
 
 const fence = (source: string, language = 'plantuml') => '```' + language + '\n' + source + '\n```';
@@ -144,5 +148,141 @@ describe('PlantUML diagrams in the reading view', () => {
     await screen.findByRole('textbox', { name: 'Editor' });
 
     expect(await image()).toBeInTheDocument();
+  });
+});
+
+const PUBLIC = 'https://plantuml.example.com/plantuml';
+const BUTTON = { name: 'Send and draw diagram' };
+const sendButton = () => screen.findByRole('button', BUTTON);
+const consents = () => requests.flatMap(({ consent }) => consent ?? []);
+
+// As the API answers in ask mode: nothing is drawn until consent names the destination.
+const askFirst = (_source: string, consent?: string): PlantUmlRenderDto =>
+  consent === PUBLIC
+    ? { outcome: 'rendered', svg: '<svg xmlns="http://www.w3.org/2000/svg" />', sentTo: PUBLIC }
+    : { outcome: 'consent-needed', destination: PUBLIC };
+
+describe('PlantUML diagrams drawn elsewhere', () => {
+  beforeEach(() => {
+    answer = askFirst;
+    body = fence(SEQUENCE);
+  });
+
+  it('shows the source and where it would be sent, and waits for the reader', async () => {
+    await renderEntry();
+
+    expect(await sendButton()).not.toHaveFocus();
+    expect(screen.getByText(PUBLIC).closest('p')).toHaveTextContent(
+      `To draw this diagram, its full source will be sent to ${PUBLIC}.`,
+    );
+    expect(shownSource()).toBe(SEQUENCE);
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: PUBLIC })).not.toBeInTheDocument();
+    expect(consents()).toEqual([]);
+  });
+
+  it('draws once the reader agrees, and says it was drawn elsewhere', async () => {
+    const user = await renderEntry();
+
+    await user.click(await sendButton());
+
+    expect(await image()).toBeInTheDocument();
+    expect(screen.getByText(`Rendered remotely by ${PUBLIC}`)).toBeInTheDocument();
+    expect(consents()).toEqual([PUBLIC]);
+  });
+
+  it('keeps keyboard focus on the diagram once the button is gone', async () => {
+    const user = await renderEntry();
+    const button = await sendButton();
+
+    button.focus();
+    await user.keyboard('{Enter}');
+    await image();
+
+    expect(document.querySelector('.diagram')).toHaveFocus();
+  });
+
+  it('takes one click to cover one diagram only', async () => {
+    body = `${fence(SEQUENCE)}\n\n${fence('@startuml\nBob -> Alice\n@enduml')}`;
+    const user = await renderEntry();
+    await screen.findAllByRole('button', BUTTON);
+
+    await user.click(screen.getAllByRole('button', BUTTON)[0]);
+    await image();
+
+    expect(screen.getAllByRole('button', BUTTON)).toHaveLength(1);
+    expect(requests.filter(({ consent }) => consent).map(({ source }) => source)).toEqual([SEQUENCE]);
+  });
+
+  it('forgets the click on leaving the page', async () => {
+    const user = await renderEntry();
+    await user.click(await sendButton());
+    await image();
+
+    await user.router.navigate({ to: '/' });
+    await user.router.navigate({ to: '/entries/$slug', params: { slug: SLUG } });
+
+    expect(await sendButton()).toBeInTheDocument();
+    expect(consents()).toEqual([PUBLIC]);
+  });
+
+  it('forgets the click once the diagram changes, even if it changes back', async () => {
+    type = 'template';
+    body = fence('@startuml\n{{who}} -> Bob\n@enduml');
+    const user = await renderEntry();
+    await user.click(screen.getByRole('tab', { name: /Variables/ }));
+    const panel = within(screen.getByRole('tabpanel'));
+    await user.type(panel.getByRole('textbox', { name: 'who' }), 'A');
+    await user.click(await panel.findByRole('button', BUTTON));
+    await panel.findByRole('img');
+
+    await user.type(panel.getByRole('textbox', { name: 'who' }), 'l');
+    expect(await panel.findByRole('button', BUTTON)).toBeInTheDocument();
+    await user.type(panel.getByRole('textbox', { name: 'who' }), '{Backspace}');
+
+    expect(await panel.findByRole('button', BUTTON)).toBeInTheDocument();
+    expect(consents()).toEqual([PUBLIC]);
+  });
+
+  it('asks again, and says why, when the configured server elsewhere is out of reach', async () => {
+    const OWN = 'http://plantuml.internal';
+    answer = (source, consent) => {
+      if (consent === undefined) return { outcome: 'consent-needed', destination: OWN };
+      if (consent === OWN) return { outcome: 'consent-needed', destination: PUBLIC, configuredUnavailable: true };
+      return askFirst(source, consent);
+    };
+    const user = await renderEntry();
+
+    await user.click(await sendButton());
+
+    expect(await screen.findByText('The configured PlantUML server is unavailable.')).toBeInTheDocument();
+    expect(screen.getByText(PUBLIC)).toBeInTheDocument();
+    expect(await sendButton()).not.toHaveFocus();
+    expect(consents()).toEqual([OWN]);
+  });
+
+  it('asks nothing where the API sends without asking, and still says so', async () => {
+    answer = (source) => askFirst(source, PUBLIC);
+    await renderEntry();
+
+    expect(await image()).toBeInTheDocument();
+    expect(screen.getByText(`Rendered remotely by ${PUBLIC}`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', BUTTON)).not.toBeInTheDocument();
+  });
+
+  it('says the source was sent when the server elsewhere rejects it', async () => {
+    answer = () => ({ outcome: 'rejected', message: 'Syntax Error?', sentTo: PUBLIC });
+    await renderEntry();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Syntax Error?');
+    expect(screen.getByText(`The source was sent to ${PUBLIC}`)).toBeInTheDocument();
+  });
+
+  it('offers no button for a refusal', async () => {
+    answer = () => ({ outcome: 'misconfigured', message: 'WORK_DIARY_PLANTUML_REMOTE does not allow it.' });
+    await renderEntry();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('WORK_DIARY_PLANTUML_REMOTE');
+    expect(screen.queryByRole('button', BUTTON)).not.toBeInTheDocument();
   });
 });

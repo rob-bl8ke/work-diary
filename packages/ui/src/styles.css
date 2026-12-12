@@ -898,8 +898,46 @@ body {
   font-size: 0.875rem;
 }
 
-.diagram-error p {
+.diagram-consent {
+  padding: 36px 14px 12px;
+  font-size: 0.875rem;
+}
+
+.diagram-error p,
+.diagram-consent p {
   margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.diagram-send {
+  height: 28px;
+  padding: 0 10px;
+  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.diagram-send:hover {
+  background: var(--surface-hover);
+}
+
+/* Clears the controls, being the first thing in the box unless an error is. */
+.diagram-remote {
+  margin: 0;
+  padding: 36px 14px 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.diagram-error + .diagram-remote,
+.diagram-remote + .diagram-scroll,
+.diagram-remote + pre {
+  padding-top: 8px;
 }
 
 .diagram-reason {
@@ -911,7 +949,9 @@ body {
   color: var(--syntax-deletion);
 }
 
-.diagram-error + pre {
+.diagram-error + pre,
+.diagram-consent + pre,
+.diagram-error + .diagram-remote + pre {
   padding-top: 8px;
   border-top: 1px solid var(--border-subtle);
 }

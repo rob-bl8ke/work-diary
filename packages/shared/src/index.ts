@@ -333,13 +333,18 @@ export { TRANSFORM_NAMES } from './transforms';
 /** A PlantUML diagram to be drawn: the text of its fenced code block. */
 export interface RenderPlantUmlDto {
   source: string;
+  /** The server elsewhere that the reader has agreed, this once, to send this source to. */
+  consent?: string;
 }
 
 /** What came of asking the PlantUML server for a diagram. */
 export type PlantUmlRenderDto =
-  | { outcome: 'rendered'; svg: string }
+  /** `sentTo` names the server, when it is not on this machine. */
+  | { outcome: 'rendered'; svg: string; sentTo?: string }
   /** The server refused the diagram itself. */
-  | { outcome: 'rejected'; message: string; line?: number }
+  | { outcome: 'rejected'; message: string; line?: number; sentTo?: string }
+  /** Nothing was sent: this server is elsewhere, and the reader has to agree to that first. */
+  | { outcome: 'consent-needed'; destination: string; configuredUnavailable?: boolean }
   /** No server is configured. */
   | { outcome: 'unconfigured' }
   /** The server did not answer in time, or at all. */

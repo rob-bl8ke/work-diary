@@ -218,13 +218,13 @@ export async function* streamEnhance(
   }
 }
 
-/** Has the API ask the PlantUML server for a diagram; the browser knows no address of that server. */
-export async function renderPlantUml(source: string): Promise<PlantUmlRenderDto> {
+/** Has the API ask a PlantUML server for a diagram; the browser never contacts that server itself. */
+export async function renderPlantUml(source: string, consent?: string): Promise<PlantUmlRenderDto> {
   const url = '/api/plantuml/svg';
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source } satisfies RenderPlantUmlDto),
+    body: JSON.stringify({ source, consent } satisfies RenderPlantUmlDto),
   });
   if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
   return (await res.json()) as PlantUmlRenderDto;

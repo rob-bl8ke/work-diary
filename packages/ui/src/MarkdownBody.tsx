@@ -8,7 +8,7 @@ import Markdown, { type Components } from 'react-markdown';
 import rehypeHighlight, { type Options as HighlightOptions } from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import { CopyButton } from './CopyButton';
-import { DiagramBlock, type DrawDiagram } from './DiagramBlock';
+import { DiagramBlock, type DrawWithConsent } from './DiagramBlock';
 import { openMermaidFrame } from './openMermaidFrame';
 import { drawWithPlantUml } from './plantUml';
 import { usePlaceholderTint } from './placeholderTint';
@@ -81,12 +81,12 @@ function MarkdownLink(props: ComponentProps<'a'>) {
   );
 }
 
-const drawWithMermaid: DrawDiagram = async (source) => (await openMermaidFrame())(source);
+const drawWithMermaid: DrawWithConsent = async (source) => ({ svg: await (await openMermaidFrame())(source) });
 
 const plantUml = { kind: 'PlantUML', draw: drawWithPlantUml };
 
 /** The fence languages that are drawn as diagrams. */
-const diagramLanguages = new Map<string, { kind: string; draw: DrawDiagram }>([
+const diagramLanguages = new Map<string, { kind: string; draw: DrawWithConsent }>([
   ['mermaid', { kind: 'Mermaid', draw: drawWithMermaid }],
   ['plantuml', plantUml],
   ['puml', plantUml],

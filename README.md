@@ -107,7 +107,7 @@ graph LR
 ```
 ````
 
-A `plantuml` or `puml` block is drawn the same way, by a PlantUML server you run yourself (see [PlantUML diagrams](#plantuml-diagrams)). Links inside diagrams are not clickable.
+A `plantuml` or `puml` block is drawn the same way, by a PlantUML server: one you run yourself, or the public one if you agree to it (see [PlantUML diagrams](#plantuml-diagrams)). Links inside diagrams are not clickable.
 
 ### Connect events to documents
 
@@ -204,7 +204,9 @@ The API reads `.env` in the repository root at startup, so restart after changin
 | `WORK_DIARY_OPENAI_API_KEY` | | Required for OpenAI |
 | `WORK_DIARY_OPENAI_MODEL` | | Required for OpenAI |
 | `WORK_DIARY_AI_TIMEOUT_MS` | `60000` | How long the provider may be silent |
-| `WORK_DIARY_PLANTUML_URL` | unset (no PlantUML) | Full base address of your PlantUML server, including any path. Must be on this machine |
+| `WORK_DIARY_PLANTUML_URL` | unset | Full base address of your PlantUML server, including any path |
+| `WORK_DIARY_PLANTUML_REMOTE` | `ask` | Whether diagram source may leave this machine: `ask`, `auto` or `off` |
+| `WORK_DIARY_PLANTUML_PUBLIC_URL` | `https://www.plantuml.com/plantuml` | The public server used as the fallback |
 | `WORK_DIARY_PLANTUML_TIMEOUT_MS` | `10000` | How long to wait for a diagram |
 
 No model name is built into the app. `.env.example` suggests some.
@@ -213,7 +215,7 @@ No model name is built into the app. `.env.example` suggests some.
 
 ### PlantUML diagrams
 
-PlantUML diagrams need a PlantUML server on your own machine. With Docker:
+PlantUML diagrams are drawn by a PlantUML server. To keep them on your machine, run one there. With Docker:
 
 ```sh
 docker run -d --name plantuml -p 127.0.0.1:9090:8080 -e PLANTUML_SECURITY_PROFILE=SANDBOX --restart unless-stopped plantuml/plantuml-server:jetty
@@ -229,7 +231,36 @@ WORK_DIARY_PLANTUML_URL=http://127.0.0.1:9090
 - **`127.0.0.1:9090:8080`** publishes the server to this machine only. Without the `127.0.0.1`, anyone on your network could reach it.
 - **Sharing the container:** other tools that use this server get the same restrictions.
 
-The app only sends diagrams to a server on this machine (`localhost`, `127.x.x.x` or `[::1]`); any other address receives nothing. The browser asks the Work Diary API, which asks the server, and redirects are not followed.
+The browser asks the Work Diary API, which asks the server. Redirects are not followed.
+
+#### Servers elsewhere
+
+A server on this machine (`localhost`, `127.x.x.x` or `[::1]`) always draws without asking. Every other server is **remote**: the public one, and a configured server at any other address. `WORK_DIARY_PLANTUML_REMOTE` governs them all:
+
+| Value | What happens |
+|---|---|
+| `ask` (default) | The diagram shows its source, names the server, and waits for you to choose **Send and draw diagram**. One click covers that diagram once; it is not remembered |
+| `auto` | The diagram is drawn without asking, and says that it was drawn remotely |
+| `off` | Nothing is ever sent to a remote server |
+
+Any other value behaves as `off` and is logged.
+
+A configured server is tried first. The public server is used when none is configured, or when the configured one cannot be connected to or does not answer in time. A diagram the server rejects, or a configuration problem, never falls back.
+
+A security-conscious setup, where nothing leaves the machine:
+
+```env
+WORK_DIARY_PLANTUML_URL=http://127.0.0.1:9090
+WORK_DIARY_PLANTUML_REMOTE=off
+```
+
+A permissive setup, where the public server draws without asking:
+
+```env
+WORK_DIARY_PLANTUML_REMOTE=auto
+```
+
+> **Privacy:** a remote server receives the diagram's full source. The `SANDBOX` profile above restricts only your own container: it protects nothing sent elsewhere. `plantuml.com` takes the source only inside the address it is asked for, so it may appear in that server's logs, and a very large diagram may be too long for it. Every other server receives it in the body of the request.
 
 ## Building and running
 

@@ -13,8 +13,10 @@ export class PlantUmlController {
   async svg(@Req() req: Request, @Body() body: unknown): Promise<PlantUmlRenderDto> {
     // Another site's page can send a form or plain text unasked, but not JSON.
     if (!req.is('application/json')) throw new UnsupportedMediaTypeException('The request must be JSON');
-    const { source } = (body ?? {}) as Partial<Record<keyof RenderPlantUmlDto, unknown>>;
+    const { source, consent } = (body ?? {}) as Partial<Record<keyof RenderPlantUmlDto, unknown>>;
     if (typeof source !== 'string') throw new BadRequestException('"source" must be a string');
-    return this.plantUml.render(source);
+    const agreed = typeof consent === 'string' ? consent : undefined;
+    if (consent !== agreed) throw new BadRequestException('"consent" must be a string');
+    return this.plantUml.render(source, agreed);
   }
 }
