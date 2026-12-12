@@ -14,6 +14,12 @@ A structured, living document purposefully composed and revisited over time. Exa
 
 **Frontmatter type values**: `note`, `starter`, `template`, `snapshot`, or any custom string
 
+## Image
+
+A picture a document shows: a PNG, JPEG, GIF, WebP or SVG file in the `assets` folder beside it, linked from its body. It is not an entry. The folder is shared by the documents of a month, so one image may be linked from several, and removing a link does not delete the file.
+
+_Avoid_: attachment, upload
+
 ## Archived
 
 The state of an artifact that is finished with but kept. An archived artifact is hidden from the library and search unless asked for, is read-only, and can still be opened through any link to it. Archiving is undone by unarchiving. It is independent of the artifact's lifecycle status: an ADR keeps `status: accepted` while archived.

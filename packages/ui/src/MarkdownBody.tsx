@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { linkedSlug, type Delimiters } from '@work-diary/shared';
+import { linkedAsset, linkedSlug, type Delimiters } from '@work-diary/shared';
 import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import powershell from 'highlight.js/lib/languages/powershell';
 import { common } from 'lowlight';
@@ -7,6 +7,7 @@ import { createContext, isValidElement, useContext, useRef, type ComponentProps,
 import Markdown, { type Components } from 'react-markdown';
 import rehypeHighlight, { type Options as HighlightOptions } from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
+import { imageUrl } from './api';
 import { CopyButton } from './CopyButton';
 import { DiagramBlock, type DrawWithConsent } from './DiagramBlock';
 import { openMermaidFrame } from './openMermaidFrame';
@@ -19,13 +20,26 @@ const highlightOptions: HighlightOptions = { languages: { ...common, dockerfile,
 /** The Slugs of linked documents that no longer exist. */
 const BrokenLinks = createContext<readonly string[]>([]);
 
+/** The entry the body belongs to, whose assets folder its images are in. */
+const EntrySlug = createContext('');
+
+/** Where to fetch what a link points to: an image of the entry's folder comes from the API. */
+function useAssetUrl(url: string | undefined): string | undefined {
+  const slug = useContext(EntrySlug);
+  const name = url === undefined ? undefined : linkedAsset(url);
+  return name === undefined ? url : imageUrl(slug, name);
+}
+
 /** Rendered Markdown in the reading view (uix.md §16). Every body there goes through here. */
 export function MarkdownBody({
   children,
+  slug,
   brokenLinks = [],
   tintPlaceholders,
 }: {
   children: string;
+  /** The entry whose body this is. */
+  slug: string;
   brokenLinks?: readonly string[];
   /** Given a template's delimiters, its placeholders are tinted. */
   tintPlaceholders?: Delimiters;
@@ -33,23 +47,26 @@ export function MarkdownBody({
   const article = useRef<HTMLElement>(null);
   usePlaceholderTint(article, children, tintPlaceholders);
   return (
-    <BrokenLinks.Provider value={brokenLinks}>
-      <article ref={article} className="document-body">
-        {/* Colours only fences naming a language it knows; any other stays plain text. */}
-        <Markdown
-          components={components}
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[[rehypeHighlight, highlightOptions]]}
-        >
-          {children}
-        </Markdown>
-      </article>
-    </BrokenLinks.Provider>
+    <EntrySlug.Provider value={slug}>
+      <BrokenLinks.Provider value={brokenLinks}>
+        <article ref={article} className="document-body">
+          {/* Colours only fences naming a language it knows; any other stays plain text. */}
+          <Markdown
+            components={components}
+            remarkPlugins={[remarkGfm]}
+            rehypePlugins={[[rehypeHighlight, highlightOptions]]}
+          >
+            {children}
+          </Markdown>
+        </article>
+      </BrokenLinks.Provider>
+    </EntrySlug.Provider>
   );
 }
 
 const components: Components = {
   a: ({ node: _, ...props }) => <MarkdownLink {...props} />,
+  img: ({ node: _, ...props }) => <MarkdownImage {...props} />,
   // Only code blocks arrive as <pre>, so inline code keeps the default element.
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   // A wide table scrolls inside this box; focusable so the keyboard can scroll it too.
@@ -60,11 +77,16 @@ const components: Components = {
   ),
 };
 
+function MarkdownImage({ src, alt = '', ...props }: ComponentProps<'img'>) {
+  return <img {...props} src={useAssetUrl(src)} alt={alt} />;
+}
+
 /** A link to another document opens it in the app; any other link is left to the browser. */
 function MarkdownLink(props: ComponentProps<'a'>) {
   const broken = useContext(BrokenLinks);
+  const href = useAssetUrl(props.href);
   const slug = props.href === undefined ? undefined : linkedSlug(props.href);
-  if (slug === undefined) return <a {...props} />;
+  if (slug === undefined) return <a {...props} href={href} />;
   if (broken.includes(slug)) {
     return (
       <s className="broken-link" title="File not found">

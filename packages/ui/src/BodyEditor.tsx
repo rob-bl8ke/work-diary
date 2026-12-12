@@ -20,6 +20,19 @@ export interface BodyEditorProps {
   delimiters?: Delimiters;
   /** Shows the text without letting it be changed. */
   readOnly?: boolean;
+  /** Given the editor once it can be written into, and null when it goes. */
+  onReady?: (editor: EditorHandle | null) => void;
+}
+
+/** What can be done to the editor from outside it. */
+export interface EditorHandle {
+  /** Remembers where the cursor is, however the text changes after. */
+  markCursor: () => CursorMark;
+}
+
+export interface CursorMark {
+  /** Writes `text` at the mark and selects `select`, offsets into it. Does nothing once the editor has gone. */
+  insert: (text: string, select: { start: number; end: number }) => void;
 }
 
 type CodeEditor = Parameters<OnMount>[0];
@@ -88,10 +101,43 @@ function highlightPlaceholders(editor: CodeEditor, delimiters: Delimiters): mona
   );
 }
 
-export default function BodyEditor({ slug, value, onChange, delimiters, readOnly = false }: BodyEditorProps) {
+function markCursor(editor: CodeEditor): CursorMark {
+  const marks = editor.createDecorationsCollection([
+    {
+      range: monaco.Range.fromPositions(editor.getSelection()!.getEndPosition()),
+      // The range takes in what is typed at the mark, so its start stays put.
+      options: { stickiness: monaco.editor.TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges },
+    },
+  ]);
+  return {
+    insert(text, select) {
+      const model = editor.getModel();
+      const marked = model && marks.getRange(0);
+      if (!model || !marked) return;
+      marks.clear();
+      const start = marked.getStartPosition();
+      const offset = model.getOffsetAt(start);
+      editor.pushUndoStop();
+      editor.executeEdits('insert', [{ range: monaco.Range.fromPositions(start), text, forceMoveMarkers: true }]);
+      editor.pushUndoStop();
+      const selection = rangeOf(model, { start: offset + select.start, end: offset + select.end });
+      editor.setSelection(selection);
+      editor.revealRangeInCenterIfOutsideViewport(selection);
+      editor.focus();
+    },
+  };
+}
+
+export default function BodyEditor({ slug, value, onChange, delimiters, readOnly = false, onReady }: BodyEditorProps) {
   const [editor, setEditor] = useState<CodeEditor>();
   const links = useRef<monaco.IDisposable>();
   useEffect(() => () => links.current?.dispose(), []);
+
+  useEffect(() => {
+    if (!editor) return;
+    onReady?.({ markCursor: () => markCursor(editor) });
+    return () => onReady?.(null);
+  }, [editor, onReady]);
 
   const { prefix, suffix } = delimiters ?? {};
   useEffect(() => {

@@ -21,6 +21,7 @@ Everything is stored as plain Markdown files in a folder you choose. There is no
 - **Quick capture** from any page with a keyboard shortcut
 - **Full-text search** with filters for type, tags and date
 - **Markdown editor** (Monaco) with `[[` to link to another entry
+- **Images** stored as ordinary files beside your documents
 - **Rendered reading view** with GitHub-flavoured Markdown, syntax highlighting, and Mermaid and PlantUML diagrams
 - **Traceability** between events and the documents written from them
 - **Snapshots** to freeze a document at a milestone and restore it later
@@ -109,6 +110,18 @@ graph LR
 
 A `plantuml` or `puml` block is drawn the same way, by a PlantUML server: one you run yourself, or the public one if you agree to it (see [PlantUML diagrams](#plantuml-diagrams)). Links inside diagrams are not clickable.
 
+### Images
+
+While editing, **Insert image** picks one or more files. Each is saved to an `assets` folder beside the document and linked where the cursor was, with its file name selected as the alt text so you can type over it:
+
+```markdown
+![Login screen.png](./assets/login-screen.png)
+```
+
+PNG, JPEG, GIF, WebP and SVG are taken, up to 20 MB each. An archived document takes none. Files are named after the originals in lower-case with hyphens. An identical file is reused, a different one of the same name gets `-2`, and nothing is overwritten. Removing a link leaves the file.
+
+A link you write by hand works too, as `assets/name.png` or `assets\name.png`.
+
 ### Connect events to documents
 
 The **context drawer** beside an open entry shows how entries relate.
@@ -170,7 +183,7 @@ A note's **guidance** tells the AI what kind of note it is, for example an archi
 
 ### Your files
 
-Entries are Markdown files with YAML frontmatter, written to `YYYY/MM/` under your diary folder:
+Entries are Markdown files with YAML frontmatter, written to `YYYY/MM/` under your diary folder, with their images in `YYYY/MM/assets/`:
 
 ```markdown
 ---
@@ -334,6 +347,8 @@ The UI talks to a small JSON API under `/api`.
 | `GET`, `PUT`, `DELETE` | `/api/entries/:slug` | Read, update or delete an entry |
 | `GET` | `/api/entries/:slug/file` | The absolute path of the entry's file |
 | `POST` | `/api/entries/:slug/reveal` | Show the file in the file manager. Takes JSON only, addressed to `localhost`, `127.0.0.1` or `[::1]`, and from a browser only from the app's own page |
+| `POST` | `/api/entries/:slug/assets?name=` | Save an image, sent as `application/octet-stream`, and get the name it was saved under. Guarded like `reveal` |
+| `GET` | `/api/entries/:slug/assets/:name` | An image of the entry's folder |
 | `GET` | `/api/search` | Search with `q`, `type`, `tags`, `from`, `to` |
 | `GET` | `/api/facets` | Types and tags in use |
 | `POST` | `/api/ai/enhance/:slug` | Stream an AI revision without changing files |

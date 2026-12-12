@@ -1,4 +1,4 @@
-import type { AiStatusDto, AiEnhanceDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFileDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, PlantUmlRenderDto, RenderPlantUmlDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
+import type { AiStatusDto, AiEnhanceDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFileDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, ImageDto, PlantUmlRenderDto, RenderPlantUmlDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
 import { searchParams, type LibraryFilters } from './filters';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
@@ -40,6 +40,24 @@ export async function fetchEntry(slug: string): Promise<EntryResponseDto> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
+}
+
+/** Where an image of the entry's assets folder is served. */
+export const imageUrl = (slug: string, name: string) => `${entryUrl(slug)}/assets/${encodeURIComponent(name)}`;
+
+/** Saves an image beside the entry, giving the name it was saved under; null if the file is not one the API takes. */
+export async function uploadImage(slug: string, file: File): Promise<ImageDto | null> {
+  const url = `${entryUrl(slug)}/assets`;
+  const res = await fetch(`${url}?${new URLSearchParams({ name: file.name })}`, {
+    method: 'POST',
+    // As bytes, whatever the file is: the API judges by content.
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+  // Too large, or not an image.
+  if (res.status === 413 || res.status === 415) return null;
+  if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
+  return (await res.json()) as ImageDto;
 }
 
 /** The absolute path of the entry's file. */

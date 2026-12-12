@@ -5,6 +5,8 @@ import { DelimiterSettings } from './DelimiterSettings';
 import { MarkdownBody } from './MarkdownBody';
 
 interface TemplateVariablesProps {
+  /** The template's slug, for the images it links. */
+  slug: string;
   /** The template as it now reads: the draft while it is edited. */
   body: string;
   /** Whether its tab is the one on screen. */
@@ -21,7 +23,7 @@ interface TemplateVariablesProps {
  * The values live only as long as this does, and are never saved. A name that leaves the body and
  * returns, as one does while it is being retyped, finds its value again.
  */
-export function TemplateVariables({ body, shown, delimiters, onDelimitersChange, brokenLinks }: TemplateVariablesProps) {
+export function TemplateVariables({ slug, body, shown, delimiters, onDelimitersChange, brokenLinks }: TemplateVariablesProps) {
   const [values, setValues] = useState<ReadonlyMap<string, string>>(new Map());
   const { prefix, suffix } = delimitersInForce(delimiters);
   const names = useMemo(() => extractVariables(body, { prefix, suffix }), [body, prefix, suffix]);
@@ -67,7 +69,7 @@ export function TemplateVariables({ body, shown, delimiters, onDelimitersChange,
           <h2 id={previewTitle}>Preview</h2>
           <CopyButton label="Copy rendered Markdown" text={() => rendered ?? ''} />
         </div>
-        {rendered === undefined ? null : <MarkdownBody brokenLinks={brokenLinks}>{rendered}</MarkdownBody>}
+        {rendered === undefined ? null : <MarkdownBody slug={slug} brokenLinks={brokenLinks}>{rendered}</MarkdownBody>}
       </section>
     </div>
   );

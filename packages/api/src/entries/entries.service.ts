@@ -12,11 +12,12 @@ import type {
   DeleteBlockedDto,
   DeleteCheckDto,
 } from '@work-diary/shared';
-import { DELIMITER_FIELDS, GUIDANCE_FIELD, delimiterProblem, guidanceOf, isArchivable, isArchived, isGuided, isUnsetDelimiter, reconcileTags, tagText, toTagList } from '@work-diary/shared';
+import { ASSETS_FOLDER, DELIMITER_FIELDS, GUIDANCE_FIELD, delimiterProblem, guidanceOf, isArchivable, isArchived, isGuided, isUnsetDelimiter, reconcileTags, tagText, toTagList } from '@work-diary/shared';
 import { ContentRootService } from '../content-root/content-root.service';
 import { parseMarkdown, stringifyMarkdown } from '../content-root/frontmatter';
 import { EntryIndexService } from '../search/entry-index.service';
 import { toList } from '../search/parse-entry';
+import { kebabName } from './file-names';
 import { spliceArchived, spliceGuidance, spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
 
 function padded(n: number): string {
@@ -33,28 +34,9 @@ function dateParts(now: Date) {
   };
 }
 
-/** Keeps file names well within file-system limits, including Windows' 260-character paths. */
-const MAX_SLUG_TITLE_LENGTH = 80;
-
-/**
- * The title part of a slug: cut between words where the title is too long, and `untitled`
- * where it has no Latin letters or digits.
- */
-function toSlug(title: string): string {
-  const kebab = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  if (kebab === '') return 'untitled';
-  if (kebab.length <= MAX_SLUG_TITLE_LENGTH) return kebab;
-  // One character past the limit, so a word that ends exactly on it is kept.
-  const lastBreak = kebab.slice(0, MAX_SLUG_TITLE_LENGTH + 1).lastIndexOf('-');
-  return kebab.slice(0, lastBreak > 0 ? lastBreak : MAX_SLUG_TITLE_LENGTH);
-}
-
 function generateSlug(title: string, now: Date): string {
   const { year, month, day, hours, minutes } = dateParts(now);
-  return `${year}-${month}-${day}T${hours}${minutes}-${toSlug(title)}`;
+  return `${year}-${month}-${day}T${hours}${minutes}-${kebabName(title) || 'untitled'}`;
 }
 
 function isoDate(now: Date): string {
@@ -305,6 +287,17 @@ export class EntriesService {
   async filePathOf(slug: string): Promise<string> {
     await this.readRaw(slug);
     return this.slugToPath(slug);
+  }
+
+  /** The folder that holds the images of the entry. */
+  async assetsFolderOf(slug: string): Promise<string> {
+    return path.join(path.dirname(await this.filePathOf(slug)), ASSETS_FOLDER);
+  }
+
+  /** That folder, for adding to it: an archived artifact gains nothing. */
+  async assetsFolderForWriting(slug: string): Promise<string> {
+    assertNotArchived(slug, (await this.findOne(slug)).frontmatter);
+    return this.assetsFolderOf(slug);
   }
 
   async findOne(slug: string): Promise<EntryResponseDto> {

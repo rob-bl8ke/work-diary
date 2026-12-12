@@ -357,3 +357,4 @@ export type PlantUmlRenderDto =
   | { outcome: 'unavailable' }
   /** The configured address is unusable, or what is there does not answer as a PlantUML server. */
   | { outcome: 'misconfigured'; message: string };
+export * from './assets';

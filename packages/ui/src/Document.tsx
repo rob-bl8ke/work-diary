@@ -17,6 +17,8 @@ import { useDrawer, useEntryLinks } from './ContextDrawer';
 import { DeleteDialog } from './DeleteDialog';
 import { DocumentActions } from './DocumentActions';
 import { useFileActions } from './useFileActions';
+import { IMAGE_TYPES, useImageInsert } from './useImageInsert';
+import type { EditorHandle } from './BodyEditor';
 import { useEditRequest } from './editRequest';
 import { refreshElsewhere, writeScope } from './entryWrites';
 import { MarkdownBody } from './MarkdownBody';
@@ -177,8 +179,13 @@ export function Document({ slug }: { slug: string }) {
 
   const fileActions = useFileActions(slug);
 
+  const [bodyEditor, setBodyEditor] = useState<EditorHandle | null>(null);
+  const images = useImageInsert(slug, bodyEditor);
+  const imageFiles = useRef<HTMLInputElement>(null);
+
   const [view, setView] = useState('document');
   const startEditing = (from: Draft) => {
+    images.reset();
     // The editor is on the Document tab.
     setView('document');
     setDraft(from);
@@ -230,7 +237,31 @@ export function Document({ slug }: { slug: string }) {
         ) : null}
         {editing && !confirming ? (
           <>
-            <button type="button" data-primary disabled={archived || save.isPending || untitled || delimitersInvalid} onClick={() => save.mutate(draft)}>
+            <button
+              type="button"
+              disabled={archived || !bodyEditor || images.pending}
+              onClick={() => {
+                setView('document');
+                imageFiles.current?.click();
+              }}
+            >
+              Insert image
+            </button>
+            <input
+              ref={imageFiles}
+              data-testid="image-files"
+              type="file"
+              accept={IMAGE_TYPES}
+              multiple
+              hidden
+              onChange={(e) => {
+                images.insert(Array.from(e.target.files ?? []));
+                // So that choosing the same file again is heard.
+                e.target.value = '';
+              }}
+            />
+            {/* Not while an image is on its way: the entry would be saved without its link. */}
+            <button type="button" data-primary disabled={archived || save.isPending || images.pending || untitled || delimitersInvalid} onClick={() => save.mutate(draft)}>
               Save
             </button>
             <button type="button" disabled={save.isPending} onClick={() => setDraft(null)}>
@@ -304,6 +335,7 @@ export function Document({ slug }: { slug: string }) {
       {entry.isPending ? <p>Loading…</p> : null}
       {entry.isError ? <p role="alert">Could not load this entry.</p> : null}
       {save.isError ? <p role="alert">Could not save your changes.</p> : null}
+      {editing && images.problem ? <p role="alert">{images.problem}</p> : null}
       {tagsFailed ? <p role="alert">Could not save your tags.</p> : null}
       {archiving.isError ? (
         <p role="alert">{`Could not ${archiving.variables ? 'archive' : 'unarchive'} this entry.`}</p>
@@ -341,7 +373,7 @@ export function Document({ slug }: { slug: string }) {
                   <>
                     {/* A snapshot's frozen text (ending in its Annotations heading) stays visible above the editor. */}
                     {editing && frozen ? (
-                      <MarkdownBody brokenLinks={links.data?.brokenLinks}>{frozen}</MarkdownBody>
+                      <MarkdownBody slug={slug} brokenLinks={links.data?.brokenLinks}>{frozen}</MarkdownBody>
                     ) : null}
                     {editing ? (
                       <div className="document-editor">
@@ -352,11 +384,13 @@ export function Document({ slug }: { slug: string }) {
                             onChange={(body) => setDraft((d) => d && { ...d, body })}
                             delimiters={templateDelimiters}
                             readOnly={archived}
+                            onReady={setBodyEditor}
                           />
                         </Suspense>
                       </div>
                     ) : (
                       <MarkdownBody
+                        slug={slug}
                         brokenLinks={links.data?.brokenLinks}
                         // Not behind another tab, whose panel keeps this one mounted.
                         tintPlaceholders={view === 'document' ? templateDelimiters : undefined}
@@ -375,6 +409,7 @@ export function Document({ slug }: { slug: string }) {
                       badge: variableCount,
                       content: (
                         <TemplateVariables
+                          slug={slug}
                           body={templateBody}
                           shown={view === 'variables'}
                           delimiters={delimiters}

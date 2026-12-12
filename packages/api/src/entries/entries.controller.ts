@@ -11,26 +11,32 @@ import {
   Put,
   Query,
   Req,
+  Res,
+  StreamableFile,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { CreateEntryDto, EntryFileDto, UpdateEntryDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
 import { EntriesService } from './entries.service';
 import { FileManagerService } from './file-manager.service';
+import { ImagesService } from './images.service';
 import { EntryIndexService } from '../search/entry-index.service';
 import { asksForArchived } from '../search/archived-param';
+
+/** An image is shown, never run: opened by itself, an SVG gets no script and no origin. */
+const IMAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
 /** The names this machine is reached by. */
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
  * For a request that does something on this machine, which no other website may set off. Its page
- * can send a form or plain text unasked, but not JSON; one that has pointed its own name here still
+ * can send a form or plain text unasked, but not JSON or a stream of bytes; one that has pointed its own name here still
  * sends that name; and a browser says when a page of another origin is asking, which holds behind the
  * UI's proxy too.
  */
-function assertFromThisApp(req: Request): void {
-  if (!req.is('application/json')) throw new UnsupportedMediaTypeException('The request must be JSON');
+function assertFromThisApp(req: Request, contentType = 'application/json'): void {
+  if (!req.is(contentType)) throw new UnsupportedMediaTypeException(`The request must be ${contentType}`);
   const host = (req.headers.host ?? '').replace(/:\d+$/, '');
   if (!LOOPBACK_HOSTS.has(host)) throw new ForbiddenException('The request must be addressed to this machine');
   // Absent from what is not a browser.
@@ -44,6 +50,7 @@ export class EntriesController {
     private readonly entries: EntriesService,
     private readonly index: EntryIndexService,
     private readonly fileManager: FileManagerService,
+    private readonly images: ImagesService,
   ) {}
 
   /** Archived artifacts are listed only with ?archived=include. */
@@ -74,6 +81,25 @@ export class EntriesController {
   async reveal(@Param('slug') slug: string, @Req() req: Request): Promise<void> {
     assertFromThisApp(req);
     await this.fileManager.reveal(await this.entries.filePathOf(slug));
+  }
+
+  /** Saves the image sent as the body beside the entry, under a name made from `?name=`. */
+  @Post(':slug/assets')
+  addImage(@Param('slug') slug: string, @Query('name') name: unknown, @Req() req: Request) {
+    assertFromThisApp(req, 'application/octet-stream');
+    return this.images.add(slug, name, req.body);
+  }
+
+  @Get(':slug/assets/:name')
+  async image(
+    @Param('slug') slug: string,
+    @Param('name') name: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const { content, contentType } = await this.images.read(slug, name);
+    res.setHeader('Content-Security-Policy', IMAGE_POLICY);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(content, { type: contentType, length: content.length });
   }
 
   /** Freezes the artifact into a titled snapshot. */
