@@ -12,3 +12,5 @@ packages/api/*.tsbuildinfo
 _work-diary/
 # work-diary — generated index and local config
 .work-diary/
+# Python
+__pycache__/
