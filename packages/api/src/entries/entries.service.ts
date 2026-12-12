@@ -301,6 +301,12 @@ export class EntriesService {
     }
   }
 
+  /** The absolute path of the entry's file, whether or not its frontmatter can be parsed. */
+  async filePathOf(slug: string): Promise<string> {
+    await this.readRaw(slug);
+    return this.slugToPath(slug);
+  }
+
   async findOne(slug: string): Promise<EntryResponseDto> {
     const parsed = parseMarkdown(await this.readRaw(slug));
     const body = parsed.content.trim();

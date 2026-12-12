@@ -495,6 +495,12 @@ body {
   margin-bottom: 12px;
 }
 
+/* A passing confirmation, at the other end of the bar from its buttons: nothing below moves. */
+.document-bar [role='status'] {
+  margin: 0 auto 0 0;
+  color: var(--text-secondary);
+}
+
 .document-actions {
   position: relative;
 }

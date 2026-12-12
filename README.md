@@ -123,7 +123,7 @@ In the drawer, under **Version history**, choose **Save snapshot** and name it. 
 
 ### Archive and delete
 
-Both are in the **⋯** menu of an open entry.
+Both are in the **⋯** menu of an open entry, when you are not editing it. Snapshots have neither.
 
 - **Archive** hides a finished document from the library and search, and makes it read-only. **Unarchive** undoes it. Events cannot be archived.
 - **Delete** removes the entry and its snapshots permanently. It is refused while another entry refers to it, and tells you which ones.
@@ -186,6 +186,13 @@ author: ''
 ```
 
 You can edit them in any editor, and the running app picks up the changes. The file name is the entry's identity, so renaming a file breaks links to it.
+
+To get at an entry's file, open the entry and use the **⋯** menu:
+
+- **Show in folder** opens your file manager with the file selected (Windows and macOS). On Linux it opens the folder.
+- **Copy file path** puts the file's absolute path on the clipboard.
+
+Both work on every entry, including snapshots and while you are editing.
 
 `.work-diary/index.db` is a search index built from the files. It is safe to delete while the app is stopped.
 
@@ -325,6 +332,8 @@ The UI talks to a small JSON API under `/api`.
 | `GET` | `/api/entries` | List entries, newest first |
 | `POST` | `/api/entries` | Create an entry |
 | `GET`, `PUT`, `DELETE` | `/api/entries/:slug` | Read, update or delete an entry |
+| `GET` | `/api/entries/:slug/file` | The absolute path of the entry's file |
+| `POST` | `/api/entries/:slug/reveal` | Show the file in the file manager. Takes JSON only, addressed to `localhost`, `127.0.0.1` or `[::1]`, and from a browser only from the app's own page |
 | `GET` | `/api/search` | Search with `q`, `type`, `tags`, `from`, `to` |
 | `GET` | `/api/facets` | Types and tags in use |
 | `POST` | `/api/ai/enhance/:slug` | Stream an AI revision without changing files |

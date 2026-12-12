@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -9,17 +10,40 @@ import {
   Post,
   Put,
   Query,
+  Req,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
-import type { CreateEntryDto, UpdateEntryDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
+import type { Request } from 'express';
+import type { CreateEntryDto, EntryFileDto, UpdateEntryDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
 import { EntriesService } from './entries.service';
+import { FileManagerService } from './file-manager.service';
 import { EntryIndexService } from '../search/entry-index.service';
 import { asksForArchived } from '../search/archived-param';
+
+/** The names this machine is reached by. */
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * For a request that does something on this machine, which no other website may set off. Its page
+ * can send a form or plain text unasked, but not JSON; one that has pointed its own name here still
+ * sends that name; and a browser says when a page of another origin is asking, which holds behind the
+ * UI's proxy too.
+ */
+function assertFromThisApp(req: Request): void {
+  if (!req.is('application/json')) throw new UnsupportedMediaTypeException('The request must be JSON');
+  const host = (req.headers.host ?? '').replace(/:\d+$/, '');
+  if (!LOOPBACK_HOSTS.has(host)) throw new ForbiddenException('The request must be addressed to this machine');
+  // Absent from what is not a browser.
+  const site = req.headers['sec-fetch-site'];
+  if (site !== undefined && site !== 'same-origin') throw new ForbiddenException('The request must come from the app');
+}
 
 @Controller('entries')
 export class EntriesController {
   constructor(
     private readonly entries: EntriesService,
     private readonly index: EntryIndexService,
+    private readonly fileManager: FileManagerService,
   ) {}
 
   /** Archived artifacts are listed only with ?archived=include. */
@@ -36,6 +60,20 @@ export class EntriesController {
   @Get(':slug')
   findOne(@Param('slug') slug: string) {
     return this.entries.findOne(slug);
+  }
+
+  /** Where the entry's file is. */
+  @Get(':slug/file')
+  async file(@Param('slug') slug: string): Promise<EntryFileDto> {
+    return { path: await this.entries.filePathOf(slug) };
+  }
+
+  /** Shows the entry's file in the file manager of the machine the API runs on. */
+  @Post(':slug/reveal')
+  @HttpCode(204)
+  async reveal(@Param('slug') slug: string, @Req() req: Request): Promise<void> {
+    assertFromThisApp(req);
+    await this.fileManager.reveal(await this.entries.filePathOf(slug));
   }
 
   /** Freezes the artifact into a titled snapshot. */

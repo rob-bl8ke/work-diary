@@ -41,6 +41,7 @@ function response(slug: string) {
 }
 
 const server = setupServer(
+  http.get('/api/entries/:slug/file', () => HttpResponse.json({ path: '/diary/entry.md' })),
   http.get('/api/ai/status', () => HttpResponse.json({ configured })),
   http.post('/api/ai/enhance/:slug', () =>
     new HttpResponse('data: {"text":"Better"}\n\nevent: done\ndata: {}\n\n', {

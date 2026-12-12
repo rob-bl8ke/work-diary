@@ -1,4 +1,4 @@
-import type { AiStatusDto, AiEnhanceDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, PlantUmlRenderDto, RenderPlantUmlDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
+import type { AiStatusDto, AiEnhanceDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFileDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, PlantUmlRenderDto, RenderPlantUmlDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
 import { searchParams, type LibraryFilters } from './filters';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
@@ -40,6 +40,22 @@ export async function fetchEntry(slug: string): Promise<EntryResponseDto> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return (await res.json()) as EntryResponseDto;
+}
+
+/** The absolute path of the entry's file. */
+export async function fetchFilePath(slug: string): Promise<string> {
+  const url = `${entryUrl(slug)}/file`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+  return ((await res.json()) as EntryFileDto).path;
+}
+
+/** Has the API show the entry's file in the file manager of the machine it runs on. */
+export async function revealFile(slug: string): Promise<void> {
+  const url = `${entryUrl(slug)}/reveal`;
+  // Sent as JSON, which the API asks of it: another site's page cannot send that unasked.
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
 }
 
 /** Replaces the entry's body. Frontmatter fields not named in `changes` are left as they are. */

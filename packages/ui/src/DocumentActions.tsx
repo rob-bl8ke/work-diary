@@ -11,9 +11,12 @@ export interface DocumentAction {
 export function DocumentActions({
   actions,
   triggerRef,
+  onOpen,
 }: {
   actions: DocumentAction[];
   triggerRef: RefObject<HTMLButtonElement>;
+  /** For what an action will need, so that it is at hand when chosen. */
+  onOpen?: () => void;
 }) {
   const menuId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -27,7 +30,10 @@ export function DocumentActions({
         aria-label="More actions"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
       >
         ⋯
       </button>

@@ -16,6 +16,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useDrawer, useEntryLinks } from './ContextDrawer';
 import { DeleteDialog } from './DeleteDialog';
 import { DocumentActions } from './DocumentActions';
+import { useFileActions } from './useFileActions';
 import { useEditRequest } from './editRequest';
 import { refreshElsewhere, writeScope } from './entryWrites';
 import { MarkdownBody } from './MarkdownBody';
@@ -174,6 +175,8 @@ export function Document({ slug }: { slug: string }) {
     void queryClient.invalidateQueries({ queryKey: ['snapshots'] });
   };
 
+  const fileActions = useFileActions(slug);
+
   const [view, setView] = useState('document');
   const startEditing = (from: Draft) => {
     // The editor is on the Document tab.
@@ -214,6 +217,7 @@ export function Document({ slug }: { slug: string }) {
   return (
     <section className="zone document" aria-label="Document">
       <div className="document-bar">
+        {fileActions.confirmation}
         {!drawer.open ? (
           <button type="button" onClick={() => drawer.setOpen(true)}>
             Context
@@ -234,21 +238,27 @@ export function Document({ slug }: { slug: string }) {
             </button>
           </>
         ) : null}
-        {/* A snapshot belongs to its artifact: it has no actions of its own. */}
-        {entry.data && entry.data.frontmatter.type !== 'snapshot' && !editing && !confirming ? (
+        {entry.data && !confirming ? (
           <DocumentActions
             triggerRef={actionsTrigger}
+            onOpen={fileActions.prepare}
             actions={[
-              ...(isArchivable(entry.data.frontmatter.type)
+              ...fileActions.actions,
+              // A snapshot belongs to its artifact, and a draft is to be saved or dropped first.
+              ...(entry.data.frontmatter.type !== 'snapshot' && !editing
                 ? [
-                    {
-                      label: archived ? 'Unarchive' : 'Archive',
-                      disabled: archiving.isPending,
-                      run: () => archiving.mutate(!archived),
-                    },
+                    ...(isArchivable(entry.data.frontmatter.type)
+                      ? [
+                          {
+                            label: archived ? 'Unarchive' : 'Archive',
+                            disabled: archiving.isPending,
+                            run: () => archiving.mutate(!archived),
+                          },
+                        ]
+                      : []),
+                    { label: 'Delete', disabled: deleteCheck.isPending, run: () => deleteCheck.mutate() },
                   ]
                 : []),
-              { label: 'Delete', disabled: deleteCheck.isPending, run: () => deleteCheck.mutate() },
             ]}
           />
         ) : null}
@@ -260,7 +270,7 @@ export function Document({ slug }: { slug: string }) {
             type="button"
             disabled={archiving.isPending}
             onClick={() => {
-              // The banner is about to go; while editing there is no menu to go to.
+              // The banner is about to go.
               actionsTrigger.current?.focus();
               archiving.mutate(false);
             }}
@@ -280,6 +290,7 @@ export function Document({ slug }: { slug: string }) {
           </button>
         </div>
       ) : null}
+      {fileActions.problem}
       {deleteCheck.isError ? <p role="alert">Could not check whether this entry can be deleted.</p> : null}
       {deleteCheck.data && entry.data ? (
         <DeleteDialog

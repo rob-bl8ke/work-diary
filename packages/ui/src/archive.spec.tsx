@@ -37,6 +37,7 @@ function entry(type: string, archived = false): EntryResponseDto {
 const facets: FacetsDto = { types: [{ value: 'adr', count: 1 }], tags: [] };
 
 const server = setupServer(
+  http.get('/api/entries/:slug/file', () => HttpResponse.json({ path: '/diary/entry.md' })),
   http.get('/api/entries/:slug', () => {
     requests.entry++;
     return HttpResponse.json(stored);
@@ -111,7 +112,7 @@ describe('archiving from the document', () => {
     expect(archivePosts).toEqual(['archive']);
     expect(screen.queryByRole('group', { name: 'Actions' })).not.toBeInTheDocument();
     const menu = await openActions();
-    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Unarchive', 'Delete']);
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Show in folder', 'Copy file path', 'Unarchive', 'Delete']);
   });
 
   it('unarchives from the banner', async () => {
@@ -152,15 +153,16 @@ describe('archiving from the document', () => {
 
     const menu = await openActions();
 
-    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Delete']);
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Show in folder', 'Copy file path', 'Delete']);
   });
 
-  it('offers no actions on a snapshot', async () => {
+  it('offers neither Archive nor Delete on a snapshot', async () => {
     stored = entry('snapshot');
     await renderAt();
-    await within(await documentZone()).findByRole('heading', { name: 'Decided on React' });
 
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
+    const menu = await openActions();
+
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Show in folder', 'Copy file path']);
   });
 
   it('says so when it cannot be done', async () => {

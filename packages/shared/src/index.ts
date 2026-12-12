@@ -166,6 +166,12 @@ export interface DeleteCheckDto {
   snapshotCount: number;
 }
 
+/** What GET /api/entries/:slug/file returns. */
+export interface EntryFileDto {
+  /** The absolute path of the entry's file, on the machine the API runs on. */
+  path: string;
+}
+
 /** Body of the 409 DELETE /api/entries/:slug answers while other entries refer to it. */
 export type DeleteBlockedDto = Pick<DeleteCheckDto, 'referrers'>;
 
