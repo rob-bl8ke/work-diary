@@ -10,6 +10,7 @@ import remarkGfm from 'remark-gfm';
 import { CopyButton } from './CopyButton';
 import { DiagramBlock, type DrawDiagram } from './DiagramBlock';
 import { openMermaidFrame } from './openMermaidFrame';
+import { drawWithPlantUml } from './plantUml';
 import { usePlaceholderTint } from './placeholderTint';
 
 // Naming any languages replaces the default set, so the common ones are listed alongside the extras.
@@ -82,14 +83,24 @@ function MarkdownLink(props: ComponentProps<'a'>) {
 
 const drawWithMermaid: DrawDiagram = async (source) => (await openMermaidFrame())(source);
 
+const plantUml = { kind: 'PlantUML', draw: drawWithPlantUml };
+
+/** The fence languages that are drawn as diagrams. */
+const diagramLanguages = new Map<string, { kind: string; draw: DrawDiagram }>([
+  ['mermaid', { kind: 'Mermaid', draw: drawWithMermaid }],
+  ['plantuml', plantUml],
+  ['puml', plantUml],
+]);
+
 function CodeBlock({ children }: { children?: ReactNode }) {
   const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children.props : undefined;
   const language = /(?:^| )language-(\S+)/.exec(code?.className ?? '')?.[1];
   const pre = useRef<HTMLPreElement>(null);
 
-  if (language === 'mermaid') {
-    // Highlighting knows no Mermaid, so the code is still the one string that was written.
-    return <DiagramBlock kind="Mermaid" source={withoutFinalNewline(String(code?.children ?? ''))} draw={drawWithMermaid} />;
+  const diagram = language ? diagramLanguages.get(language) : undefined;
+  if (diagram) {
+    // Highlighting knows no diagram language, so the code is still the one string that was written.
+    return <DiagramBlock {...diagram} source={withoutFinalNewline(String(code?.children ?? ''))} />;
   }
 
   return (

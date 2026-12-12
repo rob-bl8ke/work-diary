@@ -329,3 +329,20 @@ export * from './delimiters';
 export * from './markdown';
 export * from './placeholders';
 export { TRANSFORM_NAMES } from './transforms';
+
+/** A PlantUML diagram to be drawn: the text of its fenced code block. */
+export interface RenderPlantUmlDto {
+  source: string;
+}
+
+/** What came of asking the PlantUML server for a diagram. */
+export type PlantUmlRenderDto =
+  | { outcome: 'rendered'; svg: string }
+  /** The server refused the diagram itself. */
+  | { outcome: 'rejected'; message: string; line?: number }
+  /** No server is configured. */
+  | { outcome: 'unconfigured' }
+  /** The server did not answer in time, or at all. */
+  | { outcome: 'unavailable' }
+  /** The configured address is unusable, or what is there does not answer as a PlantUML server. */
+  | { outcome: 'misconfigured'; message: string };

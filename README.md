@@ -21,7 +21,7 @@ Everything is stored as plain Markdown files in a folder you choose. There is no
 - **Quick capture** from any page with a keyboard shortcut
 - **Full-text search** with filters for type, tags and date
 - **Markdown editor** (Monaco) with `[[` to link to another entry
-- **Rendered reading view** with GitHub-flavoured Markdown, syntax highlighting and Mermaid diagrams
+- **Rendered reading view** with GitHub-flavoured Markdown, syntax highlighting, and Mermaid and PlantUML diagrams
 - **Traceability** between events and the documents written from them
 - **Snapshots** to freeze a document at a milestone and restore it later
 - **Starters** to give new notes a ready-made outline
@@ -106,6 +106,8 @@ graph LR
   Event --> Note --> Snapshot
 ```
 ````
+
+A `plantuml` or `puml` block is drawn the same way, by a PlantUML server you run yourself (see [PlantUML diagrams](#plantuml-diagrams)). Links inside diagrams are not clickable.
 
 ### Connect events to documents
 
@@ -202,10 +204,32 @@ The API reads `.env` in the repository root at startup, so restart after changin
 | `WORK_DIARY_OPENAI_API_KEY` | | Required for OpenAI |
 | `WORK_DIARY_OPENAI_MODEL` | | Required for OpenAI |
 | `WORK_DIARY_AI_TIMEOUT_MS` | `60000` | How long the provider may be silent |
+| `WORK_DIARY_PLANTUML_URL` | unset (no PlantUML) | Full base address of your PlantUML server, including any path. Must be on this machine |
+| `WORK_DIARY_PLANTUML_TIMEOUT_MS` | `10000` | How long to wait for a diagram |
 
 No model name is built into the app. `.env.example` suggests some.
 
 > **Security:** the API has no authentication and listens only on `127.0.0.1`. Do not expose it to a network. Keep API keys in `.env`, which Git ignores.
+
+### PlantUML diagrams
+
+PlantUML diagrams need a PlantUML server on your own machine. With Docker:
+
+```sh
+docker run -d --name plantuml -p 127.0.0.1:9090:8080 -e PLANTUML_SECURITY_PROFILE=SANDBOX --restart unless-stopped plantuml/plantuml-server:jetty
+```
+
+Then set the address in `.env` and restart the app:
+
+```env
+WORK_DIARY_PLANTUML_URL=http://127.0.0.1:9090
+```
+
+- **`SANDBOX`** stops a diagram making the server read files or fetch from the network. A remote `!include` is refused and a remote `<img:...>` is not loaded. Bundled libraries such as `<C4/C4_Container>` and bundled themes still work. The default profile does fetch from the network.
+- **`127.0.0.1:9090:8080`** publishes the server to this machine only. Without the `127.0.0.1`, anyone on your network could reach it.
+- **Sharing the container:** other tools that use this server get the same restrictions.
+
+The app only sends diagrams to a server on this machine (`localhost`, `127.x.x.x` or `[::1]`); any other address receives nothing. The browser asks the Work Diary API, which asks the server, and redirects are not followed.
 
 ## Building and running
 
