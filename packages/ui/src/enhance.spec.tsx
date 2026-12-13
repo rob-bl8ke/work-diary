@@ -37,6 +37,7 @@ function streamResponse({ chunks, fail }: { chunks: string[]; fail?: boolean }) 
 }
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/ai/status', () => HttpResponse.json({ configured })),
   http.post('/api/ai/enhance/:slug', ({ params }) => {
     calls.push(params.slug as string);

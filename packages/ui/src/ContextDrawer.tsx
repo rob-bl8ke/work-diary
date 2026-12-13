@@ -17,6 +17,7 @@ import { AiSection } from './AiSection';
 import { DeleteDialog } from './DeleteDialog';
 import { refreshElsewhere, rereadRefused } from './entryWrites';
 import { GuidanceLeavePrompt } from './Guidance';
+import { ImagesSection } from './ImagesSection';
 
 /** Pause after the last keystroke before the picker searches. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -174,6 +175,7 @@ export function ContextDrawer({ slug }: { slug: string }) {
           </section>
         </>
       ) : null}
+      {entry.data ? <ImagesSection key={`images-${slug}`} slug={slug} archived={archived} /> : null}
     </>
   );
 }

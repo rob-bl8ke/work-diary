@@ -1,4 +1,4 @@
-import type { AiStatusDto, AiEnhanceDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFileDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, ImageDto, PlantUmlRenderDto, RenderPlantUmlDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
+import type { AiStatusDto, AiEnhanceDto, AiStreamDeltaDto, CreateEntryDto, DeleteBlockedDto, DeleteCheckDto, EntryFileDto, EntryFrontmatter, EntryLinksDto, EntryResponseDto, EntrySummaryDto, FacetsDto, FolderImageDto, ImageDto, PlantUmlRenderDto, RenderPlantUmlDto, SearchResponseDto, SearchResultDto, UpdateGuidanceDto, UpdateTagsDto } from '@work-diary/shared';
 import { searchParams, type LibraryFilters } from './filters';
 
 /** A list item: a plain entry, or a search hit that also carries the matched body snippet. */
@@ -44,6 +44,31 @@ export async function fetchEntry(slug: string): Promise<EntryResponseDto> {
 
 /** Where an image of the entry's assets folder is served. */
 export const imageUrl = (slug: string, name: string) => `${entryUrl(slug)}/assets/${encodeURIComponent(name)}`;
+
+/** The images of the entry's assets folder. */
+export async function fetchImages(slug: string): Promise<FolderImageDto[]> {
+  const url = `${entryUrl(slug)}/assets`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+  return (await res.json()) as FolderImageDto[];
+}
+
+/** Deletes an image of the entry's folder. False where it is refused. */
+export async function deleteImage(slug: string, name: string): Promise<boolean> {
+  const url = imageUrl(slug, name);
+  const res = await fetch(url, { method: 'DELETE' });
+  if (res.status === 409) return false;
+  if (!res.ok) throw new Error(`DELETE ${url} responded ${res.status}`);
+  return true;
+}
+
+/** Has the API show the image in the file manager of the machine it runs on. */
+export async function revealImage(slug: string, name: string): Promise<void> {
+  const url = `${imageUrl(slug, name)}/reveal`;
+  // As JSON, as for `revealFile`.
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (!res.ok) throw new Error(`POST ${url} responded ${res.status}`);
+}
 
 /** Saves an image beside the entry, giving the name it was saved under; null if the file is not one the API takes. */
 export async function uploadImage(slug: string, file: File): Promise<ImageDto | null> {

@@ -1,19 +1,27 @@
-import { useIsMutating, useMutation } from '@tanstack/react-query';
-import { assetLink, IMAGE_CONTENT_TYPES, IMAGE_RULE } from '@work-diary/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import { assetLink, IMAGE_CONTENT_TYPES, IMAGE_RULE, nameInLink } from '@work-diary/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { uploadImage } from './api';
 import type { CursorMark, EditorHandle } from './BodyEditor';
 import type { FileArrival } from './editorFiles';
 import type { LargeImageQuestion } from './LargeImageDialog';
 import { OPTIMIZE_OVER_BYTES, optimizeImage } from './optimizeImage';
 
+/** Under which the entry's inserts run, for those that need to know one is under way. */
+export const imageInsertKey = (slug: string) => ['insert-image', slug];
+
 /** What can be chosen: what the API takes, which judges by content. */
 export const IMAGE_TYPES = IMAGE_CONTENT_TYPES.join(',');
 
 const OPENING = '![';
 
-/** The file name as alt text, which a bracket or backslash must not cut short. */
-const altText = (file: File) => file.name.replace(/[\\[\]]/g, '\\$&');
+/** A file name as alt text, which a bracket or backslash must not cut short. */
+const altText = (name: string) => name.replace(/[\\[\]]/g, '\\$&');
+
+const imageAt = (name: string, destination: string) => `${OPENING}${altText(name)}](${destination})`;
+
+/** What a document writes to show an image of its folder, whatever the file is called. */
+export const imageMarkdown = (name: string) => imageAt(name, assetLink(nameInLink(name)));
 
 /** What a browser calls a picture on the clipboard that is no file, such as a screenshot. */
 const CLIPBOARD_NAME = 'image.png';
@@ -31,8 +39,9 @@ function namedAfter(title: string, file: File): File {
  * about, and left out if the answer is to.
  */
 export function useImageInsert(slug: string, title: string, editor: EditorHandle | null) {
+  const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string>();
-  const mutationKey = ['insert-image', slug];
+  const mutationKey = imageInsertKey(slug);
 
   // Numbered, to tell one question from the next.
   const [question, setQuestion] = useState<LargeImageQuestion & { id: number }>();
@@ -81,9 +90,9 @@ export function useImageInsert(slug: string, title: string, editor: EditorHandle
           throw new Error(`${failed} Please try again.`);
         });
         if (!saved) throw new Error(`${failed} ${IMAGE_RULE}`);
-        links.push(`${OPENING}${altText(file)}](${assetLink(saved.name)})`);
+        links.push(imageAt(file.name, assetLink(saved.name)));
       }
-      return { text: links.join('\n\n'), alt: chosen.map(altText)[0] ?? '' };
+      return { text: links.join('\n\n'), alt: altText(chosen[0]?.name ?? '') };
     },
     // Not passed to `mutate`, which would be heard for the last lot only.
     onSuccess: ({ text, alt }, { mark }) => {
@@ -92,6 +101,8 @@ export function useImageInsert(slug: string, title: string, editor: EditorHandle
       else editor?.focus();
     },
     onError: (error) => setProblem(error.message),
+    // Even a lot that failed may have saved some.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['entry-images'] }),
   });
   const pending = useIsMutating({ mutationKey }) > 0;
 
@@ -105,8 +116,16 @@ export function useImageInsert(slug: string, title: string, editor: EditorHandle
     upload.mutate({ files, mark: at, signal: editorGone.current.signal });
   };
 
+  /** Links an image already in the folder at the cursor, its alt text selected. */
+  const link = useCallback(
+    (name: string) =>
+      editor?.markCursor().insert(imageMarkdown(name), { start: OPENING.length, end: OPENING.length + altText(name).length }),
+    [editor],
+  );
+
   return {
     pending,
+    link,
     problem,
     question,
     reset: () => setProblem(undefined),

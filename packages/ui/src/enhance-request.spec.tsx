@@ -29,6 +29,7 @@ let streams: string[];
 
 // No handler writes anything, so a save made by any of these would fail it.
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/ai/status', () => HttpResponse.json({ configured })),
   http.post('/api/ai/enhance/:slug', async ({ request }) => {
     sent.push(await request.json());

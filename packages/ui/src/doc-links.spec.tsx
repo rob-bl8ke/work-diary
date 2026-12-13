@@ -27,6 +27,7 @@ const BODY = [
 const bodies: Record<string, string> = { [SOURCE]: BODY, [TARGET]: 'Target body' };
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries', () => HttpResponse.json([])),
   http.get('/api/entries/:slug/links', ({ params }) =>
     HttpResponse.json({

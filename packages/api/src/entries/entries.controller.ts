@@ -90,6 +90,27 @@ export class EntriesController {
     return this.images.add(slug, name, req.body);
   }
 
+  /** The images of the entry's folder. */
+  @Get(':slug/assets')
+  imagesOf(@Param('slug') slug: string) {
+    return this.images.list(slug);
+  }
+
+  /** Deletes an image of the entry's folder. Answers 409 while any document refers to it. */
+  @Delete(':slug/assets/:name')
+  @HttpCode(204)
+  removeImage(@Param('slug') slug: string, @Param('name') name: string) {
+    return this.images.remove(slug, name);
+  }
+
+  /** Shows the image in the file manager of the machine the API runs on. */
+  @Post(':slug/assets/:name/reveal')
+  @HttpCode(204)
+  async revealImage(@Param('slug') slug: string, @Param('name') name: string, @Req() req: Request): Promise<void> {
+    assertFromThisApp(req);
+    await this.fileManager.reveal(await this.images.fileOf(slug, name));
+  }
+
   @Get(':slug/assets/:name')
   async image(
     @Param('slug') slug: string,

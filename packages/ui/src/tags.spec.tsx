@@ -54,6 +54,7 @@ function facets(): FacetsDto {
 }
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries', () => {
     listRequests++;
     return HttpResponse.json(library());

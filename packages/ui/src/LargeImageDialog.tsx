@@ -1,9 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { OPTIMIZE_OVER_BYTES, type Optimized } from './optimizeImage';
-
-const sizeOf = (bytes: number) =>
-  bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+import { OPTIMIZE_OVER_BYTES, sizeOf, type Optimized } from './optimizeImage';
 
 /** A URL the file can be shown from, for as long as this is on the page. */
 function useObjectUrl(file: File): string | undefined {

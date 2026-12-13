@@ -12,6 +12,7 @@ import { parseFilters } from './filters';
 import { GuidanceDrafts } from './Guidance';
 import { Document } from './Document';
 import { Library } from './Library';
+import { OpenDraftProvider } from './openDraft';
 import { Settings } from './Settings';
 import { Shell } from './Shell';
 
@@ -24,9 +25,11 @@ const rootRoute = createRootRoute({
     return (
       <DrawerContext.Provider value={{ open: showDrawer, setOpen }}>
         <GuidanceDrafts slug={slug} onAsk={() => setOpen(true)}>
-          <Shell drawer={showDrawer ? <ContextDrawer slug={slug} /> : undefined}>
-            <Outlet />
-          </Shell>
+          <OpenDraftProvider>
+            <Shell drawer={showDrawer ? <ContextDrawer slug={slug} /> : undefined}>
+              <Outlet />
+            </Shell>
+          </OpenDraftProvider>
         </GuidanceDrafts>
       </DrawerContext.Provider>
     );

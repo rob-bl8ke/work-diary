@@ -37,6 +37,7 @@ function entry(type: string, archived = false): EntryResponseDto {
 const facets: FacetsDto = { types: [{ value: 'adr', count: 1 }], tags: [] };
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries/:slug/file', () => HttpResponse.json({ path: '/diary/entry.md' })),
   http.get('/api/entries/:slug', () => {
     requests.entry++;

@@ -1,6 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { assetLink, linkedAsset, markdownDestinations } from '@work-diary/shared';
+import { assetLink, linkedAsset, markdownDestinations, nameInLink } from '@work-diary/shared';
 
 /** What reading a file fails with where there is no file to read under that name. */
 const NO_SUCH_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR', 'EINVAL', 'ENAMETOOLONG']);
@@ -36,11 +36,6 @@ export async function saveAsset(folder: string, stem: string, extension: string,
   }
 }
 
-/** A name as part of a link's destination, where a space or a bracket would end it. */
-function inLink(name: string): string {
-  return encodeURIComponent(name).replace(/\(/g, '%28').replace(/\)/g, '%29');
-}
-
 /** The links of a body into the assets folder beside it: the file each names, and where it is written. */
 export function assetLinksIn(body: string): { start: number; end: number; name: string }[] {
   return markdownDestinations(body).flatMap(({ start, end, url }) => {
@@ -73,7 +68,7 @@ export async function copyLinkedAssets(body: string, from: string, to: string): 
   for (const { start, end, name } of links) {
     const saved = savedAs.get(name);
     if (saved === undefined || saved === name) continue;
-    copied += body.slice(done, start) + assetLink(inLink(saved));
+    copied += body.slice(done, start) + assetLink(nameInLink(saved));
     done = end;
   }
   return copied + body.slice(done);

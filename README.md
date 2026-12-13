@@ -124,6 +124,13 @@ PNG, JPEG, GIF, WebP and SVG are taken, up to 20 MB each. An archived document t
 
 A link you write by hand works too, as `assets/name.png` or `assets\name.png`.
 
+The **Images** section of the context drawer lists the images **In this document** and those **Unused in this folder** (the month's `assets` folder, files you added by hand included), each with a thumbnail, name and size. A size over 200 KB is marked. For each you can:
+
+- **Insert** it at the cursor, while editing
+- **Copy link**, as the Markdown that shows it
+- **Show in folder**
+- **Delete** it, after confirming. Only an image that no document or snapshot refers to can be deleted, nor one your unsaved text links, and none from an archived document
+
 ### Connect events to documents
 
 The **context drawer** beside an open entry shows how entries relate.
@@ -142,7 +149,7 @@ Both are in the **⋯** menu of an open entry, when you are not editing it. Snap
 
 - **Archive** hides a finished document from the library and search, and makes it read-only. **Unarchive** undoes it. Events cannot be archived.
 - **Delete** removes the entry and its snapshots permanently. It is refused while another entry refers to it, and tells you which ones. A refused delete removes nothing.
-- Deleting also removes the images that the entry and its snapshots link and nothing else refers to; the confirmation says how many. An image named by any other Markdown file in the diary is kept, in any month, whether the name is written plainly or URL-encoded, and so is one where it cannot be told. Removing a link from a document never deletes the file.
+- Deleting also removes the images that the entry and its snapshots link and nothing else refers to; the confirmation says how many. An image named by any other Markdown file in the diary is kept, in any month, whether the name is written plainly or URL-encoded, and so is one where it cannot be told. Removing a link from a document never deletes the file; the drawer's **Images** section can, once nothing refers to it.
 
 ### Starters
 
@@ -351,7 +358,9 @@ The UI talks to a small JSON API under `/api`.
 | `GET` | `/api/entries/:slug/file` | The absolute path of the entry's file |
 | `POST` | `/api/entries/:slug/reveal` | Show the file in the file manager. Takes JSON only, addressed to `localhost`, `127.0.0.1` or `[::1]`, and from a browser only from the app's own page |
 | `POST` | `/api/entries/:slug/assets?name=` | Save an image, sent as `application/octet-stream`, and get the name it was saved under. Guarded like `reveal` |
-| `GET` | `/api/entries/:slug/assets/:name` | An image of the entry's folder |
+| `GET` | `/api/entries/:slug/assets` | The images of the entry's folder, with their sizes and whether they are used |
+| `GET`, `DELETE` | `/api/entries/:slug/assets/:name` | Read or delete an image of the entry's folder. A delete is refused while any document refers to the file |
+| `POST` | `/api/entries/:slug/assets/:name/reveal` | Show the image in the file manager. Guarded like `reveal` |
 | `GET` | `/api/search` | Search with `q`, `type`, `tags`, `from`, `to` |
 | `GET` | `/api/facets` | Types and tags in use |
 | `POST` | `/api/ai/enhance/:slug` | Stream an AI revision without changing files |

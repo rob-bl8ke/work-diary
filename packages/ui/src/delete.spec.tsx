@@ -37,6 +37,7 @@ let deleted: string[] = [];
 let searches = 0;
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries/:slug/file', () => HttpResponse.json({ path: '/diary/entry.md' })),
   http.get('/api/entries/:slug', ({ params }) => {
     if (params.slug === OTHER) return HttpResponse.json(entry(OTHER, 'adr', 'Follow-up'));

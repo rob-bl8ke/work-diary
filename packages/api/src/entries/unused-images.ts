@@ -1,13 +1,13 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { ASSETS_FOLDER, markdownDestinations } from '@work-diary/shared';
+import { ASSETS_FOLDER, pathsBefore, referenceTexts } from '@work-diary/shared';
 import { parseMarkdown } from '../content-root/frontmatter';
 import { markdownFiles } from '../content-root/markdown-files';
 import { assetLinksIn, readAsset } from './asset-files';
 import { imageTypeOf } from './image-type';
 
 /** An image of an assets folder. */
-interface Image {
+export interface Image {
   folder: string;
   name: string;
 }
@@ -19,25 +19,33 @@ interface Image {
  */
 export async function imagesUsedOnlyBy(root: string, documents: readonly string[]): Promise<string[]> {
   const going = new Set(documents.map((file) => path.resolve(file)));
-  // Keyed without capitals: on some file systems two spellings are one file.
-  const unused = new Map<string, Image>();
-  for (const file of going) {
-    for (const image of await imagesLinkedBy(file)) {
-      unused.set(path.join(image.folder, image.name).toLowerCase(), image);
-    }
-  }
+  const linked: Image[] = [];
+  for (const file of going) linked.push(...(await imagesLinkedBy(file)));
+  // Once each: on some file systems two spellings are one file.
+  const once = new Map(linked.map((image) => [path.join(image.folder, image.name).toLowerCase(), image]));
+  const unused = await unreferencedImages(root, [...once.values()], going);
+  return unused.map(({ folder, name }) => path.join(folder, name));
+}
+
+/** Those of `images` that no Markdown file under `root` refers to, the files in `ignoring` aside. */
+export async function unreferencedImages<T extends Image>(
+  root: string,
+  images: readonly T[],
+  ignoring: ReadonlySet<string> = new Set(),
+): Promise<T[]> {
+  const unused = new Set(images);
 
   for await (const file of markdownFiles(root)) {
     if (unused.size === 0) break;
-    if (going.has(path.resolve(file))) continue;
+    if (ignoring.has(path.resolve(file))) continue;
     const texts = referenceTexts(await readText(file));
     const folder = path.dirname(file);
-    for (const [key, image] of unused) {
-      if (texts.some((text) => mayReferTo(text, folder, image))) unused.delete(key);
+    for (const image of unused) {
+      if (texts.some((text) => mayReferTo(text, folder, image))) unused.delete(image);
     }
   }
 
-  return [...unused.values()].map(({ folder, name }) => path.join(folder, name));
+  return [...unused];
 }
 
 /**
@@ -71,42 +79,16 @@ async function imagesLinkedBy(file: string): Promise<Image[]> {
   return images;
 }
 
-/** With every percent-encoding read, `/` for `\` and no capitals, to be searched for names. */
-function normalisedForSearch(text: string): string {
-  return text
-    .replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
-      try {
-        return decodeURIComponent(encoded);
-      } catch {
-        return encoded;
-      }
-    })
-    .replace(/\\/g, '/')
-    .toLowerCase();
-}
-
-/** Where a file can name an image: its text as written, and what its links read as. */
-function referenceTexts(raw: string): string[] {
-  return [raw, ...markdownDestinations(raw).map(({ url }) => url)].map(normalisedForSearch);
-}
-
-/** The path written just before a name: what runs up to it unbroken by space, bracket or quote. */
-const PATH_BEFORE = /[^\s()<>[\]"'`]*$/;
-/** Ends the start of a longer file name. */
-const NAME_CHARACTER = /[\p{L}\p{N}_.-]$/u;
 /** A relative path into an assets folder, written so plainly that where it leads is certain. */
 const ASSETS_PATH = /^(?=\.\.?\/|assets\/)(?:(?:\.\.?|\d{4}|\d{2}|assets)\/)+$/;
 
 /**
- * Whether `text`, of a file in `folder`, names the image in any way that is not certainly another
- * file: a longer name, or a relative path leading to another folder.
+ * Whether `text`, one of the `referenceTexts` of a file in `folder`, names the image in any way
+ * that is not certainly another file: a longer name, or a relative path leading to another folder.
  */
-function mayReferTo(text: string, folder: string, image: Image): boolean {
-  const name = image.name.toLowerCase();
+export function mayReferTo(text: string, folder: string, image: Image): boolean {
   const target = path.resolve(image.folder).toLowerCase();
-  for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
-    const before = PATH_BEFORE.exec(text.slice(Math.max(0, at - 200), at))![0];
-    if (NAME_CHARACTER.test(before)) continue;
+  for (const before of pathsBefore(text, image.name)) {
     if (ASSETS_PATH.test(before) && path.resolve(folder, before).toLowerCase() !== target) continue;
     return true;
   }

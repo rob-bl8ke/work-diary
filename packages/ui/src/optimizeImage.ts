@@ -93,3 +93,7 @@ export async function optimizeImage(file: File, open: OpenImage = openImage): Pr
   const name = `${file.name.replace(/\.[^.]*$/, '')}.webp`;
   return { optimized: new File([copy], name, { type: 'image/webp' }) };
 }
+
+/** A file's size as it is shown, rounded up so that one over a limit never reads as the limit. */
+export const sizeOf = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;

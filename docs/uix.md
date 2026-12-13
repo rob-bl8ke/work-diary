@@ -928,6 +928,14 @@ Avoid heavy modal-like shadows.
 
 The page should still feel spatially connected to the drawer.
 
+## Images in the drawer
+
+The **Images** section manages the files of the folder beside the open document, in two groups: **In this document** (referred to by the saved body or the unsaved draft) and **Unused in this folder** (referred to by nothing). An image another document uses is in neither.
+
+- Each row has a small uncropped thumbnail, the name and the size, with its actions on a line below: Insert (only while editing), Copy link, Show in folder, Delete.
+- A size over 200 KB is written as such ("201 KB, large"), so it is not marked by colour alone.
+- Delete is shown but disabled where it would be refused, and always asks first.
+
 ---
 
 # 35. Menus and Popovers

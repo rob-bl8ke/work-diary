@@ -11,7 +11,7 @@ export function rereadRefused(queryClient: QueryClient, artifact: string) {
 
 /** Everywhere besides the entry itself that may be showing its old title or tags, or an old search match, listing or count. */
 export function refreshElsewhere(queryClient: QueryClient) {
-  for (const key of ['library', 'entry-links', 'link-picker', 'facets']) {
+  for (const key of ['library', 'entry-links', 'entry-images', 'link-picker', 'facets']) {
     void queryClient.invalidateQueries({ queryKey: [key] });
   }
 }

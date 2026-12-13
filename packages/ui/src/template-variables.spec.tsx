@@ -22,6 +22,7 @@ let stored: EntryResponseDto;
 let puts: UpdateEntryDto[];
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/ai/status', () => HttpResponse.json({ configured: false })),
   http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),

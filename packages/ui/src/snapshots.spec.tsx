@@ -39,6 +39,7 @@ const liveEntry = (slug: string) => ({
 });
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('/api/entries/:slug/snapshots', () => HttpResponse.json(snapshots)),
   http.post('/api/entries/:slug/snapshots', async ({ params, request }) => {

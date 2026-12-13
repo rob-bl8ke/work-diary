@@ -23,6 +23,7 @@ import type { EditorHandle } from './BodyEditor';
 import { useEditRequest } from './editRequest';
 import { refreshElsewhere, writeScope } from './entryWrites';
 import { MarkdownBody } from './MarkdownBody';
+import { usePublishDraft } from './openDraft';
 import { PageTitle } from './PageTitle';
 import { Tabs } from './Tabs';
 import { TagEditor, type TagChange } from './TagEditor';
@@ -185,6 +186,16 @@ export function Document({ slug }: { slug: string }) {
   const imageFiles = useRef<HTMLInputElement>(null);
 
   const [view, setView] = useState('document');
+  const { link } = images;
+  const insertImage = useCallback(
+    (name: string) => {
+      // The editor is on the Document tab.
+      setView('document');
+      link(name);
+    },
+    [link],
+  );
+  usePublishDraft(draft?.body, bodyEditor && !archived ? insertImage : undefined);
   const startEditing = (from: Draft) => {
     images.reset();
     // The editor is on the Document tab.

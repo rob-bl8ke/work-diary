@@ -17,6 +17,10 @@ Saving a snapshot, restoring one and creating a note from a starter copy the fil
 
 Deleting a document removes the images that it and its snapshots link and nothing else refers to. Every Markdown file of the diary is read, not only those of the month, since a link can reach into another month's folder. A mention of the file's name keeps it, plain or percent-encoded, unless it is part of a longer name or of a plain relative path that leads to another folder. The rule errs towards keeping: a file left behind costs some space, one removed in error leaves a broken document. A delete that is refused removes nothing, and only files that are images by their content are removed.
 
+## Removing images by hand
+
+The context drawer deletes one image of a document's folder, by the same reading of every Markdown file: a file that any of them refers to, the document's own and its snapshots' included, is refused. The API cannot see an unsaved draft, so the UI disables delete for what the draft links. An archived artifact's drawer deletes nothing.
+
 ## Considered Options
 
 - **A folder per document** (`YYYY/MM/<slug>/`). Rejected: ownership would be plain, but entries would no longer be flat files named by slug, and the same screenshot used twice would be stored twice.

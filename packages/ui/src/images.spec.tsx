@@ -25,6 +25,7 @@ let refused: string[];
 let refusal: number;
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries/:slug', () => HttpResponse.json(stored)),
   http.post('/api/entries/:slug/assets', async ({ params, request }) => {
     const name = new URL(request.url).searchParams.get('name');

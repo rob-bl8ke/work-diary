@@ -19,6 +19,7 @@ const SLUG = '2026-10-03T1100-decided';
 let links: EntryLinksDto;
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries', () => HttpResponse.json([])),
   http.get('/api/entries/:slug/links', () => HttpResponse.json(links)),
   http.get('/api/entries/:slug', ({ params }) =>

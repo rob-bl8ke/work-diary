@@ -20,6 +20,7 @@ let stored: EntryResponseDto;
 let puts: UpdateEntryDto[] = [];
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries', () => HttpResponse.json([])),
   http.get('/api/entries/:slug', () => HttpResponse.json(stored)),
   http.put('/api/entries/:slug', async ({ request }) => {

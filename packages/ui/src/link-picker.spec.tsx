@@ -33,6 +33,7 @@ let posted: unknown[];
 let deleted: string[];
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries', () => HttpResponse.json([])),
   http.get('/api/search', ({ request }) => {
     const params = new URL(request.url).searchParams;

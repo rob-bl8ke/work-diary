@@ -21,6 +21,7 @@ let revealed: { slug: string; contentType: string | null }[];
 let revealStatus: number;
 
 const server = setupServer(
+  http.get('/api/entries/:slug/assets', () => HttpResponse.json([])),
   http.get('/api/entries/:slug', () => HttpResponse.json(stored)),
   http.get('/api/entries/:slug/file', () => HttpResponse.json({ path: PATH })),
   http.post('/api/entries/:slug/reveal', ({ params, request }) => {
