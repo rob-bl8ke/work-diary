@@ -4,7 +4,9 @@ import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/editor/editor.worker?worker';
 import { useEffect, useRef, useState } from 'react';
 import { fetchEntries } from './api';
+import { catchFiles, type FileArrival } from './editorFiles';
 import { linkSuggestions, openLinkAt } from './linkMenu';
+import { placeImages } from './placeImages';
 import { placeholderSpans, transformNameAt, type Span } from './templateHelp';
 
 // Bundle Monaco instead of fetching it from a CDN: the diary works offline.
@@ -22,6 +24,8 @@ export interface BodyEditorProps {
   readOnly?: boolean;
   /** Given the editor once it can be written into, and null when it goes. */
   onReady?: (editor: EditorHandle | null) => void;
+  /** Given the files pasted or dropped on the editor, with a mark where they go. Not while read-only. */
+  onFiles?: (files: File[], mark: CursorMark, from: FileArrival['from']) => void;
 }
 
 /** What can be done to the editor from outside it. */
@@ -31,7 +35,10 @@ export interface EditorHandle {
 }
 
 export interface CursorMark {
-  /** Writes `text` at the mark and selects `select`, offsets into it. Does nothing once the editor has gone. */
+  /**
+   * Writes the image links of `text` at the mark, clear of any already there, and selects `select`,
+   * offsets into it. Does nothing once the editor has gone.
+   */
   insert: (text: string, select: { start: number; end: number }) => void;
 }
 
@@ -60,6 +67,8 @@ function offerLinks(editor: CodeEditor, slug: string): monaco.IDisposable {
     },
   });
 }
+
+const cursorOf = (editor: CodeEditor) => editor.getSelection()!.getEndPosition();
 
 const rangeOf = (model: monaco.editor.ITextModel, { start, end }: Span) =>
   monaco.Range.fromPositions(model.getPositionAt(start), model.getPositionAt(end));
@@ -101,10 +110,10 @@ function highlightPlaceholders(editor: CodeEditor, delimiters: Delimiters): mona
   );
 }
 
-function markCursor(editor: CodeEditor): CursorMark {
+function markAt(editor: CodeEditor, position: monaco.IPosition): CursorMark {
   const marks = editor.createDecorationsCollection([
     {
-      range: monaco.Range.fromPositions(editor.getSelection()!.getEndPosition()),
+      range: monaco.Range.fromPositions(position),
       // The range takes in what is typed at the mark, so its start stays put.
       options: { stickiness: monaco.editor.TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges },
     },
@@ -115,12 +124,13 @@ function markCursor(editor: CodeEditor): CursorMark {
       const marked = model && marks.getRange(0);
       if (!model || !marked) return;
       marks.clear();
-      const start = marked.getStartPosition();
-      const offset = model.getOffsetAt(start);
+      const placed = placeImages(model.getValue(), model.getOffsetAt(marked.getStartPosition()), text, model.getEOL());
+      const range = monaco.Range.fromPositions(model.getPositionAt(placed.offset));
       editor.pushUndoStop();
-      editor.executeEdits('insert', [{ range: monaco.Range.fromPositions(start), text, forceMoveMarkers: true }]);
+      editor.executeEdits('insert', [{ range, text: placed.text, forceMoveMarkers: true }]);
       editor.pushUndoStop();
-      const selection = rangeOf(model, { start: offset + select.start, end: offset + select.end });
+      const from = placed.offset + placed.lead;
+      const selection = rangeOf(model, { start: from + select.start, end: from + select.end });
       editor.setSelection(selection);
       editor.revealRangeInCenterIfOutsideViewport(selection);
       editor.focus();
@@ -128,16 +138,27 @@ function markCursor(editor: CodeEditor): CursorMark {
   };
 }
 
-export default function BodyEditor({ slug, value, onChange, delimiters, readOnly = false, onReady }: BodyEditorProps) {
+export default function BodyEditor({ slug, value, onChange, delimiters, readOnly = false, onReady, onFiles }: BodyEditorProps) {
   const [editor, setEditor] = useState<CodeEditor>();
   const links = useRef<monaco.IDisposable>();
   useEffect(() => () => links.current?.dispose(), []);
 
   useEffect(() => {
     if (!editor) return;
-    onReady?.({ markCursor: () => markCursor(editor) });
+    onReady?.({ markCursor: () => markAt(editor, cursorOf(editor)) });
     return () => onReady?.(null);
   }, [editor, onReady]);
+
+  useEffect(() => {
+    const node = editor?.getDomNode();
+    if (!editor || !node) return;
+    // Taken even while read-only: else a dropped file would be opened in place of the app.
+    return catchFiles(node, (files, arrival) => {
+      if (readOnly) return;
+      const dropped = arrival.from === 'drop' ? editor.getTargetAtClientPoint(arrival.x, arrival.y)?.position : null;
+      onFiles?.(files, markAt(editor, dropped ?? cursorOf(editor)), arrival.from);
+    });
+  }, [editor, readOnly, onFiles]);
 
   const { prefix, suffix } = delimiters ?? {};
   useEffect(() => {

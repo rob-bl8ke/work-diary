@@ -180,7 +180,7 @@ export function Document({ slug }: { slug: string }) {
   const fileActions = useFileActions(slug);
 
   const [bodyEditor, setBodyEditor] = useState<EditorHandle | null>(null);
-  const images = useImageInsert(slug, bodyEditor);
+  const images = useImageInsert(slug, draft?.title ?? '', bodyEditor);
   const imageFiles = useRef<HTMLInputElement>(null);
 
   const [view, setView] = useState('document');
@@ -385,6 +385,7 @@ export function Document({ slug }: { slug: string }) {
                             delimiters={templateDelimiters}
                             readOnly={archived}
                             onReady={setBodyEditor}
+                            onFiles={images.receive}
                           />
                         </Suspense>
                       </div>

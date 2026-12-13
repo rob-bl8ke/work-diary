@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node';
 import { useEffect, useRef } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntryResponseDto } from '@work-diary/shared';
-import type { BodyEditorProps } from './BodyEditor';
+import type { BodyEditorProps, CursorMark } from './BodyEditor';
 import { createAppRouter } from './router';
 import { createAppQueryClient, Providers } from './providers';
 
@@ -42,29 +42,45 @@ const server = setupServer(
 
 // Monaco does not run here. This stands in for it, marking a spot as it does: typing at the mark
 // goes after it.
-vi.mock('./BodyEditor', () => ({
-  default: function FakeEditor({ value, onChange, onReady }: BodyEditorProps) {
-    const box = useRef<HTMLTextAreaElement>(null);
-    const latest = useRef(value);
-    latest.current = value;
-    useEffect(() => {
-      onReady?.({
-        markCursor: () => {
-          const at = box.current!.selectionEnd;
-          return {
-            insert: (text, select) => {
-              onChange(latest.current.slice(0, at) + text + latest.current.slice(at));
-              // After React has put the new text in the box.
-              setTimeout(() => box.current!.setSelectionRange(at + select.start, at + select.end));
-            },
-          };
+// It takes pasted and dropped files with the real module, a drop landing at the offset its x gives.
+vi.mock('./BodyEditor', async () => {
+  const { catchFiles } = await import('./editorFiles');
+  const { placeImages } = await import('./placeImages');
+  return {
+    default: function FakeEditor({ value, onChange, onReady, onFiles, readOnly }: BodyEditorProps) {
+      const box = useRef<HTMLTextAreaElement>(null);
+      const latest = useRef(value);
+      latest.current = value;
+      const markAt = (at: number): CursorMark => ({
+        insert: (text, select) => {
+          const placed = placeImages(latest.current, at, text);
+          onChange(latest.current.slice(0, placed.offset) + placed.text + latest.current.slice(placed.offset));
+          const from = placed.offset + placed.lead;
+          // After React has put the new text in the box.
+          setTimeout(() => box.current!.setSelectionRange(from + select.start, from + select.end));
         },
       });
-      return () => onReady?.(null);
-    }, []);
-    return <textarea aria-label="Body" ref={box} value={value} onChange={(e) => onChange(e.target.value)} />;
-  },
-}));
+      useEffect(() => {
+        onReady?.({ markCursor: () => markAt(box.current!.selectionEnd) });
+        return () => onReady?.(null);
+      }, []);
+      const take = useRef(onFiles);
+      take.current = onFiles;
+      useEffect(
+        () =>
+          catchFiles(box.current!.parentElement!, (files, arrival) => {
+            if (!readOnly) take.current?.(files, markAt(arrival.from === 'drop' ? arrival.x : box.current!.selectionEnd), arrival.from);
+          }),
+        [readOnly],
+      );
+      return (
+        <div>
+          <textarea aria-label="Body" ref={box} value={value} onChange={(e) => onChange(e.target.value)} />
+        </div>
+      );
+    },
+  };
+});
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
@@ -171,6 +187,140 @@ describe('inserting an image', () => {
     await within(zone).findByRole('button', { name: 'Edit' });
 
     expect(within(zone).queryByRole('button', { name: 'Insert image' })).not.toBeInTheDocument();
+  });
+});
+
+const paste = (box: HTMLElement, ...files: File[]) =>
+  fireEvent.paste(box, { clipboardData: { files, getData: () => '' } });
+
+/** Drops the files at that offset of the text. */
+function drop(box: HTMLElement, at: number, ...files: File[]) {
+  const event = createEvent.drop(box, { dataTransfer: { files, getData: () => '' } });
+  Object.defineProperty(event, 'clientX', { value: at });
+  fireEvent(box, event);
+}
+
+describe('pasting and dropping an image', () => {
+  it('links a pasted image at the cursor', async () => {
+    const { body } = await edit();
+
+    paste(body, png('shot.png'));
+
+    await waitFor(() => expect(body).toHaveValue('Before. ![shot.png](./assets/shot.png)After.'));
+    await waitFor(() => expect(selected(body)).toBe('shot.png'));
+  });
+
+  it('links a dropped image where it was dropped', async () => {
+    const { body } = await edit();
+
+    drop(body, 0, png('shot.png'));
+
+    await waitFor(() => expect(body).toHaveValue('![shot.png](./assets/shot.png)Before. After.'));
+  });
+
+  it.each(['paste', 'drop'])('links several files at once on a %s', async (how) => {
+    const { body } = await edit();
+
+    if (how === 'paste') paste(body, png('a.png'), png('b.png'));
+    else drop(body, 8, png('a.png'), png('b.png'));
+
+    await waitFor(() => expect(body).toHaveValue('Before. ![a.png](./assets/a.png)\n\n![b.png](./assets/b.png)After.'));
+  });
+
+  // The browser calls every picture on the clipboard image.png.
+  it("names a pasted screenshot after the document's title", async () => {
+    const { body } = await edit();
+
+    paste(body, png('image.png'));
+
+    await waitFor(() => expect(body).toHaveValue('Before. ![Decided on React.png](./assets/decided-on-react.png)After.'));
+    expect(uploads.map((upload) => upload.name)).toEqual(['Decided on React.png']);
+  });
+
+  it('names it after the title as edited, without what a file name cannot hold', async () => {
+    const { user, zone, body } = await edit();
+    const title = within(zone).getByRole('textbox', { name: 'Title' });
+    await user.clear(title);
+    await user.type(title, 'Read/write paths');
+
+    paste(body, png('image.png'));
+
+    await waitFor(() => expect(uploads.map((upload) => upload.name)).toEqual(['Read-write paths.png']));
+  });
+
+  it('keeps the name of a dropped file, whatever it is', async () => {
+    const { body } = await edit();
+
+    drop(body, 8, png('image.png'));
+
+    await waitFor(() => expect(uploads.map((upload) => upload.name)).toEqual(['image.png']));
+  });
+
+  it('keeps every image pasted while another is on its way, and waits for all to save', async () => {
+    let answer!: () => void;
+    held = new Promise((resolve) => (answer = resolve));
+    const { zone, body } = await edit();
+
+    paste(body, png('a.png'));
+    body.setSelectionRange(0, 0);
+    paste(body, png('b.png'));
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    expect(within(zone).getByRole('button', { name: 'Save' })).toBeDisabled();
+    answer();
+
+    await waitFor(() => expect(body.value).toContain('![a.png](./assets/a.png)'));
+    await waitFor(() => expect(body.value).toContain('![b.png](./assets/b.png)'));
+    await waitFor(() => expect(within(zone).getByRole('button', { name: 'Save' })).toBeEnabled());
+  });
+
+  // The first one's alt text is left selected, with the cursor inside its link.
+  it('puts a second paste after the first image, not inside its link', async () => {
+    const { body } = await edit();
+    paste(body, png('a.png'));
+    await waitFor(() => expect(selected(body)).toBe('a.png'));
+
+    paste(body, png('b.png'));
+
+    await waitFor(() => expect(body).toHaveValue('Before. ![a.png](./assets/a.png)\n\n![b.png](./assets/b.png)After.'));
+    await waitFor(() => expect(selected(body)).toBe('b.png'));
+  });
+
+  it('keeps apart two images pasted at one place before either is saved', async () => {
+    const { body } = await edit();
+
+    paste(body, png('a.png'));
+    paste(body, png('b.png'));
+
+    await waitFor(() => expect(body.value).toContain('a.png)'));
+    await waitFor(() => expect(body.value).toMatch(/png\)\n\n!\[/));
+  });
+
+  it('says why a pasted file was not taken', async () => {
+    refused = ['bad.png'];
+    const { zone, body } = await edit();
+
+    paste(body, png('bad.png'));
+
+    expect(await within(zone).findByRole('alert')).toHaveTextContent('Could not insert bad.png.');
+    expect(body).toHaveValue('Before. After.');
+  });
+
+  it('inserts nothing once the document is archived under the editor', async () => {
+    const { user, zone, body } = await edit();
+    server.use(
+      http.put('/api/entries/:slug', () => {
+        stored = entry(stored.body, 'note', true);
+        return new HttpResponse(null, { status: 409 });
+      }),
+    );
+    await user.click(within(zone).getByRole('button', { name: 'Save' }));
+    await within(zone).findByRole('status', { name: 'Archived' });
+
+    paste(body, png('a.png'));
+    drop(body, 0, png('b.png'));
+
+    expect(uploads).toEqual([]);
+    expect(body).toHaveValue('Before. After.');
   });
 });
 

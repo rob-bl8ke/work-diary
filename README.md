@@ -112,7 +112,7 @@ A `plantuml` or `puml` block is drawn the same way, by a PlantUML server: one yo
 
 ### Images
 
-While editing, **Insert image** picks one or more files. Each is saved to an `assets` folder beside the document and linked where the cursor was, with its file name selected as the alt text so you can type over it:
+While editing, **Insert image** picks one or more files, or you can paste them into the editor or drop them on it. Each is saved to an `assets` folder beside the document and linked where the cursor was (a dropped file where you dropped it), with its file name selected as the alt text so you can type over it. A pasted screenshot is named after the document's title. Pasting text works as usual, even when the clipboard also holds a picture of it:
 
 ```markdown
 ![Login screen.png](./assets/login-screen.png)
