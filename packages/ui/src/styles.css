@@ -1126,6 +1126,14 @@ body {
   font-size: 1rem;
 }
 
+/* The whole of the image, small enough that the buttons stay on the screen. */
+.large-image-preview {
+  max-width: 100%;
+  max-height: 45vh;
+  object-fit: contain;
+  align-self: center;
+}
+
 .delete-referrers {
   display: flex;
   flex-direction: column;

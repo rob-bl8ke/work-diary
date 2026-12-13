@@ -16,6 +16,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useDrawer, useEntryLinks } from './ContextDrawer';
 import { DeleteDialog } from './DeleteDialog';
 import { DocumentActions } from './DocumentActions';
+import { LargeImageDialog } from './LargeImageDialog';
 import { useFileActions } from './useFileActions';
 import { IMAGE_TYPES, useImageInsert } from './useImageInsert';
 import type { EditorHandle } from './BodyEditor';
@@ -336,6 +337,7 @@ export function Document({ slug }: { slug: string }) {
       {entry.isError ? <p role="alert">Could not load this entry.</p> : null}
       {save.isError ? <p role="alert">Could not save your changes.</p> : null}
       {editing && images.problem ? <p role="alert">{images.problem}</p> : null}
+      {images.question ? <LargeImageDialog key={images.question.id} {...images.question} /> : null}
       {tagsFailed ? <p role="alert">Could not save your tags.</p> : null}
       {archiving.isError ? (
         <p role="alert">{`Could not ${archiving.variables ? 'archive' : 'unarchive'} this entry.`}</p>

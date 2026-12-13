@@ -118,6 +118,8 @@ While editing, **Insert image** picks one or more files, or you can paste them i
 ![Login screen.png](./assets/login-screen.png)
 ```
 
+An image over 200 KB is first shown with a choice: **Use optimized** (the default), **Keep original** or **Cancel**, which leaves that image out. The optimized copy is a WebP made in the browser: lossless for a PNG, failing that at quality 0.9, failing that also no wider than 1920 px, stopping at the first under 200 KB. If none is, the smallest is offered and the dialog says it is still large. GIF, SVG and animated images are not optimized, nor is anything where the browser cannot make WebP or the copy would be no smaller; those offer only **Keep original** and **Cancel**.
+
 PNG, JPEG, GIF, WebP and SVG are taken, up to 20 MB each. An archived document takes none. Files are named after the originals in lower-case with hyphens. An identical file is reused, a different one of the same name gets `-2`, and nothing is overwritten. Removing a link leaves the file.
 
 A link you write by hand works too, as `assets/name.png` or `assets\name.png`.

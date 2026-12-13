@@ -40,6 +40,20 @@ const server = setupServer(
   http.get('/api/facets', () => HttpResponse.json({ types: [], tags: [] })),
 );
 
+// jsdom can neither decode nor encode a picture. This stands in for the browser doing so: each try
+// at a WebP comes out at the next of these sizes, or cannot be made.
+let webpSizes: (number | null)[];
+vi.mock('./webp', () => ({
+  openImage: async () => ({
+    width: 3840,
+    encode: async () => {
+      const size = webpSizes.length > 1 ? webpSizes.shift() : webpSizes[0];
+      return size == null ? null : new Blob([new Uint8Array(size)], { type: 'image/webp' });
+    },
+    close: () => {},
+  }),
+}));
+
 // Monaco does not run here. This stands in for it, marking a spot as it does: typing at the mark
 // goes after it.
 // It takes pasted and dropped files with the real module, a drop landing at the offset its x gives.
@@ -61,7 +75,7 @@ vi.mock('./BodyEditor', async () => {
         },
       });
       useEffect(() => {
-        onReady?.({ markCursor: () => markAt(box.current!.selectionEnd) });
+        onReady?.({ markCursor: () => markAt(box.current!.selectionEnd), focus: () => box.current!.focus() });
         return () => onReady?.(null);
       }, []);
       const take = useRef(onFiles);
@@ -82,13 +96,19 @@ vi.mock('./BodyEditor', async () => {
   };
 });
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: 'error' });
+  // Not in jsdom, and needed to show a preview.
+  URL.createObjectURL = (of) => `blob:${(of as File).name}`;
+  URL.revokeObjectURL = () => {};
+});
 beforeEach(() => {
   stored = entry('Before. After.');
   uploads = [];
   held = Promise.resolve();
   refused = [];
   refusal = 415;
+  webpSizes = [100 * 1024];
 });
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -103,14 +123,14 @@ async function open() {
   );
   await router.load();
   const zone = await screen.findByRole('region', { name: 'Document' });
-  return { user, zone };
+  return { user, zone, router };
 }
 
 const png = (name: string) => new File(['png!'], name, { type: 'image/png' });
 
 /** Opens the editor with the cursor after "Before. ". */
 async function edit() {
-  const { user, zone } = await open();
+  const { user, zone, router } = await open();
   await user.click(await within(zone).findByRole('button', { name: 'Edit' }));
   const body = await within(zone).findByRole<HTMLTextAreaElement>('textbox', { name: 'Body' });
   body.setSelectionRange(8, 8);
@@ -118,7 +138,7 @@ async function edit() {
     await within(zone).findByRole('button', { name: 'Insert image' });
     await user.upload(within(zone).getByTestId('image-files'), files);
   };
-  return { user, zone, body, pick };
+  return { user, zone, router, body, pick };
 }
 
 const selected = (box: HTMLTextAreaElement) => box.value.slice(box.selectionStart, box.selectionEnd);
@@ -321,6 +341,156 @@ describe('pasting and dropping an image', () => {
 
     expect(uploads).toEqual([]);
     expect(body).toHaveValue('Before. After.');
+  });
+});
+
+/** A file of that many bytes that starts as its kind does. */
+function image(name: string, size: number, start = '\x89PNG\r\n\x1a\n') {
+  const bytes = new Uint8Array(size);
+  bytes.set(Array.from(start, (c) => c.charCodeAt(0)));
+  return new File([bytes], name, { type: 'image/png' });
+}
+
+/** Over the size asked about, at 300 KB. */
+const large = (name: string) => image(name, 300 * 1024);
+
+const findDialog = (name: string) => screen.findByRole('alertdialog', { name: `${name} is large` });
+const dialog = () => screen.queryByRole('alertdialog');
+const choices = (box: HTMLElement) => within(box).getAllByRole('button').map((button) => button.textContent);
+
+describe('adding a large image', () => {
+  it('asks, showing the optimized copy and both sizes, before anything is saved', async () => {
+    const { zone, pick } = await edit();
+
+    await pick(large('Shot.png'));
+
+    const box = await findDialog('Shot.png');
+    expect(box).toHaveTextContent('Original: 300 KB');
+    expect(box).toHaveTextContent('Optimized: 100 KB');
+    expect(box).not.toHaveTextContent('still over');
+    expect(within(box).getByRole('img', { name: 'Preview of the optimized copy' })).toHaveAttribute('src', 'blob:Shot.webp');
+    expect(choices(box)).toEqual(['Cancel', 'Keep original', 'Use optimized']);
+    expect(within(box).getByRole('button', { name: 'Use optimized' })).toHaveFocus();
+    expect(within(zone).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(uploads).toEqual([]);
+  });
+
+  it.each([
+    ['Use optimized', 'Shot.webp', 100 * 1024, '![Shot.webp](./assets/shot.webp)'],
+    ['Keep original', 'Shot.png', 300 * 1024, '![Shot.png](./assets/shot.png)'],
+  ])('saves what %s says to', async (choice, name, size, link) => {
+    const { user, body, pick } = await edit();
+    await pick(large('Shot.png'));
+
+    await user.click(within(await findDialog('Shot.png')).getByRole('button', { name: choice }));
+
+    await waitFor(() => expect(body).toHaveValue(`Before. ${link}After.`));
+    expect(uploads.map((upload) => [upload.name, upload.size])).toEqual([[name, size]]);
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it.each(['Cancel', 'Escape'])('saves and links nothing on %s', async (how) => {
+    const { user, zone, body, pick } = await edit();
+    await pick(large('Shot.png'));
+    const box = await findDialog('Shot.png');
+
+    if (how === 'Escape') await user.keyboard('{Escape}');
+    else await user.click(within(box).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(within(zone).getByRole('button', { name: 'Save' })).toBeEnabled());
+    expect(dialog()).not.toBeInTheDocument();
+    expect(uploads).toEqual([]);
+    expect(body).toHaveValue('Before. After.');
+  });
+
+  it('goes back to the editor when the only image chosen is cancelled', async () => {
+    const { user, body, pick } = await edit();
+    await pick(large('Shot.png'));
+
+    await user.click(within(await findDialog('Shot.png')).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(body).toHaveFocus());
+  });
+
+  it('asks about a pasted screenshot under the name it will have', async () => {
+    const { user, body } = await edit();
+    paste(body, large('image.png'));
+
+    await user.click(within(await findDialog('Decided on React.png')).getByRole('button', { name: 'Use optimized' }));
+
+    await waitFor(() => expect(uploads.map((upload) => upload.name)).toEqual(['Decided on React.webp']));
+  });
+
+  it('says when the optimized copy is still large', async () => {
+    webpSizes = [250 * 1024];
+    const { pick } = await edit();
+
+    await pick(large('Shot.png'));
+
+    expect(await findDialog('Shot.png')).toHaveTextContent('The optimized copy is still over 200 KB.');
+  });
+
+  it.each([
+    ['a GIF', 'GIF89a', [1], 'GIF images are not optimized.'],
+    ['a browser without WebP', undefined, [null], 'This browser could not make a WebP copy.'],
+    ['a copy no smaller', undefined, [300 * 1024], 'Optimizing would not make it smaller.'],
+  ])('only warns for %s', async (_, start, sizes, why) => {
+    webpSizes = sizes;
+    const { user, body, pick } = await edit();
+
+    await pick(image('Shot.png', 300 * 1024, start));
+
+    const box = await findDialog('Shot.png');
+    expect(box).toHaveTextContent(why);
+    expect(box).toHaveTextContent('Original: 300 KB');
+    expect(choices(box)).toEqual(['Cancel', 'Keep original']);
+    await user.click(within(box).getByRole('button', { name: 'Keep original' }));
+    await waitFor(() => expect(body.value).toContain('![Shot.png](./assets/shot.png)'));
+  });
+
+  it('asks about each large file of several, and only those', async () => {
+    const { user, body, pick } = await edit();
+    await pick(large('a.png'), png('small.png'), large('b.png'), large('c.png'));
+
+    await user.click(within(await findDialog('a.png')).getByRole('button', { name: 'Use optimized' }));
+    await user.click(within(await findDialog('b.png')).getByRole('button', { name: 'Cancel' }));
+    expect(uploads).toEqual([]);
+    await user.click(within(await findDialog('c.png')).getByRole('button', { name: 'Keep original' }));
+
+    await waitFor(() =>
+      expect(body).toHaveValue(
+        'Before. ![a.webp](./assets/a.webp)\n\n![small.png](./assets/small.png)\n\n![c.png](./assets/c.png)After.',
+      ),
+    );
+    expect(uploads.map((upload) => upload.name)).toEqual(['a.webp', 'small.png', 'c.png']);
+  });
+
+  it('inserts an image of 200 KB without asking', async () => {
+    const { body, pick } = await edit();
+
+    await pick(image('Shot.png', 200 * 1024));
+
+    await waitFor(() => expect(body.value).toContain('![Shot.png](./assets/shot.png)'));
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it('drops the question when the document is left, and takes images again on return', async () => {
+    const { router, body } = await edit();
+    paste(body, large('a.png'));
+    await findDialog('a.png');
+
+    await router.navigate({ to: '/settings' });
+    await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+    await router.navigate({ to: '/entries/$slug', params: { slug: SLUG } });
+    const user = userEvent.setup();
+    const zone = await screen.findByRole('region', { name: 'Document' });
+    await user.click(await within(zone).findByRole('button', { name: 'Edit' }));
+    const again = await within(zone).findByRole<HTMLTextAreaElement>('textbox', { name: 'Body' });
+    again.setSelectionRange(8, 8);
+    paste(again, png('b.png'));
+
+    await waitFor(() => expect(again).toHaveValue('Before. ![b.png](./assets/b.png)After.'));
+    expect(uploads.map((upload) => upload.name)).toEqual(['b.png']);
   });
 });
 

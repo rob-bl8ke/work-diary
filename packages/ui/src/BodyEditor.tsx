@@ -32,6 +32,7 @@ export interface BodyEditorProps {
 export interface EditorHandle {
   /** Remembers where the cursor is, however the text changes after. */
   markCursor: () => CursorMark;
+  focus: () => void;
 }
 
 export interface CursorMark {
@@ -145,7 +146,7 @@ export default function BodyEditor({ slug, value, onChange, delimiters, readOnly
 
   useEffect(() => {
     if (!editor) return;
-    onReady?.({ markCursor: () => markAt(editor, cursorOf(editor)) });
+    onReady?.({ markCursor: () => markAt(editor, cursorOf(editor)), focus: () => editor.focus() });
     return () => onReady?.(null);
   }, [editor, onReady]);
 
