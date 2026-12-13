@@ -17,6 +17,7 @@ import { ContentRootService } from '../content-root/content-root.service';
 import { parseMarkdown, stringifyMarkdown } from '../content-root/frontmatter';
 import { EntryIndexService } from '../search/entry-index.service';
 import { toList } from '../search/parse-entry';
+import { copyLinkedAssets } from './asset-files';
 import { kebabName } from './file-names';
 import { spliceArchived, spliceGuidance, spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
 
@@ -184,9 +185,12 @@ export class EntriesService {
     const guidance = options.guidance ?? starter?.frontmatter[GUIDANCE_FIELD];
     if (guidance !== undefined) extra[GUIDANCE_FIELD] = guidance;
 
-    const body = dto.body ?? starter?.body ?? '';
+    const baseSlug = generateSlug(options.slugTitle ?? dto.title, now);
+    // Only a starter's own body brings its images: one that was sent was written for the new entry.
+    const body =
+      dto.body ?? (starter === undefined ? '' : await this.bodyCopiedTo(starter.body, starter.slug, baseSlug));
     const { slug, frontmatter } = await this.writeNew(
-      generateSlug(options.slugTitle ?? dto.title, now),
+      baseSlug,
       body,
       (id) => ({ id, ...base, ...extra }) as EntryFrontmatter,
     );
@@ -195,13 +199,16 @@ export class EntriesService {
   }
 
   /** The starter a new entry is to be made from, refused unless it can be. */
-  private async readStarter(type: string, slug: unknown): Promise<{ frontmatter: StarterFrontmatter; body: string }> {
+  private async readStarter(
+    type: string,
+    slug: unknown,
+  ): Promise<{ slug: string; frontmatter: StarterFrontmatter; body: string }> {
     if (type !== 'note') throw new BadRequestException('Only a note can be created from a starter');
     if (typeof slug !== 'string') throw new BadRequestException('"starter" must be a slug');
     const starter = await this.findOne(slug);
     if (starter.frontmatter.type !== 'starter') throw new BadRequestException(`"${slug}" is not a starter`);
     if (starter.archived) throw new BadRequestException(`"${slug}" is archived: unarchive it to start from it`);
-    return { frontmatter: starter.frontmatter, body: starter.body };
+    return { slug, frontmatter: starter.frontmatter, body: starter.body };
   }
 
   /**
@@ -218,12 +225,13 @@ export class EntriesService {
       throw new BadRequestException(`A ${liveType} cannot be snapshotted`);
     }
 
-    const body = `${live.body}
+    const baseSlug = generateSlug(title.trim(), now);
+    const body = `${await this.bodyCopiedTo(live.body, slug, baseSlug)}
 
 ## Annotations
 `;
     const { slug: snapshotSlug, frontmatter } = await this.writeNew(
-      generateSlug(title.trim(), now),
+      baseSlug,
       body,
       (id) =>
         ({
@@ -268,7 +276,8 @@ export class EntriesService {
       for (const field of DELIMITER_FIELDS) restored[field] = (fm as unknown as Fields)[field];
       restored = dropUnsetDelimiters(restored);
     }
-    return this.write(liveSlug, restored as unknown as EntryFrontmatter, frozenBody(snapshot.body));
+    const body = await this.bodyCopiedTo(frozenBody(snapshot.body), snapshotSlug, liveSlug);
+    return this.write(liveSlug, restored as unknown as EntryFrontmatter, body);
   }
 
   /** The entry's file exactly as written, whether or not its frontmatter can be parsed. */
@@ -477,6 +486,15 @@ export class EntriesService {
       await fs.rm(file, { force: true });
       this.index.syncFile(file);
     }
+  }
+
+  /**
+   * `body`, taken from the entry `from`, as the entry `to` is to hold it: the images it links are
+   * copied beside `to`, which need not be written yet.
+   */
+  private bodyCopiedTo(body: string, from: string, to: string): Promise<string> {
+    const assetsBeside = (slug: string) => path.join(path.dirname(this.slugToPath(slug)), ASSETS_FOLDER);
+    return copyLinkedAssets(body, assetsBeside(from), assetsBeside(to));
   }
 
   /** Replaces an entry's file. */

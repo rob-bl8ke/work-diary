@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException, UnsupportedMediaTyp
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { IMAGE_RULE, isAssetName, type ImageDto } from '@work-diary/shared';
+import { readAsset, saveAsset } from './asset-files';
 import { EntriesService } from './entries.service';
 import { kebabName } from './file-names';
 import { imageTypeOf, type ImageType } from './image-type';
@@ -30,10 +31,7 @@ function fileNameFor(original: string, type: ImageType): { stem: string; extensi
 export class ImagesService {
   constructor(private readonly entries: EntriesService) {}
 
-  /**
-   * Saves an image for the document. An identical file of the name is reused; a different one is
-   * left alone and the new one numbered `-2`, `-3`, …
-   */
+  /** Saves an image for the document, under a name made from the one it had. */
   async add(slug: string, original: unknown, content: unknown): Promise<ImageDto> {
     if (typeof original !== 'string' || original === '' || /[/\\\0]/.test(original)) {
       throw new BadRequestException('"name" must be a file name');
@@ -46,19 +44,7 @@ export class ImagesService {
     }
 
     const { stem, extension } = fileNameFor(original, type);
-    await fs.mkdir(folder, { recursive: true });
-    for (let n = 1; ; n++) {
-      const name = `${n === 1 ? stem : `${stem}-${n}`}.${extension}`;
-      const file = path.join(folder, name);
-      try {
-        // 'wx' fails rather than replaces an existing file.
-        await fs.writeFile(file, content, { flag: 'wx' });
-        return { name };
-      } catch (err: unknown) {
-        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-      }
-      if (content.equals(await fs.readFile(file))) return { name };
-    }
+    return { name: await saveAsset(folder, stem, `.${extension}`, content) };
   }
 
   /** An image of the document's folder. Anything there that is not an image is not given out. */
@@ -66,13 +52,8 @@ export class ImagesService {
     const missing = new NotFoundException(`No image "${name}"`);
     if (!isAssetName(name)) throw missing;
     const folder = await this.entries.assetsFolderOf(slug);
-    let content: Buffer;
-    try {
-      content = await fs.readFile(path.join(folder, name));
-    } catch (err: unknown) {
-      if (['ENOENT', 'EISDIR', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '')) throw missing;
-      throw err;
-    }
+    const content = await readAsset(folder, name);
+    if (!content) throw missing;
     const type = imageTypeOf(content);
     if (!type) throw missing;
     return { content, contentType: type.contentType };

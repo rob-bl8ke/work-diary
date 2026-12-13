@@ -9,6 +9,10 @@ Two things follow from it:
 - **The folder is shared by every document of the month.** Which documents use an image is only known from their bodies, so removing a link never deletes a file, and nothing may delete an image without first looking at them all.
 - **A body is tied to its folder.** Copying it into another month's document breaks its image links unless the images are copied too.
 
+## Copying a body
+
+Saving a snapshot, restoring one and creating a note from a starter copy the files the body links into the `assets` folder of the document that receives it, by the same rule as an image being added: an identical file is reused, and a different one of the same name is left alone and the copy numbered. Only the links to a file that had to be renamed are rewritten; the rest of the body is carried over as written. A file that is missing leaves its link broken and does not fail the operation. The source's files stay where they are.
+
 ## Considered Options
 
 - **A folder per document** (`YYYY/MM/<slug>/`). Rejected: ownership would be plain, but entries would no longer be flat files named by slug, and the same screenshot used twice would be stored twice.

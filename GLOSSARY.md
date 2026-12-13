@@ -37,7 +37,7 @@ The research notes (`docs/research/bootstrap-content.md`) use "template" for the
 
 ## Starter
 
-An artifact that gives a new note its beginning. A note created from a starter gets a copy of its body, its tags (alongside any given for the note) and its guidance (the optional `enhance-instruction` field), under a title of its own; nothing else is copied. The copy is made once: the note keeps no pointer to the starter, and later changes to either leave the other alone. An archived starter cannot be started from.
+An artifact that gives a new note its beginning. A note created from a starter gets a copy of its body, its tags (alongside any given for the note) and its guidance (the optional `enhance-instruction` field), under a title of its own; the images its body links are copied with it, and nothing else is. The copy is made once: the note keeps no pointer to the starter, and later changes to either leave the other alone. An archived starter cannot be started from.
 
 A starter is not a Template: it is copied once into a new note, whereas a Template is filled in and copied out. `{{name}}` in a starter is plain text.
 
@@ -77,7 +77,7 @@ A named value that a template asks for. Each distinct placeholder name is one va
 
 ## Snapshot
 
-A frozen, point-in-time copy of an artifact at a meaningful milestone (e.g. "the state of this ADR when we shipped v2"). The live artifact continues evolving in its own file; the snapshot preserves the state at the moment it was taken. Git history provides automatic version tracking; explicit snapshots mark semantically significant points.
+A frozen, point-in-time copy of an artifact at a meaningful milestone (e.g. "the state of this ADR when we shipped v2"). The live artifact continues evolving in its own file; the snapshot preserves the state at the moment it was taken, with its own copy of the images the body links. Git history provides automatic version tracking; explicit snapshots mark semantically significant points.
 
 A snapshot belongs to its artifact alone: it is reached only through that artifact, never listed in the library or search, and its tags are not counted among the tags in use. A single snapshot can be deleted from its artifact, as long as no entry other than a snapshot refers to it. Deleting the artifact deletes its snapshots; archiving the artifact leaves them as they are. A reference written in a snapshot never stands in the way of deleting what it points at: it becomes a broken link.
 
