@@ -139,7 +139,7 @@ describe('Deleting an entry (HTTP)', () => {
     await snapshotOf(SNAP, ADR, [`source-events: [${ADR}]`], link(ADR));
     await startApp();
 
-    expect(await check(ADR)).toEqual({ referrers: [], snapshotCount: 1 });
+    expect(await check(ADR)).toEqual({ referrers: [], snapshotCount: 1, imageCount: 0 });
     await remove(ADR).expect(204);
   });
 
@@ -181,7 +181,7 @@ describe('Deleting an entry (HTTP)', () => {
     await snapshotOf(SNAP_2, ADR, [], link(OTHER));
     await writeEntry(OTHER, 'note');
     await startApp();
-    expect(await check(SNAP)).toEqual({ referrers: [], snapshotCount: 0 });
+    expect(await check(SNAP)).toEqual({ referrers: [], snapshotCount: 0, imageCount: 0 });
 
     await remove(SNAP).expect(204);
 

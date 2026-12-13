@@ -16,7 +16,7 @@ A structured, living document purposefully composed and revisited over time. Exa
 
 ## Image
 
-A picture a document shows: a PNG, JPEG, GIF, WebP or SVG file in the `assets` folder beside it, linked from its body. It is not an entry. The folder is shared by the documents of a month, so one image may be linked from several, and removing a link does not delete the file.
+A picture a document shows: a PNG, JPEG, GIF, WebP or SVG file in the `assets` folder beside it, linked from its body. It is not an entry. The folder is shared by the documents of a month, so one image may be linked from several, and removing a link does not delete the file. Deleting a document removes those of its images, and its snapshots', that nothing else refers to.
 
 _Avoid_: attachment, upload
 

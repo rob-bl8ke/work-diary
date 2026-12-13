@@ -60,7 +60,7 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   stored = entry(SLUG, 'adr', 'Decided on React');
-  check = { referrers: [], snapshotCount: 0 };
+  check = { referrers: [], snapshotCount: 0, imageCount: 0 };
   deleted = [];
   searches = 0;
 });
@@ -112,13 +112,30 @@ describe('deleting from the document', () => {
     [1, 'Permanently delete “Decided on React” and its 1 snapshot. This cannot be undone.'],
     [3, 'Permanently delete “Decided on React” and its 3 snapshots. This cannot be undone.'],
   ])('asks to confirm, with %i snapshots', async (snapshotCount, message) => {
-    check = { referrers: [], snapshotCount };
+    check = { referrers: [], snapshotCount, imageCount: 0 };
     await renderAt();
 
     await chooseDelete();
 
     expect(await findDialog()).toHaveAccessibleDescription(message);
     expect(deleted).toEqual([]);
+  });
+
+  it.each([
+    [0, 1, 'Permanently delete “Decided on React” and 1 image that nothing else uses. This cannot be undone.'],
+    [0, 2, 'Permanently delete “Decided on React” and 2 images that nothing else uses. This cannot be undone.'],
+    [
+      2,
+      3,
+      'Permanently delete “Decided on React”, its 2 snapshots and 3 images that nothing else uses. This cannot be undone.',
+    ],
+  ])('says how many images go too, with %i snapshots and %i images', async (snapshotCount, imageCount, message) => {
+    check = { referrers: [], snapshotCount, imageCount };
+    await renderAt();
+
+    await chooseDelete();
+
+    expect(await findDialog()).toHaveAccessibleDescription(message);
   });
 
   it('deletes once confirmed, then returns to the library as it was left', async () => {
@@ -170,7 +187,7 @@ describe('deleting from the document', () => {
   });
 
   it('explains why it is blocked, listing the referrers as links', async () => {
-    check = { referrers: [referrer], snapshotCount: 2 };
+    check = { referrers: [referrer], snapshotCount: 2, imageCount: 0 };
     const router = await renderAt(`/entries/${SLUG}?type=adr`);
 
     await chooseDelete();
@@ -189,7 +206,7 @@ describe('deleting from the document', () => {
   });
 
   it('is closed from the blocked dialog without deleting', async () => {
-    check = { referrers: [referrer], snapshotCount: 0 };
+    check = { referrers: [referrer], snapshotCount: 0, imageCount: 0 };
     await renderAt();
     await chooseDelete();
 

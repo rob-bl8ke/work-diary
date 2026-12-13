@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { isDeepStrictEqual } from 'util';
@@ -19,6 +19,7 @@ import { EntryIndexService } from '../search/entry-index.service';
 import { toList } from '../search/parse-entry';
 import { copyLinkedAssets } from './asset-files';
 import { kebabName } from './file-names';
+import { imagesUsedOnlyBy } from './unused-images';
 import { spliceArchived, spliceGuidance, spliceSourceEvents, spliceTags, type SourceEventChange } from './frontmatter-splice';
 
 function padded(n: number): string {
@@ -155,6 +156,8 @@ export interface CreateOptions {
 
 @Injectable()
 export class EntriesService {
+  private readonly logger = new Logger(EntriesService.name);
+
   constructor(
     private readonly contentRoot: ContentRootService,
     private readonly index: EntryIndexService,
@@ -469,12 +472,21 @@ export class EntriesService {
   async checkDelete(slug: string): Promise<DeleteCheckDto> {
     // Only that the file is there: one that cannot be parsed can still be deleted.
     await this.readRaw(slug);
-    return { referrers: this.index.referrersOf(slug), snapshotCount: this.index.snapshotFiles(slug).length };
+    const referrers = this.index.referrersOf(slug);
+    const snapshotCount = this.index.snapshotFiles(slug).length;
+    const imageCount = referrers.length > 0 ? 0 : (await this.imagesToRemove(slug)).length;
+    return { referrers, snapshotCount, imageCount };
   }
 
-  /** Deletes the entry's file and its snapshots', unless another entry refers to it. */
+  /**
+   * Deletes the entry's file and its snapshots', and the images only they use, unless another
+   * entry refers to it.
+   */
   async remove(slug: string): Promise<void> {
     await this.readRaw(slug);
+    // Found while the files that link them are still there to be read, and before the referrers
+    // are asked for, so that reading the diary leaves no gap between that answer and the delete.
+    const images = await this.imagesToRemove(slug);
     // Asked again here: a reference may have appeared since any check.
     const referrers = this.index.referrersOf(slug);
     if (referrers.length > 0) {
@@ -482,9 +494,27 @@ export class EntriesService {
       throw new ConflictException({ message: `"${slug}" cannot be deleted: other entries refer to it`, ...blocked });
     }
     // The entry goes last, so that a delete that fails partway can be asked for again.
-    for (const file of [...this.index.snapshotFiles(slug), this.slugToPath(slug)]) {
+    for (const file of this.filesDeletedWith(slug)) {
       await fs.rm(file, { force: true });
       this.index.syncFile(file);
+    }
+    // After the entries, so that none is ever left without an image it links.
+    for (const image of images) {
+      await fs.rm(image, { force: true }).catch((err: unknown) => this.logger.warn(`Image kept, cannot remove it: ${err}`));
+    }
+  }
+
+  private filesDeletedWith(slug: string): string[] {
+    return [...this.index.snapshotFiles(slug), this.slugToPath(slug)];
+  }
+
+  /** The images a delete of the entry would take with it: none where that cannot be told. */
+  private async imagesToRemove(slug: string): Promise<string[]> {
+    try {
+      return await imagesUsedOnlyBy(this.contentRoot.getRoot(), this.filesDeletedWith(slug));
+    } catch (err) {
+      this.logger.warn(`Keeping the images of "${slug}", cannot tell which are used elsewhere: ${err}`);
+      return [];
     }
   }
 

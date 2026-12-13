@@ -50,7 +50,7 @@ const server = setupServer(
   ),
   http.get('/api/entries/:slug/links', () => HttpResponse.json({ sourceEvents: [], referencedIn: [], brokenLinks: [] })),
   http.get('/api/entries/:slug/snapshots', () => HttpResponse.json([])),
-  http.get('/api/entries/:slug/delete-check', () => HttpResponse.json({ referrers: [], snapshotCount: 0 })),
+  http.get('/api/entries/:slug/delete-check', () => HttpResponse.json({ referrers: [], snapshotCount: 0, imageCount: 0 })),
   http.delete('/api/entries/:slug', () => new HttpResponse(null, { status: 204 })),
   http.put('/api/entries/:slug/guidance', async ({ params, request }) => {
     if (failSave) return new HttpResponse(null, { status: 500 });

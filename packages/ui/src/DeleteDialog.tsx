@@ -55,8 +55,13 @@ export function DeleteDialog({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [remove.isPending, onClose]);
 
-  const snapshots = check.snapshotCount;
-  const alsoGone = snapshots === 0 ? '' : ` and its ${snapshots} ${snapshots === 1 ? 'snapshot' : 'snapshots'}`;
+  const { snapshotCount: snapshots, imageCount: images } = check;
+  const extras = [
+    ...(snapshots === 0 ? [] : [`its ${snapshots} ${snapshots === 1 ? 'snapshot' : 'snapshots'}`]),
+    ...(images === 0 ? [] : [`${images} ${images === 1 ? 'image' : 'images'} that nothing else uses`]),
+  ];
+  // “X”, “X” and one extra, or “X”, one extra and the other.
+  const alsoGone = extras.map((extra, i) => `${i === extras.length - 1 ? ' and ' : ', '}${extra}`).join('');
   const named = noun === 'snapshot' ? `the snapshot “${title}”` : `“${title}”`;
 
   // On the body, so that no panel it is opened from can lay anything over it.

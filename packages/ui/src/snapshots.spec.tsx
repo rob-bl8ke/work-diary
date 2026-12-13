@@ -52,7 +52,7 @@ const server = setupServer(
     liveBody = 'Frozen text';
     return HttpResponse.json(liveEntry(ADR), { status: 201 });
   }),
-  http.get('/api/entries/:slug/delete-check', () => HttpResponse.json({ referrers, snapshotCount: 0 })),
+  http.get('/api/entries/:slug/delete-check', () => HttpResponse.json({ referrers, snapshotCount: 0, imageCount: 0 })),
   http.delete('/api/entries/:slug', ({ params }) => {
     deleted.push(params.slug as string);
     snapshots = snapshots.filter((snapshot) => snapshot.slug !== params.slug);

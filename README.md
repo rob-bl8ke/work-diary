@@ -141,7 +141,8 @@ In the drawer, under **Version history**, choose **Save snapshot** and name it. 
 Both are in the **⋯** menu of an open entry, when you are not editing it. Snapshots have neither.
 
 - **Archive** hides a finished document from the library and search, and makes it read-only. **Unarchive** undoes it. Events cannot be archived.
-- **Delete** removes the entry and its snapshots permanently. It is refused while another entry refers to it, and tells you which ones.
+- **Delete** removes the entry and its snapshots permanently. It is refused while another entry refers to it, and tells you which ones. A refused delete removes nothing.
+- Deleting also removes the images that the entry and its snapshots link and nothing else refers to; the confirmation says how many. An image named by any other Markdown file in the diary is kept, in any month, whether the name is written plainly or URL-encoded, and so is one where it cannot be told. Removing a link from a document never deletes the file.
 
 ### Starters
 

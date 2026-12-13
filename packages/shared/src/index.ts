@@ -164,6 +164,8 @@ export interface DeleteCheckDto {
   referrers: EntrySummaryDto[];
   /** How many snapshots would be deleted along with it. */
   snapshotCount: number;
+  /** How many images would be removed, being used by nothing else; 0 while there are referrers. */
+  imageCount: number;
 }
 
 /** What GET /api/entries/:slug/file returns. */
